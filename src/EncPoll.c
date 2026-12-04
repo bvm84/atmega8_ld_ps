@@ -41,6 +41,13 @@ uint8_t encoder_scan(void) {
 }
 uint8_t encoder_button(void) {
 	static uint16_t val=0;
+	if ((PIN(ENCBUT_PORT)&(_BV(ENCBUT_PIN)))!=0) {
+		/* кнопка отпущена: короткое нажатие фиксируем и сбрасываем счётчик */
+		uint8_t res = BUTTON_NO_PRESS;
+		if ((val>=5)&&(val<=900)) res = BUTTON_SHORT_PRESS;
+		val = 0;
+		return res;
+	}
 	while (((PIN(ENCBUT_PORT)&(_BV(ENCBUT_PIN)))==0)&&(val<=1000)) {
 		val++;
 	}

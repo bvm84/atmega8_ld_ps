@@ -3,16 +3,16 @@
 F_CPU = 2000000
 MCU = atmega8
 TARG = main
-CC = C:/code/avr-gcc-11.1.0-x64-windows/bin/avr-gcc.exe
-SIZE = C:/code/avr-gcc-11.1.0-x64-windows/bin/avr-size.exe
-OBJCOPY = C:/code/avr-gcc-11.1.0-x64-windows/bin/avr-objcopy.exe
-OBJDUMP = C:/code/avr-gcc-11.1.0-x64-windows/bin/avr-objdump.exe
+CC = C:/code/avr-gcc-16.1.0-x64-windows/bin/avr-gcc.exe
+SIZE = C:/code/avr-gcc-16.1.0-x64-windows/bin/avr-size.exe
+OBJCOPY = C:/code/avr-gcc-16.1.0-x64-windows/bin/avr-objcopy.exe
+OBJDUMP = C:/code/avr-gcc-16.1.0-x64-windows/bin/avr-objdump.exe
 CSTANDARD = -std=gnu99
 SRC_DIR := src
 OBJ_DIR := output
 EXTRAINCDIRS = include
 #DUDE = C:/code/avr-gcc-11.1.0-x64-windows/avrdude64/avrdude.exe
-DUDE = C:/code/avr-gcc-11.1.0-x64-windows/avrdude-v6.3.1.1-windows/avrdude.exe
+DUDE = C:/code/avr-gcc-16.1.0-x64-windows/bin/avrdude.exe
 PROG = usbasp
 PORT = usb
 #PROG = ft232r_brendel
@@ -25,7 +25,7 @@ OBJS := $(SRCS:$(SRC_DIR)/%.c=$(OBJ_DIR)/%.o)
  
 # Флаги компилятора, при помощи F_CPU определяем частоту на которой будет работать контроллер,
 # CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -Wall -g -Os -lm -mcall-prologues
-CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -g -Os -lm -Wall -Wno-multichar -Wno-switch-outside-range -ffunction-sections -fdata-sections
+CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -g -Os -Wall -Wno-multichar -Wno-switch-outside-range -ffunction-sections -fdata-sections
 # Pass options to assembly, generate listing files for debug
 # CFLAGS += -Wa,-adhlns=$(<:%.c=$(OBJ_DIR)/%.lst)
 # https://gcc.gnu.org/onlinedocs/gcc/AVR-Options.html
@@ -44,17 +44,20 @@ test:
 all: gccversion $(TARG) size
  
 $(TARG): $(OBJS)
-	$(CC) $(CFLAGS) $(CPPFLAGS) -o $(OBJ_DIR)/$@.elf $(OBJS)
+	$(CC) $(CFLAGS) $(CPPFLAGS) -o $(OBJ_DIR)/$@.elf $(OBJS) -lm
 	$(OBJCOPY) -O binary -R .eeprom -R .nwram  $(OBJ_DIR)/$@.elf $(OBJ_DIR)/$@.bin
 	$(OBJCOPY) -O ihex -R .eeprom -R .nwram  $(OBJ_DIR)/$@.elf $(OBJ_DIR)/$@.hex
 	$(OBJCOPY) -O ihex -j .eeprom --set-section-flags=.eeprom="alloc,load" --change-section-lma .eeprom=0 $(OBJ_DIR)/$@.elf $(OBJ_DIR)/$@.eep
 	$(OBJDUMP) -h -S $(OBJ_DIR)/$@.elf > $(OBJ_DIR)/$@.lst
 
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
+$(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $< -o $@
 
+$(OBJ_DIR):
+	@if not exist "$(OBJ_DIR)" mkdir "$(OBJ_DIR)"
+
 clean:
-	rm -f $(OBJ_DIR)/*
+	@powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path '$(OBJ_DIR)' | Out-Null; Remove-Item '$(OBJ_DIR)/*' -Recurse -Force -ErrorAction SilentlyContinue"
 	
 gccversion: 
 	@$(CC) --version

@@ -20,3 +20,32 @@ https://nongnu.org/avr-libc/user-manual/
 https://blog.podkalicki.com/100-projects-on-attiny13/
 https://stackoverflow.com/questions/24343911/convert-integer-to-char-array-function
 https://ravesli.com/uroki-po-qt5/
+
+
+## Toolchain
+
+- Источник: https://github.com/ZakKemble/avr-gcc-build/releases/
+- Релиз: v16.1.0-1
+  - avr-gcc 16.1.0
+  - binutils 2.46.1
+  - avr-libc 2.3.2
+  - avrdude 8.2
+  - make 4.2.1
+- Путь установки на этой машине: `C:\code\avr-gcc-16.1.0-x64-windows` (`avrdude.exe` и `make.exe` — в подкаталоге `bin\`).
+
+> Прежний путь `C:/code/avr-gcc-11.1.0-x64-windows` устарел и заменён на `C:/code/avr-gcc-16.1.0-x64-windows`.
+
+## Интеграционные тесты (simavr)
+
+- Симулятор: [simavr](https://github.com/buserror/simavr), ядро `atmega8`, headless — гоняет настоящий `output/main.elf`.
+- Окружение: WSL2 Ubuntu 26.04 на Windows-хосте.
+  - Установка WSL: elevated `wsl -install -d Ubuntu` + reboot.
+  - В Ubuntu: `apt install build-essential git`,
+    `git clone https://github.com/buserror/simavr && cd simavr/simavr && make && sudo make install`
+    → `libsimavr` в `/usr/local/lib`, headers в `/usr/local/include/simavr`.
+- Харнесс: `test/sim/harness.c` — модель нагрузки (ADC0/ADC1 от скважности OCR1A), виртуальный энкодер (PB3/PB4) и кнопка (PB5), дешифровка 7-сегментного индикатора.
+  - Сценарии: установка тока (схождение duty), превышение напряжения (ШИМ→0), выход из ошибки кнопкой, живучесть WDT.
+  - Каждый сценарий с лимитом циклов: зависание = FAIL.
+- Запуск из Windows:
+  `wsl -e bash -lc "cd /mnt/c/code/atmega8_ld_ps && make sim-test"`
+  (см. Makefile, таргет `sim-test` — появится в ближайшем коммите).

@@ -20,7 +20,7 @@
 #define BUT_MASK 16
 
 uint8_t encoder_scan(void);
-uint8_t encoder_button(void)
+uint8_t encoder_button(void);
 
 
 

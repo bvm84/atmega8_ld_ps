@@ -1,0 +1,14 @@
+# ARCHIVE_KANBAN (спринт 2026-12-04 — закрыт)
+
+PRD: запрос пользователя 2026-12-04 + Readme.md/TODO. Тулчейн: ZakKemble/avr-gcc-build v16.1.0-1 → `C:\code\avr-gcc-16.1.0-x64-windows`
+Пайплайн: coder_agent → reviewer_agent, по одной задаче. 7/7 PASSED (задача 3 — после одного REJECTED: clamp PID).
+
+## Закрытые задачи
+- [x] 1. [DOC][Readme.md] Раздел «Toolchain»: источник https://github.com/ZakKemble/avr-gcc-build/releases/, релиз v16.1.0-1 (avr-gcc 16.1.0, binutils 2.46.1, avr-libc 2.3.2, avrdude 8.2, make 4.2.1), путь `C:\code\avr-gcc-16.1.0-x64-windows`; avr-gcc 11.1.0 помечен устаревшим.
+- [x] 2. [BUILD][Makefile] Тулчейн → 16.1.0 (CC/SIZE/OBJCOPY/OBJDUMP/DUDE → bin/), `-lm` перенесён из CFLAGS в линковку. Попутно (блокеры компиляции): `;` в прототипе encpoll.h, тип `adcMutex`.
+- [x] 3. [FIX][src/main.c] (а) `pid_reg_st` → статический `struct PID_DATA pidData`; (б) `currentLdV = adcLdV`; (в) сравнение с `maxLdV`; (г) реализованы `pwm_output(uint8_t)` (OCR1A) и `display()` (через display_out), устранены `PWM_output`/`pwm_value`; (д) `seg_dyn()` без аргумента; (е) удалена мёртвая `curent_voltage_calc()` с extern-ами. Ревью-итерация 2: сатурация выхода PID 0..255 перед кастом в uint8_t (REJECTED был за инверсию ОС при отрицательном выходе).
+- [x] 4. [FIX][src/adc.c] ISR ADC_vect: чтение ADCW до переключения ADMUX на следующий канал (сдвиг каналов на 1 устранён), убраны заземление входа и free-running-перезапуск ADSC.
+- [x] 5. [FIX][src/EncPoll.c] `encoder_button()`: сброс `val=0` при отпускании (залипание BUTTON_LONG_PRESS устранено), счётный антидребезг сохранён.
+- [x] 5.1. [FIX][src/adc.c] ADLAR=1 → 0 (ADMUX=0b11000000): ADCW теперь честный 0–1023 вместо raw<<6 (рассинхрон с уставкой энкодера 1–254 устранён). Найдено ревьюером задачи 4.
+- [x] 6. [FIX][include/display.h] Убран дубль `#define CC2_CC3_MASK` с битым комментарием.
+- [x] 7. [BUILD] `clean` → PowerShell Remove-Item (Windows-совместимо), order-only `| $(OBJ_DIR)` + авто-создание папки, удалены мёртвые `lcd_switch()`/`encButton`. Итог: `make clean` + `make all` → 0 ошибок, 0 предупреждений; main.hex 5802 B, main.bin 2056 B (~2 КБ из 8 КБ флэша).

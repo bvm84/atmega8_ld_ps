@@ -5,22 +5,14 @@ static adc_cb adcCb = {
 	.adcTecTemp = 0,
 	.adcTecI = 0
 };
-static adcMutex = 0;
+static volatile uint8_t adcMutex = 0;
 static uint16_t AdcValues[N_CHANNELS]={0,0,0,0}; //10 бит значения АЦП
 static volatile uint8_t AdcCounter=0;
 ISR(ADC_vect) {
-	AdcValues[AdcCounter] = ADCW;
-	ADMUX |= 0b00001111; //все каналы АЦП сажаем на землю, перобразование окончено
-	AdcCounter++;
-	if (AdcCounter < 4) {
-		ADMUX = (ADMUX &(~15)) | AdcCounter; //подключаем нужный канал
-	}
-	else {
-		AdcCounter = 0; //сбрасываем счетчик
-		ADMUX = (ADMUX &(~15));//подключаем нулевой канал АЦП
-		adcMutex = 0;
-	}
-	ADCSRA |= (_BV(6)); //так рабоатет в режиме фри  ранинг моде херня со смещением данных с каналов в массиве
+	AdcValues[AdcCounter] = ADCW; //читаем значение текущего канала
+	AdcCounter = (AdcCounter + 1) & 0b11; //следующий канал, wrap 0..3
+	ADMUX = (ADMUX &(~15)) | AdcCounter; //подключаем следующий канал
+	adcMutex = 0; //преобразование окончено
 }
 /*
 усреднение АЦП -> суммируем 32 раза и сдвигаем на 5 (деление на 32).
@@ -33,7 +25,7 @@ adc_cb get_adc_values(void) {
 	uint32_t AdcSums[N_CHANNELS] = {0, 0, 0, 0}; 
 	//volatile uint8_t *ptr;
     //инициализация АЦП
-	ADMUX = 0b11100000; //опорное напряжение от внутреннего ИОН (2,56V), присоединить АЦП к входу ADC0;
+	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), присоединить АЦП к входу ADC0;
 	ADCSRA = 0b00001111; //резрешить прерывание от АЦП, Установить делитель частоты 128
 	MCUCR |= 0b00010000;//установить ADC_noise canceling mode
 	/*sleep_enable();
@@ -43,9 +35,11 @@ adc_cb get_adc_values(void) {
 	//этот кусок вроде как повышает стабильность АЦП, но с ним начинаются пропуски импульсов ШИМ
 	*/
 	while(AveragingCounter < 32) {
-		adcMutex = 1; 
-		ADCSRA |= (_BV(7))|(_BV(6));//запуск преобразования АЦП
-		while(!adcMutex) ; //ждем окончания преобразования
+		for(uint8_t ch=0; ch<N_CHANNELS; ch++) {
+			adcMutex = 1; //взводим семафор ДО старта, чтобы ISR не успел сбросить раньше проверки
+			ADCSRA |= (_BV(7))|(_BV(6));//запуск преобразования АЦП
+			while(adcMutex) ; //ждем сигнала "готово" (ADC_vect сбрасывает adcMutex)
+		}
         for(uint8_t i=0; i<N_CHANNELS; i++) AdcSums[i] += AdcValues[i];
 		AveragingCounter++;
     }

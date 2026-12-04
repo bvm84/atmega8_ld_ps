@@ -2,8 +2,6 @@
 #define __DISPLAY_H__
 
 #include "board.h"
-//Маска для обнуления катодов на порте B
-#define CC2_CC3_MASK 0xC0
 //Определяем тип семисегментного индикатора
 #define common_anode 0
 //Маска для транзисторов катодов на PORTB

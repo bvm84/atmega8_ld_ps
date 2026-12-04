@@ -219,3 +219,4 @@ pip-log.txt
 isis_model/
 Debug/
 Other/
+test/sim/harness

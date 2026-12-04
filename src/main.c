@@ -1,11 +1,6 @@
 #include "board.h"
 extern uint8_t SCR_D[SCR_SIZE];
-extern uint16_t LdCurrent;
-extern uint16_t LdVoltage;
-extern uint16_t TecTemp;
-extern uint16_t TecCurrent;
-static volatile uint8_t PWM_value=0; 
-static struct PID_DATA *pid_reg_st; //структура ПИД
+static struct PID_DATA pidData; //структура ПИД
 static device_cb deviceCb = {
 	.deviceState = CONTROL_LD_CURRENT,
 	.setLdI = 0,
@@ -15,36 +10,19 @@ static device_cb deviceCb = {
 	.maxLdV = 0
 };
 void display_out(uint16_t value) {
-	uint8_t *ptr = &SCR_D[0];
-	ptr = (volatile uint8_t *)utoa_fast_div((uint32_t)value, (uint8_t *)ptr);
-	seg_dyn(ptr);
+	utoa_fast_div((uint32_t)value, (char *)&SCR_D[0]);
+	seg_dyn();
 }
-void curent_voltage_calc(void) {
-	uint8_t *ptr;
-	LdCurrent = AdcValues[0] >> 3;
-	LdVoltage = AdcValues[1] >> 5;
-	TecTemp = AdcValues[2] >> 5;
-	TecCurrent = AdcValues[3] >> 5;
+void display(void) {
+	display_out(deviceCb.setLdI);
 }
-void lcd_switch(void) {
-	static volatile uint8_t lcd_switch_timer=0; 
-	/*
-	pid_value=pid_Controller((int16_t)EncoderValue, (int16_t)ADC0_value, pid_reg_st);
-	if (ButtonState==BUTTON_ADC) ptr=(volatile uint8_t *)utoa_fast_div((uint32_t)ADC0_value, (uint8_t *)ptr); //включить dot
-	if (ButtonState==BUTTON_ENC) ptr=(volatile uint8_t *)utoa_fast_div((uint32_t)EncoderValue, (uint8_t *)ptr);
-	if (ButtonState==BUTTON_PID) ptr=(volatile uint8_t *)utoa_fast_div((uint32_t)pid_value, (uint8_t *)ptr);
-	pid_Reset_Integrator(pid_reg_st);
-	PWM_value=EncoderValue;
-	*/
-	/*
-	Для корректной работы данной реализации ПИДа в режиме П или ПД необходимо сбрасывать накопительную ошибку
-	иначе ПИД со временем улетит в оверфлоу
-	*/
-	lcd_switch_timer=st_millis();
+void pwm_output(uint8_t duty) {
+	OCR1AH = 0;
+	OCR1AL = duty;
 }
 int main(void)
 {
-	uint8_t encValue = 1, encButton = BUTTON_NO_PRESS;
+	uint8_t encValue = 1;
 	adc_cb adcCurrentValues;
 	//volatile uint8_t *ptr;
 	//uint8_t noise_level_value=0;
@@ -73,7 +51,7 @@ int main(void)
 	TIMSK |= _BV(TOIE0) | _BV(OCIE1A);
 
 	//noise_level_value=ADC_init();
-	pid_Init(P_FACTOR, I_FACTOR, D_FACTOR, pid_reg_st);
+	pid_Init(P_FACTOR, I_FACTOR, D_FACTOR, &pidData);
 	wdt_reset(); //сбрасываем собаку на всякий пожарный
 	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с
 	sei();
@@ -83,19 +61,19 @@ int main(void)
 	//UCSRB|=(1<<UDRIE);	// Разрешаем прерывание UDRE
     while(1)
     {
-		encButton = encoder_button();
+		(void)encoder_button();
 		encValue = encoder_scan();
 		adcCurrentValues = get_adc_values();
 		deviceCb.currentLdI = adcCurrentValues.adcLdI;
-		deviceCb.currentLdV = adcCurrentValues.adcLdI;
+		deviceCb.currentLdV = adcCurrentValues.adcLdV;
 		if (deviceCb.currentLdI >= deviceCb.maxLdI) {
 			//deviceCb.setLdI = 0;
-			PWM_output = 0;
+			pwm_output(0);
 			deviceCb.deviceState = LD_OVERCURRENT_ERROR;
 		}
-		if (deviceCb.currentLdV >= deviceCb.maxLdI) {
+		if (deviceCb.currentLdV >= deviceCb.maxLdV) {
 			//deviceCb.setLdI = 0;
-			PWM_output = 0;
+			pwm_output(0);
 			deviceCb.deviceState = LD_OVERVOLTAGE_ERROR;
 		}
 		deviceCb.setLdI = encValue; //convert encValue to something
@@ -103,8 +81,10 @@ int main(void)
 			case CONTROL_LD_CURRENT: {
 				deviceCb.setLdI = encValue; //convert encValue to something
 				deviceCb.currentLdI = adcCurrentValues.adcLdI;
-				pwm_value = pid_Controller((int16_t)deviceCb.setLdI, (int16_t)deviceCb.currentLdI, pid_reg_st);
-				pwm_output(pwm_value);
+				int16_t pidOut = pid_Controller((int16_t)deviceCb.setLdI, (int16_t)deviceCb.currentLdI, &pidData);
+				if (pidOut < 0) pidOut = 0;
+				if (pidOut > 255) pidOut = 255;
+				pwm_output((uint8_t)pidOut);
 				display();
 				break;
 			}
