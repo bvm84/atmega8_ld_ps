@@ -3,33 +3,33 @@ output/main.elf:     file format elf32-avr
 
 Sections:
 Idx Name          Size      VMA       LMA       File off  Algn
-  0 .text         000007fc  00000000  00000000  00000094  2**1
+  0 .text         00000818  00000000  00000000  00000094  2**1
                   CONTENTS, ALLOC, LOAD, READONLY, CODE
-  1 .data         0000000c  00800060  000007fc  00000890  2**0
+  1 .data         0000000c  00800060  00000818  000008ac  2**0
                   CONTENTS, ALLOC, LOAD, DATA
-  2 .bss          0000002d  0080006c  0080006c  0000089c  2**0
+  2 .bss          0000002d  0080006c  0080006c  000008b8  2**0
                   ALLOC
-  3 .comment      00000012  00000000  00000000  0000089c  2**0
+  3 .comment      00000012  00000000  00000000  000008b8  2**0
                   CONTENTS, READONLY
-  4 .note.gnu.avr.deviceinfo 0000003c  00000000  00000000  000008b0  2**2
+  4 .note.gnu.avr.deviceinfo 0000003c  00000000  00000000  000008cc  2**2
                   CONTENTS, READONLY, OCTETS
-  5 .debug_aranges 00000270  00000000  00000000  000008f0  2**3
+  5 .debug_aranges 00000270  00000000  00000000  00000908  2**3
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  6 .debug_info   000014f5  00000000  00000000  00000b60  2**0
+  6 .debug_info   000014f5  00000000  00000000  00000b78  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  7 .debug_abbrev 00000d8e  00000000  00000000  00002055  2**0
+  7 .debug_abbrev 00000d8e  00000000  00000000  0000206d  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  8 .debug_line   00001972  00000000  00000000  00002de3  2**0
+  8 .debug_line   00001966  00000000  00000000  00002dfb  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  9 .debug_frame  00000204  00000000  00000000  00004758  2**2
+  9 .debug_frame  00000228  00000000  00000000  00004764  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 10 .debug_str    000005f7  00000000  00000000  0000495c  2**0
+ 10 .debug_str    000005f7  00000000  00000000  0000498c  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 11 .debug_line_str 0000019c  00000000  00000000  00004f53  2**0
+ 11 .debug_line_str 0000019c  00000000  00000000  00004f83  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 12 .debug_loclists 000006dd  00000000  00000000  000050ef  2**0
+ 12 .debug_loclists 000006ce  00000000  00000000  0000511f  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 13 .debug_rnglists 000000ca  00000000  00000000  000057cc  2**0
+ 13 .debug_rnglists 000000ca  00000000  00000000  000057ed  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
 
 Disassembly of section .text:
@@ -81,10 +81,10 @@ Disassembly of section .text:
   50:	b0 e0       	ldi	r27, 0x00	; 0
 
 00000052 <.Loc.3>:
-  52:	ec ef       	ldi	r30, 0xFC	; 252
+  52:	e8 e1       	ldi	r30, 0x18	; 24
 
 00000054 <.Loc.4>:
-  54:	f7 e0       	ldi	r31, 0x07	; 7
+  54:	f8 e0       	ldi	r31, 0x08	; 8
 
 00000056 <.Loc.5>:
   56:	02 c0       	rjmp	.+4      	; 0x5c <.L__do_copy_data_start>
@@ -130,7 +130,7 @@ Disassembly of section .text:
 
 00000072 <__call_main>:
   72:	50 d1       	rcall	.+672    	; 0x314 <main>
-  74:	c1 c3       	rjmp	.+1922   	; 0x7f8 <_exit>
+  74:	cf c3       	rjmp	.+1950   	; 0x814 <_exit>
 
 00000076 <__bad_interrupt>:
   76:	c4 cf       	rjmp	.-120    	; 0x0 <__vectors>
@@ -1167,7 +1167,7 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
 
 000004ae <.Loc.16>:
  4ae:	9f e7       	ldi	r25, 0x7F	; 127
- 4b0:	1f d1       	rcall	.+574    	; 0x6f0 <__divmodhi4>
+ 4b0:	2d d1       	rcall	.+602    	; 0x70c <__divmodhi4>
 
 000004b2 <.Loc.17>:
  4b2:	6c 87       	std	Y+12, r22	; 0x0c
@@ -1192,7 +1192,7 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
  4c6:	7f ef       	ldi	r23, 0xFF	; 255
  4c8:	8f ef       	ldi	r24, 0xFF	; 255
  4ca:	9f e3       	ldi	r25, 0x3F	; 63
- 4cc:	24 d1       	rcall	.+584    	; 0x716 <__divmodsi4>
+ 4cc:	32 d1       	rcall	.+612    	; 0x732 <__divmodsi4>
 
 000004ce <.Loc.23>:
  4ce:	2e 87       	std	Y+14, r18	; 0x0e
@@ -1461,7 +1461,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
  5e2:	ab 01       	movw	r20, r22
 
 000005e4 <.Loc.80>:
- 5e4:	b4 d0       	rcall	.+360    	; 0x74e <__mulshisi3>
+ 5e4:	c2 d0       	rcall	.+388    	; 0x76a <__mulshisi3>
  5e6:	dc 01       	movw	r26, r24
  5e8:	cb 01       	movw	r24, r22
  5ea:	b4 cf       	rjmp	.-152    	; 0x554 <.L5>
@@ -1585,567 +1585,577 @@ void seg_dyn(void) {
 	return res;
 }
 char * utoa_fast_div(uint32_t value, char * buffer) {	
- 63c:	1f 93       	push	r17
- 63e:	cf 93       	push	r28
- 640:	df 93       	push	r29
+ 63c:	8f 92       	push	r8
+ 63e:	9f 92       	push	r9
+ 640:	af 92       	push	r10
+ 642:	bf 92       	push	r11
+ 644:	cf 92       	push	r12
+ 646:	df 92       	push	r13
+ 648:	ef 92       	push	r14
+ 64a:	ff 92       	push	r15
+ 64c:	0f 93       	push	r16
+ 64e:	1f 93       	push	r17
+ 650:	6b 01       	movw	r12, r22
+ 652:	7c 01       	movw	r14, r24
+ 654:	fa 01       	movw	r30, r20
 
-00000642 <.LVL12>:
+00000656 <.LVL12>:
 	uint8_t i=0;
 	buffer += SCR_SIZE;
- 642:	4d 5f       	subi	r20, 0xFD	; 253
- 644:	5f 4f       	sbci	r21, 0xFF	; 255
+ 656:	da 01       	movw	r26, r20
+ 658:	13 96       	adiw	r26, 0x03	; 3
 
-00000646 <.Loc.56>:
- 646:	fa 01       	movw	r30, r20
+0000065a <.L8>:
+	res.quot = n >> 1;
+ 65a:	a6 01       	movw	r20, r12
+ 65c:	b7 01       	movw	r22, r14
+ 65e:	76 95       	lsr	r23
+ 660:	67 95       	ror	r22
+ 662:	57 95       	ror	r21
+ 664:	47 95       	ror	r20
 
-00000648 <.Loc.57>:
-	uint8_t i=0;
- 648:	10 e0       	ldi	r17, 0x00	; 0
+00000666 <.Loc.64>:
+	res.quot += res.quot >> 1;
+ 666:	86 01       	movw	r16, r12
+ 668:	97 01       	movw	r18, r14
+ 66a:	0c 7f       	andi	r16, 0xFC	; 252
+ 66c:	02 60       	ori	r16, 0x02	; 2
 
-0000064a <.L7>:
+0000066e <.L1^B2>:
+ 66e:	36 95       	lsr	r19
+ 670:	27 95       	ror	r18
+ 672:	17 95       	ror	r17
+ 674:	07 95       	ror	r16
+ 676:	d8 f7       	brcc	.-10     	; 0x66e <.L1^B2>
+
+00000678 <.Loc.65>:
+ 678:	40 0f       	add	r20, r16
+ 67a:	51 1f       	adc	r21, r17
+ 67c:	62 1f       	adc	r22, r18
+ 67e:	73 1f       	adc	r23, r19
+
+00000680 <.Loc.66>:
+	res.quot += res.quot >> 4;
+ 680:	8a 01       	movw	r16, r20
+ 682:	9b 01       	movw	r18, r22
+ 684:	00 7f       	andi	r16, 0xF0	; 240
+ 686:	08 60       	ori	r16, 0x08	; 8
+
+00000688 <.L1^B3>:
+ 688:	36 95       	lsr	r19
+ 68a:	27 95       	ror	r18
+ 68c:	17 95       	ror	r17
+ 68e:	07 95       	ror	r16
+ 690:	d8 f7       	brcc	.-10     	; 0x688 <.L1^B3>
+
+00000692 <.Loc.68>:
+ 692:	04 0f       	add	r16, r20
+ 694:	15 1f       	adc	r17, r21
+ 696:	26 1f       	adc	r18, r22
+ 698:	37 1f       	adc	r19, r23
+
+0000069a <.Loc.69>:
+	res.quot += res.quot >> 8;
+ 69a:	81 2e       	mov	r8, r17
+ 69c:	92 2e       	mov	r9, r18
+ 69e:	a3 2e       	mov	r10, r19
+ 6a0:	b1 2c       	mov	r11, r1
+
+000006a2 <.Loc.71>:
+ 6a2:	80 0e       	add	r8, r16
+ 6a4:	91 1e       	adc	r9, r17
+ 6a6:	a2 1e       	adc	r10, r18
+ 6a8:	b3 1e       	adc	r11, r19
+
+000006aa <.Loc.72>:
+	res.quot += res.quot >> 16;
+ 6aa:	95 01       	movw	r18, r10
+ 6ac:	40 e0       	ldi	r20, 0x00	; 0
+ 6ae:	50 e0       	ldi	r21, 0x00	; 0
+
+000006b0 <.Loc.74>:
+ 6b0:	28 0d       	add	r18, r8
+ 6b2:	39 1d       	adc	r19, r9
+ 6b4:	4a 1d       	adc	r20, r10
+ 6b6:	5b 1d       	adc	r21, r11
+
+000006b8 <.LVL17>:
+	res.quot >>= 3; // делим на 8
+ 6b8:	49 01       	movw	r8, r18
+ 6ba:	5a 01       	movw	r10, r20
+ 6bc:	73 e0       	ldi	r23, 0x03	; 3
+
+000006be <.L1^B4>:
+ 6be:	b6 94       	lsr	r11
+ 6c0:	a7 94       	ror	r10
+ 6c2:	97 94       	ror	r9
+ 6c4:	87 94       	ror	r8
+ 6c6:	7a 95       	dec	r23
+ 6c8:	d1 f7       	brne	.-12     	; 0x6be <.L1^B4>
+
+000006ca <.Loc.78>:
+	res.rem = (uint8_t)(n - ((res.quot << 1) + (qq & ~7ul))); // вычисляем остаток
+ 6ca:	28 7f       	andi	r18, 0xF8	; 248
+
+000006cc <.Loc.80>:
+ 6cc:	9c 2d       	mov	r25, r12
+ 6ce:	92 1b       	sub	r25, r18
+
+000006d0 <.Loc.81>:
+ 6d0:	88 2d       	mov	r24, r8
+ 6d2:	88 0f       	add	r24, r24
+
+000006d4 <.Loc.82>:
+ 6d4:	98 1b       	sub	r25, r24
+
+000006d6 <.Loc.83>:
+	res.quot >>= 3; // делим на 8
+ 6d6:	64 01       	movw	r12, r8
+
+000006d8 <.Loc.85>:
+ 6d8:	75 01       	movw	r14, r10
+
+000006da <.Loc.86>:
+	if(res.rem > 9) {
+ 6da:	9a 30       	cpi	r25, 0x0A	; 10
+ 6dc:	30 f0       	brcs	.+12     	; 0x6ea <.L7>
+
+000006de <.Loc.87>:
+		res.rem -= 10;
+ 6de:	9a 50       	subi	r25, 0x0A	; 10
+
+000006e0 <.Loc.89>:
+		res.quot++;
+ 6e0:	8f ef       	ldi	r24, 0xFF	; 255
+ 6e2:	c8 1a       	sub	r12, r24
+ 6e4:	d8 0a       	sbc	r13, r24
+ 6e6:	e8 0a       	sbc	r14, r24
+ 6e8:	f8 0a       	sbc	r15, r24
+
+000006ea <.L7>:
     // 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
     //*--buffer = 0; //Завершающий нуль не нужен
-	while ((value != 0) || i >= SCR_SIZE) {
- 64a:	00 97       	sbiw	r24, 0x00	; 0
- 64c:	70 40       	sbci	r23, 0x00	; 0
- 64e:	60 40       	sbci	r22, 0x00	; 0
- 650:	39 f4       	brne	.+14     	; 0x660 <.L9>
+	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
+	while (i < SCR_SIZE) {
+		struct divmod10_t res = divmodu10(value);
+		*--buffer = res.rem;
+ 6ea:	9e 93       	st	-X, r25
 
-00000652 <.Loc.60>:
- 652:	13 30       	cpi	r17, 0x03	; 3
- 654:	28 f4       	brcc	.+10     	; 0x660 <.L9>
+000006ec <.LBE16>:
+	while (i < SCR_SIZE) {
+ 6ec:	ea 17       	cp	r30, r26
+ 6ee:	fb 07       	cpc	r31, r27
+ 6f0:	09 f0       	breq	.+2      	; 0x6f4 <.Loc.100>
 
-00000656 <.Loc.61>:
+000006f2 <L0^A>:
+ 6f2:	b3 cf       	rjmp	.-154    	; 0x65a <.L8>
+
+000006f4 <.Loc.100>:
+		value = res.quot;
 		i++;
 	}
-	//if (i==1) {*(buffer-3)=0; *(buffer-2)=0;}
-	//else if (i==2) {*(buffer-2)=0;}
 	return buffer;
- 656:	cf 01       	movw	r24, r30
- 658:	df 91       	pop	r29
- 65a:	cf 91       	pop	r28
- 65c:	1f 91       	pop	r17
-
-0000065e <.Loc.63>:
- 65e:	08 95       	ret
-
-00000660 <.L9>:
-	res.quot = n >> 1;
- 660:	db 01       	movw	r26, r22
- 662:	ec 01       	movw	r28, r24
- 664:	d6 95       	lsr	r29
- 666:	c7 95       	ror	r28
- 668:	b7 95       	ror	r27
- 66a:	a7 95       	ror	r26
-
-0000066c <.Loc.70>:
-	res.quot += res.quot >> 1;
- 66c:	9b 01       	movw	r18, r22
- 66e:	ac 01       	movw	r20, r24
- 670:	2c 7f       	andi	r18, 0xFC	; 252
- 672:	22 60       	ori	r18, 0x02	; 2
-
-00000674 <.L1^B2>:
- 674:	56 95       	lsr	r21
- 676:	47 95       	ror	r20
- 678:	37 95       	ror	r19
- 67a:	27 95       	ror	r18
- 67c:	d8 f7       	brcc	.-10     	; 0x674 <.L1^B2>
-
-0000067e <.Loc.71>:
- 67e:	a2 0f       	add	r26, r18
- 680:	b3 1f       	adc	r27, r19
- 682:	c4 1f       	adc	r28, r20
- 684:	d5 1f       	adc	r29, r21
-
-00000686 <.Loc.72>:
-	res.quot += res.quot >> 4;
- 686:	9d 01       	movw	r18, r26
- 688:	ae 01       	movw	r20, r28
- 68a:	20 7f       	andi	r18, 0xF0	; 240
- 68c:	28 60       	ori	r18, 0x08	; 8
-
-0000068e <.L1^B3>:
- 68e:	56 95       	lsr	r21
- 690:	47 95       	ror	r20
- 692:	37 95       	ror	r19
- 694:	27 95       	ror	r18
- 696:	d8 f7       	brcc	.-10     	; 0x68e <.L1^B3>
-
-00000698 <.Loc.74>:
- 698:	2a 0f       	add	r18, r26
- 69a:	3b 1f       	adc	r19, r27
- 69c:	4c 1f       	adc	r20, r28
- 69e:	5d 1f       	adc	r21, r29
-
-000006a0 <.Loc.75>:
-	res.quot += res.quot >> 8;
- 6a0:	a3 2f       	mov	r26, r19
- 6a2:	b4 2f       	mov	r27, r20
- 6a4:	c5 2f       	mov	r28, r21
- 6a6:	d0 e0       	ldi	r29, 0x00	; 0
-
-000006a8 <.Loc.77>:
- 6a8:	a2 0f       	add	r26, r18
- 6aa:	b3 1f       	adc	r27, r19
- 6ac:	c4 1f       	adc	r28, r20
- 6ae:	d5 1f       	adc	r29, r21
-
-000006b0 <.Loc.78>:
-	res.quot += res.quot >> 16;
- 6b0:	9e 01       	movw	r18, r28
- 6b2:	40 e0       	ldi	r20, 0x00	; 0
- 6b4:	50 e0       	ldi	r21, 0x00	; 0
-
-000006b6 <.Loc.80>:
- 6b6:	2a 0f       	add	r18, r26
- 6b8:	3b 1f       	adc	r19, r27
- 6ba:	4c 1f       	adc	r20, r28
- 6bc:	5d 1f       	adc	r21, r29
-
-000006be <.LVL21>:
-	res.quot >>= 3; // делим на 8
- 6be:	d9 01       	movw	r26, r18
- 6c0:	ea 01       	movw	r28, r20
- 6c2:	a8 7f       	andi	r26, 0xF8	; 248
- 6c4:	a4 60       	ori	r26, 0x04	; 4
-
-000006c6 <.L1^B4>:
- 6c6:	d6 95       	lsr	r29
- 6c8:	c7 95       	ror	r28
- 6ca:	b7 95       	ror	r27
- 6cc:	a7 95       	ror	r26
- 6ce:	d8 f7       	brcc	.-10     	; 0x6c6 <.L1^B4>
-
-000006d0 <.Loc.84>:
-	res.rem = (uint8_t)(n - ((res.quot << 1) + (qq & ~7ul))); // вычисляем остаток
- 6d0:	28 7f       	andi	r18, 0xF8	; 248
-
-000006d2 <.Loc.86>:
- 6d2:	62 1b       	sub	r22, r18
+ 6f4:	cf 01       	movw	r24, r30
+ 6f6:	1f 91       	pop	r17
+ 6f8:	0f 91       	pop	r16
+ 6fa:	ff 90       	pop	r15
+ 6fc:	ef 90       	pop	r14
+ 6fe:	df 90       	pop	r13
+ 700:	cf 90       	pop	r12
 
-000006d4 <.Loc.87>:
- 6d4:	8a 2f       	mov	r24, r26
- 6d6:	88 0f       	add	r24, r24
+00000702 <.Loc.101>:
+ 702:	bf 90       	pop	r11
+ 704:	af 90       	pop	r10
+ 706:	9f 90       	pop	r9
+ 708:	8f 90       	pop	r8
+ 70a:	08 95       	ret
 
-000006d8 <.Loc.88>:
- 6d8:	68 1b       	sub	r22, r24
+0000070c <__divmodhi4>:
+ 70c:	97 fb       	bst	r25, 7
 
-000006da <.Loc.89>:
-	if(res.rem > 9) {
- 6da:	6a 30       	cpi	r22, 0x0A	; 10
- 6dc:	20 f0       	brcs	.+8      	; 0x6e6 <.L8>
+0000070e <.Loc.1>:
+ 70e:	07 2e       	mov	r0, r23
 
-000006de <.Loc.91>:
-		res.rem -= 10;
- 6de:	6a 50       	subi	r22, 0x0A	; 10
+00000710 <.Loc.2>:
+ 710:	16 f4       	brtc	.+4      	; 0x716 <.L0^B1>
 
-000006e0 <.Loc.93>:
-		res.quot++;
- 6e0:	11 96       	adiw	r26, 0x01	; 1
- 6e2:	c1 1d       	adc	r28, r1
- 6e4:	d1 1d       	adc	r29, r1
+00000712 <.Loc.3>:
+ 712:	00 94       	com	r0
 
-000006e6 <.L8>:
-		*--buffer = res.rem;
- 6e6:	62 93       	st	-Z, r22
+00000714 <.Loc.4>:
+ 714:	06 d0       	rcall	.+12     	; 0x722 <__divmodhi4_neg1>
 
-000006e8 <.Loc.100>:
-		i++;
- 6e8:	1f 5f       	subi	r17, 0xFF	; 255
+00000716 <.L0^B1>:
+ 716:	77 fd       	sbrc	r23, 7
 
-000006ea <.Loc.102>:
-		value = res.quot;
- 6ea:	bd 01       	movw	r22, r26
- 6ec:	ce 01       	movw	r24, r28
- 6ee:	ad cf       	rjmp	.-166    	; 0x64a <.L7>
+00000718 <.Loc.6>:
+ 718:	08 d0       	rcall	.+16     	; 0x72a <__divmodhi4_neg2>
 
-000006f0 <__divmodhi4>:
- 6f0:	97 fb       	bst	r25, 7
+0000071a <.Loc.7>:
+ 71a:	2d d0       	rcall	.+90     	; 0x776 <__udivmodhi4>
 
-000006f2 <.Loc.1>:
- 6f2:	07 2e       	mov	r0, r23
+0000071c <.Loc.8>:
+ 71c:	07 fc       	sbrc	r0, 7
 
-000006f4 <.Loc.2>:
- 6f4:	16 f4       	brtc	.+4      	; 0x6fa <.L0^B1>
+0000071e <.Loc.9>:
+ 71e:	05 d0       	rcall	.+10     	; 0x72a <__divmodhi4_neg2>
 
-000006f6 <.Loc.3>:
- 6f6:	00 94       	com	r0
+00000720 <.Loc.10>:
+ 720:	3e f4       	brtc	.+14     	; 0x730 <__divmodhi4_exit>
 
-000006f8 <.Loc.4>:
- 6f8:	06 d0       	rcall	.+12     	; 0x706 <__divmodhi4_neg1>
+00000722 <__divmodhi4_neg1>:
+ 722:	90 95       	com	r25
 
-000006fa <.L0^B1>:
- 6fa:	77 fd       	sbrc	r23, 7
+00000724 <.Loc.12>:
+ 724:	81 95       	neg	r24
 
-000006fc <.Loc.6>:
- 6fc:	08 d0       	rcall	.+16     	; 0x70e <__divmodhi4_neg2>
+00000726 <.Loc.13>:
+ 726:	9f 4f       	sbci	r25, 0xFF	; 255
 
-000006fe <.Loc.7>:
- 6fe:	2d d0       	rcall	.+90     	; 0x75a <__udivmodhi4>
+00000728 <.Loc.14>:
+ 728:	08 95       	ret
 
-00000700 <.Loc.8>:
- 700:	07 fc       	sbrc	r0, 7
+0000072a <__divmodhi4_neg2>:
+ 72a:	70 95       	com	r23
 
-00000702 <.Loc.9>:
- 702:	05 d0       	rcall	.+10     	; 0x70e <__divmodhi4_neg2>
+0000072c <.Loc.16>:
+ 72c:	61 95       	neg	r22
 
-00000704 <.Loc.10>:
- 704:	3e f4       	brtc	.+14     	; 0x714 <__divmodhi4_exit>
+0000072e <.Loc.17>:
+ 72e:	7f 4f       	sbci	r23, 0xFF	; 255
 
-00000706 <__divmodhi4_neg1>:
- 706:	90 95       	com	r25
+00000730 <__divmodhi4_exit>:
+ 730:	08 95       	ret
 
-00000708 <.Loc.12>:
- 708:	81 95       	neg	r24
+00000732 <__divmodsi4>:
+ 732:	05 2e       	mov	r0, r21
 
-0000070a <.Loc.13>:
- 70a:	9f 4f       	sbci	r25, 0xFF	; 255
+00000734 <.Loc.1>:
+ 734:	97 fb       	bst	r25, 7
 
-0000070c <.Loc.14>:
- 70c:	08 95       	ret
+00000736 <.Loc.2>:
+ 736:	16 f4       	brtc	.+4      	; 0x73c <.L0^B1>
 
-0000070e <__divmodhi4_neg2>:
- 70e:	70 95       	com	r23
+00000738 <.Loc.3>:
+ 738:	00 94       	com	r0
 
-00000710 <.Loc.16>:
- 710:	61 95       	neg	r22
+0000073a <.Loc.4>:
+ 73a:	0f d0       	rcall	.+30     	; 0x75a <__negsi2>
 
-00000712 <.Loc.17>:
- 712:	7f 4f       	sbci	r23, 0xFF	; 255
+0000073c <.L0^B1>:
+ 73c:	57 fd       	sbrc	r21, 7
 
-00000714 <__divmodhi4_exit>:
- 714:	08 95       	ret
+0000073e <.Loc.6>:
+ 73e:	05 d0       	rcall	.+10     	; 0x74a <__divmodsi4_neg2>
 
-00000716 <__divmodsi4>:
- 716:	05 2e       	mov	r0, r21
+00000740 <.Loc.7>:
+ 740:	2e d0       	rcall	.+92     	; 0x79e <__udivmodsi4>
 
-00000718 <.Loc.1>:
- 718:	97 fb       	bst	r25, 7
+00000742 <.Loc.8>:
+ 742:	07 fc       	sbrc	r0, 7
 
-0000071a <.Loc.2>:
- 71a:	16 f4       	brtc	.+4      	; 0x720 <.L0^B1>
+00000744 <.Loc.9>:
+ 744:	02 d0       	rcall	.+4      	; 0x74a <__divmodsi4_neg2>
 
-0000071c <.Loc.3>:
- 71c:	00 94       	com	r0
+00000746 <.Loc.10>:
+ 746:	46 f4       	brtc	.+16     	; 0x758 <__divmodsi4_exit>
 
-0000071e <.Loc.4>:
- 71e:	0f d0       	rcall	.+30     	; 0x73e <__negsi2>
+00000748 <.Loc.11>:
+ 748:	08 c0       	rjmp	.+16     	; 0x75a <__negsi2>
 
-00000720 <.L0^B1>:
- 720:	57 fd       	sbrc	r21, 7
+0000074a <__divmodsi4_neg2>:
+ 74a:	50 95       	com	r21
 
-00000722 <.Loc.6>:
- 722:	05 d0       	rcall	.+10     	; 0x72e <__divmodsi4_neg2>
+0000074c <.Loc.13>:
+ 74c:	40 95       	com	r20
 
-00000724 <.Loc.7>:
- 724:	2e d0       	rcall	.+92     	; 0x782 <__udivmodsi4>
+0000074e <.Loc.14>:
+ 74e:	30 95       	com	r19
 
-00000726 <.Loc.8>:
- 726:	07 fc       	sbrc	r0, 7
+00000750 <.Loc.15>:
+ 750:	21 95       	neg	r18
 
-00000728 <.Loc.9>:
- 728:	02 d0       	rcall	.+4      	; 0x72e <__divmodsi4_neg2>
+00000752 <.Loc.16>:
+ 752:	3f 4f       	sbci	r19, 0xFF	; 255
 
-0000072a <.Loc.10>:
- 72a:	46 f4       	brtc	.+16     	; 0x73c <__divmodsi4_exit>
+00000754 <.Loc.17>:
+ 754:	4f 4f       	sbci	r20, 0xFF	; 255
 
-0000072c <.Loc.11>:
- 72c:	08 c0       	rjmp	.+16     	; 0x73e <__negsi2>
+00000756 <.Loc.18>:
+ 756:	5f 4f       	sbci	r21, 0xFF	; 255
 
-0000072e <__divmodsi4_neg2>:
- 72e:	50 95       	com	r21
-
-00000730 <.Loc.13>:
- 730:	40 95       	com	r20
-
-00000732 <.Loc.14>:
- 732:	30 95       	com	r19
-
-00000734 <.Loc.15>:
- 734:	21 95       	neg	r18
-
-00000736 <.Loc.16>:
- 736:	3f 4f       	sbci	r19, 0xFF	; 255
-
-00000738 <.Loc.17>:
- 738:	4f 4f       	sbci	r20, 0xFF	; 255
-
-0000073a <.Loc.18>:
- 73a:	5f 4f       	sbci	r21, 0xFF	; 255
-
-0000073c <__divmodsi4_exit>:
- 73c:	08 95       	ret
-
-0000073e <__negsi2>:
- 73e:	90 95       	com	r25
- 740:	80 95       	com	r24
- 742:	70 95       	com	r23
- 744:	61 95       	neg	r22
- 746:	7f 4f       	sbci	r23, 0xFF	; 255
- 748:	8f 4f       	sbci	r24, 0xFF	; 255
- 74a:	9f 4f       	sbci	r25, 0xFF	; 255
-
-0000074c <.Loc.1>:
- 74c:	08 95       	ret
-
-0000074e <__mulshisi3>:
- 74e:	b7 ff       	sbrs	r27, 7
-
-00000750 <.Loc.1>:
- 750:	3a c0       	rjmp	.+116    	; 0x7c6 <__muluhisi3>
-
-00000752 <__mulohisi3>:
- 752:	39 d0       	rcall	.+114    	; 0x7c6 <__muluhisi3>
-
-00000754 <.Loc.3>:
- 754:	82 1b       	sub	r24, r18
-
-00000756 <.Loc.4>:
- 756:	93 0b       	sbc	r25, r19
-
-00000758 <.Loc.5>:
+00000758 <__divmodsi4_exit>:
  758:	08 95       	ret
 
-0000075a <__udivmodhi4>:
- 75a:	aa 1b       	sub	r26, r26
+0000075a <__negsi2>:
+ 75a:	90 95       	com	r25
+ 75c:	80 95       	com	r24
+ 75e:	70 95       	com	r23
+ 760:	61 95       	neg	r22
+ 762:	7f 4f       	sbci	r23, 0xFF	; 255
+ 764:	8f 4f       	sbci	r24, 0xFF	; 255
+ 766:	9f 4f       	sbci	r25, 0xFF	; 255
 
-0000075c <.Loc.1>:
- 75c:	bb 1b       	sub	r27, r27
+00000768 <.Loc.1>:
+ 768:	08 95       	ret
 
-0000075e <.Loc.2>:
- 75e:	51 e1       	ldi	r21, 0x11	; 17
+0000076a <__mulshisi3>:
+ 76a:	b7 ff       	sbrs	r27, 7
 
-00000760 <.Loc.3>:
- 760:	07 c0       	rjmp	.+14     	; 0x770 <__udivmodhi4_ep>
+0000076c <.Loc.1>:
+ 76c:	3a c0       	rjmp	.+116    	; 0x7e2 <__muluhisi3>
 
-00000762 <__udivmodhi4_loop>:
- 762:	aa 1f       	adc	r26, r26
+0000076e <__mulohisi3>:
+ 76e:	39 d0       	rcall	.+114    	; 0x7e2 <__muluhisi3>
 
-00000764 <.Loc.5>:
- 764:	bb 1f       	adc	r27, r27
+00000770 <.Loc.3>:
+ 770:	82 1b       	sub	r24, r18
 
-00000766 <.Loc.6>:
- 766:	a6 17       	cp	r26, r22
+00000772 <.Loc.4>:
+ 772:	93 0b       	sbc	r25, r19
 
-00000768 <.Loc.7>:
- 768:	b7 07       	cpc	r27, r23
+00000774 <.Loc.5>:
+ 774:	08 95       	ret
 
-0000076a <.Loc.8>:
- 76a:	10 f0       	brcs	.+4      	; 0x770 <__udivmodhi4_ep>
+00000776 <__udivmodhi4>:
+ 776:	aa 1b       	sub	r26, r26
 
-0000076c <.Loc.9>:
- 76c:	a6 1b       	sub	r26, r22
+00000778 <.Loc.1>:
+ 778:	bb 1b       	sub	r27, r27
 
-0000076e <.Loc.10>:
- 76e:	b7 0b       	sbc	r27, r23
+0000077a <.Loc.2>:
+ 77a:	51 e1       	ldi	r21, 0x11	; 17
 
-00000770 <__udivmodhi4_ep>:
- 770:	88 1f       	adc	r24, r24
+0000077c <.Loc.3>:
+ 77c:	07 c0       	rjmp	.+14     	; 0x78c <__udivmodhi4_ep>
 
-00000772 <.Loc.12>:
- 772:	99 1f       	adc	r25, r25
+0000077e <__udivmodhi4_loop>:
+ 77e:	aa 1f       	adc	r26, r26
 
-00000774 <.Loc.13>:
- 774:	5a 95       	dec	r21
+00000780 <.Loc.5>:
+ 780:	bb 1f       	adc	r27, r27
 
-00000776 <.Loc.14>:
- 776:	a9 f7       	brne	.-22     	; 0x762 <__udivmodhi4_loop>
+00000782 <.Loc.6>:
+ 782:	a6 17       	cp	r26, r22
 
-00000778 <.Loc.15>:
- 778:	80 95       	com	r24
+00000784 <.Loc.7>:
+ 784:	b7 07       	cpc	r27, r23
 
-0000077a <.Loc.16>:
- 77a:	90 95       	com	r25
+00000786 <.Loc.8>:
+ 786:	10 f0       	brcs	.+4      	; 0x78c <__udivmodhi4_ep>
 
-0000077c <.Loc.17>:
- 77c:	bc 01       	movw	r22, r24
+00000788 <.Loc.9>:
+ 788:	a6 1b       	sub	r26, r22
 
-0000077e <.Loc.18>:
- 77e:	cd 01       	movw	r24, r26
+0000078a <.Loc.10>:
+ 78a:	b7 0b       	sbc	r27, r23
 
-00000780 <.Loc.19>:
- 780:	08 95       	ret
+0000078c <__udivmodhi4_ep>:
+ 78c:	88 1f       	adc	r24, r24
 
-00000782 <__udivmodsi4>:
- 782:	a1 e2       	ldi	r26, 0x21	; 33
+0000078e <.Loc.12>:
+ 78e:	99 1f       	adc	r25, r25
 
-00000784 <.Loc.1>:
- 784:	1a 2e       	mov	r1, r26
+00000790 <.Loc.13>:
+ 790:	5a 95       	dec	r21
 
-00000786 <.Loc.2>:
- 786:	aa 1b       	sub	r26, r26
+00000792 <.Loc.14>:
+ 792:	a9 f7       	brne	.-22     	; 0x77e <__udivmodhi4_loop>
 
-00000788 <.Loc.3>:
- 788:	bb 1b       	sub	r27, r27
+00000794 <.Loc.15>:
+ 794:	80 95       	com	r24
 
-0000078a <.Loc.4>:
- 78a:	fd 01       	movw	r30, r26
+00000796 <.Loc.16>:
+ 796:	90 95       	com	r25
 
-0000078c <.Loc.5>:
- 78c:	0d c0       	rjmp	.+26     	; 0x7a8 <__udivmodsi4_ep>
+00000798 <.Loc.17>:
+ 798:	bc 01       	movw	r22, r24
 
-0000078e <__udivmodsi4_loop>:
- 78e:	aa 1f       	adc	r26, r26
+0000079a <.Loc.18>:
+ 79a:	cd 01       	movw	r24, r26
 
-00000790 <.Loc.7>:
- 790:	bb 1f       	adc	r27, r27
+0000079c <.Loc.19>:
+ 79c:	08 95       	ret
 
-00000792 <.Loc.8>:
- 792:	ee 1f       	adc	r30, r30
+0000079e <__udivmodsi4>:
+ 79e:	a1 e2       	ldi	r26, 0x21	; 33
 
-00000794 <.Loc.9>:
- 794:	ff 1f       	adc	r31, r31
+000007a0 <.Loc.1>:
+ 7a0:	1a 2e       	mov	r1, r26
 
-00000796 <.Loc.10>:
- 796:	a2 17       	cp	r26, r18
+000007a2 <.Loc.2>:
+ 7a2:	aa 1b       	sub	r26, r26
 
-00000798 <.Loc.11>:
- 798:	b3 07       	cpc	r27, r19
+000007a4 <.Loc.3>:
+ 7a4:	bb 1b       	sub	r27, r27
 
-0000079a <.Loc.12>:
- 79a:	e4 07       	cpc	r30, r20
+000007a6 <.Loc.4>:
+ 7a6:	fd 01       	movw	r30, r26
 
-0000079c <.Loc.13>:
- 79c:	f5 07       	cpc	r31, r21
+000007a8 <.Loc.5>:
+ 7a8:	0d c0       	rjmp	.+26     	; 0x7c4 <__udivmodsi4_ep>
 
-0000079e <.Loc.14>:
- 79e:	20 f0       	brcs	.+8      	; 0x7a8 <__udivmodsi4_ep>
+000007aa <__udivmodsi4_loop>:
+ 7aa:	aa 1f       	adc	r26, r26
 
-000007a0 <.Loc.15>:
- 7a0:	a2 1b       	sub	r26, r18
+000007ac <.Loc.7>:
+ 7ac:	bb 1f       	adc	r27, r27
 
-000007a2 <.Loc.16>:
- 7a2:	b3 0b       	sbc	r27, r19
+000007ae <.Loc.8>:
+ 7ae:	ee 1f       	adc	r30, r30
 
-000007a4 <.Loc.17>:
- 7a4:	e4 0b       	sbc	r30, r20
+000007b0 <.Loc.9>:
+ 7b0:	ff 1f       	adc	r31, r31
 
-000007a6 <.Loc.18>:
- 7a6:	f5 0b       	sbc	r31, r21
+000007b2 <.Loc.10>:
+ 7b2:	a2 17       	cp	r26, r18
 
-000007a8 <__udivmodsi4_ep>:
- 7a8:	66 1f       	adc	r22, r22
+000007b4 <.Loc.11>:
+ 7b4:	b3 07       	cpc	r27, r19
 
-000007aa <.Loc.20>:
- 7aa:	77 1f       	adc	r23, r23
+000007b6 <.Loc.12>:
+ 7b6:	e4 07       	cpc	r30, r20
 
-000007ac <.Loc.21>:
- 7ac:	88 1f       	adc	r24, r24
+000007b8 <.Loc.13>:
+ 7b8:	f5 07       	cpc	r31, r21
 
-000007ae <.Loc.22>:
- 7ae:	99 1f       	adc	r25, r25
+000007ba <.Loc.14>:
+ 7ba:	20 f0       	brcs	.+8      	; 0x7c4 <__udivmodsi4_ep>
 
-000007b0 <.Loc.23>:
- 7b0:	1a 94       	dec	r1
+000007bc <.Loc.15>:
+ 7bc:	a2 1b       	sub	r26, r18
 
-000007b2 <.Loc.24>:
- 7b2:	69 f7       	brne	.-38     	; 0x78e <__udivmodsi4_loop>
+000007be <.Loc.16>:
+ 7be:	b3 0b       	sbc	r27, r19
 
-000007b4 <.Loc.25>:
- 7b4:	60 95       	com	r22
+000007c0 <.Loc.17>:
+ 7c0:	e4 0b       	sbc	r30, r20
 
-000007b6 <.Loc.26>:
- 7b6:	70 95       	com	r23
+000007c2 <.Loc.18>:
+ 7c2:	f5 0b       	sbc	r31, r21
 
-000007b8 <.Loc.27>:
- 7b8:	80 95       	com	r24
+000007c4 <__udivmodsi4_ep>:
+ 7c4:	66 1f       	adc	r22, r22
 
-000007ba <.Loc.28>:
- 7ba:	90 95       	com	r25
+000007c6 <.Loc.20>:
+ 7c6:	77 1f       	adc	r23, r23
 
-000007bc <.Loc.29>:
- 7bc:	9b 01       	movw	r18, r22
+000007c8 <.Loc.21>:
+ 7c8:	88 1f       	adc	r24, r24
 
-000007be <.Loc.30>:
- 7be:	ac 01       	movw	r20, r24
+000007ca <.Loc.22>:
+ 7ca:	99 1f       	adc	r25, r25
 
-000007c0 <.Loc.31>:
- 7c0:	bd 01       	movw	r22, r26
+000007cc <.Loc.23>:
+ 7cc:	1a 94       	dec	r1
 
-000007c2 <.Loc.32>:
- 7c2:	cf 01       	movw	r24, r30
+000007ce <.Loc.24>:
+ 7ce:	69 f7       	brne	.-38     	; 0x7aa <__udivmodsi4_loop>
 
-000007c4 <.Loc.33>:
- 7c4:	08 95       	ret
+000007d0 <.Loc.25>:
+ 7d0:	60 95       	com	r22
 
-000007c6 <__muluhisi3>:
- 7c6:	09 d0       	rcall	.+18     	; 0x7da <__umulhisi3>
+000007d2 <.Loc.26>:
+ 7d2:	70 95       	com	r23
 
-000007c8 <.Loc.1>:
- 7c8:	a5 9f       	mul	r26, r21
+000007d4 <.Loc.27>:
+ 7d4:	80 95       	com	r24
 
-000007ca <.Loc.2>:
- 7ca:	90 0d       	add	r25, r0
+000007d6 <.Loc.28>:
+ 7d6:	90 95       	com	r25
 
-000007cc <.Loc.3>:
- 7cc:	b4 9f       	mul	r27, r20
+000007d8 <.Loc.29>:
+ 7d8:	9b 01       	movw	r18, r22
 
-000007ce <.Loc.4>:
- 7ce:	90 0d       	add	r25, r0
+000007da <.Loc.30>:
+ 7da:	ac 01       	movw	r20, r24
 
-000007d0 <.Loc.5>:
- 7d0:	a4 9f       	mul	r26, r20
+000007dc <.Loc.31>:
+ 7dc:	bd 01       	movw	r22, r26
 
-000007d2 <.Loc.6>:
- 7d2:	80 0d       	add	r24, r0
+000007de <.Loc.32>:
+ 7de:	cf 01       	movw	r24, r30
 
-000007d4 <.Loc.7>:
- 7d4:	91 1d       	adc	r25, r1
+000007e0 <.Loc.33>:
+ 7e0:	08 95       	ret
 
-000007d6 <.Loc.8>:
- 7d6:	11 24       	eor	r1, r1
+000007e2 <__muluhisi3>:
+ 7e2:	09 d0       	rcall	.+18     	; 0x7f6 <__umulhisi3>
 
-000007d8 <.Loc.9>:
- 7d8:	08 95       	ret
+000007e4 <.Loc.1>:
+ 7e4:	a5 9f       	mul	r26, r21
 
-000007da <__umulhisi3>:
- 7da:	a2 9f       	mul	r26, r18
+000007e6 <.Loc.2>:
+ 7e6:	90 0d       	add	r25, r0
 
-000007dc <.Loc.1>:
- 7dc:	b0 01       	movw	r22, r0
+000007e8 <.Loc.3>:
+ 7e8:	b4 9f       	mul	r27, r20
 
-000007de <.Loc.2>:
- 7de:	b3 9f       	mul	r27, r19
+000007ea <.Loc.4>:
+ 7ea:	90 0d       	add	r25, r0
 
-000007e0 <.Loc.3>:
- 7e0:	c0 01       	movw	r24, r0
+000007ec <.Loc.5>:
+ 7ec:	a4 9f       	mul	r26, r20
 
-000007e2 <.Loc.4>:
- 7e2:	a3 9f       	mul	r26, r19
+000007ee <.Loc.6>:
+ 7ee:	80 0d       	add	r24, r0
 
-000007e4 <.Loc.5>:
- 7e4:	70 0d       	add	r23, r0
+000007f0 <.Loc.7>:
+ 7f0:	91 1d       	adc	r25, r1
 
-000007e6 <.Loc.6>:
- 7e6:	81 1d       	adc	r24, r1
-
-000007e8 <.Loc.7>:
- 7e8:	11 24       	eor	r1, r1
-
-000007ea <.Loc.8>:
- 7ea:	91 1d       	adc	r25, r1
-
-000007ec <.Loc.9>:
- 7ec:	b2 9f       	mul	r27, r18
-
-000007ee <.Loc.10>:
- 7ee:	70 0d       	add	r23, r0
-
-000007f0 <.Loc.11>:
- 7f0:	81 1d       	adc	r24, r1
-
-000007f2 <.Loc.12>:
+000007f2 <.Loc.8>:
  7f2:	11 24       	eor	r1, r1
 
-000007f4 <.Loc.13>:
- 7f4:	91 1d       	adc	r25, r1
+000007f4 <.Loc.9>:
+ 7f4:	08 95       	ret
 
-000007f6 <.Loc.14>:
- 7f6:	08 95       	ret
+000007f6 <__umulhisi3>:
+ 7f6:	a2 9f       	mul	r26, r18
 
-000007f8 <_exit>:
- 7f8:	f8 94       	cli
+000007f8 <.Loc.1>:
+ 7f8:	b0 01       	movw	r22, r0
 
-000007fa <__stop_program>:
- 7fa:	ff cf       	rjmp	.-2      	; 0x7fa <__stop_program>
+000007fa <.Loc.2>:
+ 7fa:	b3 9f       	mul	r27, r19
+
+000007fc <.Loc.3>:
+ 7fc:	c0 01       	movw	r24, r0
+
+000007fe <.Loc.4>:
+ 7fe:	a3 9f       	mul	r26, r19
+
+00000800 <.Loc.5>:
+ 800:	70 0d       	add	r23, r0
+
+00000802 <.Loc.6>:
+ 802:	81 1d       	adc	r24, r1
+
+00000804 <.Loc.7>:
+ 804:	11 24       	eor	r1, r1
+
+00000806 <.Loc.8>:
+ 806:	91 1d       	adc	r25, r1
+
+00000808 <.Loc.9>:
+ 808:	b2 9f       	mul	r27, r18
+
+0000080a <.Loc.10>:
+ 80a:	70 0d       	add	r23, r0
+
+0000080c <.Loc.11>:
+ 80c:	81 1d       	adc	r24, r1
+
+0000080e <.Loc.12>:
+ 80e:	11 24       	eor	r1, r1
+
+00000810 <.Loc.13>:
+ 810:	91 1d       	adc	r25, r1
+
+00000812 <.Loc.14>:
+ 812:	08 95       	ret
+
+00000814 <_exit>:
+ 814:	f8 94       	cli
+
+00000816 <__stop_program>:
+ 816:	ff cf       	rjmp	.-2      	; 0x816 <__stop_program>

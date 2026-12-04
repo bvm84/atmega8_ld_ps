@@ -1,4 +1,17 @@
-# ARCHIVE_KANBAN (спринт 2026-12-04 — закрыт)
+# ARCHIVE_KANBAN
+
+## Спринт 2 «simavr-интеграционные тесты» (2026-12-04/05 — закрыт)
+Пайплайн: coder_agent → reviewer_agent; ENV-задачи — Оркестратор. 8/8 PASSED (задача 10 — ренью после нахождения бага 12; харнесс-правки ревьюера + фальсификация фикстура).
+- [x] 8. [ENV][WSL2] Ubuntu 26.04.1 LTS установлена (`wsl --install -d Ubuntu`, elevation+reboot пользователем).
+- [x] 9. [ENV] simavr собран из исходников buserror/simavr (~/simavr; in-tree libsimavr.a с libelf после пересборки с pkg-config/libelf-dev; /usr/local — stub, для линковки не использовать).
+- [x] 10. [TEST][test/sim/harness.c] Харнесс на libsimavr C API: atmega8@2МГц, output/main.elf, ADC-модель ch0=duty·мВ/ch1=duty/4 мВ (vref 2.56В), энкодер/кнопка IRQ, дешифровка 7-seg, OCR1A по data[0x4A], лимиты циклов. Ренью: репатч maxLdV=255 после ресета (детект по avr->cycle, ожидание ADC-триггера).
+- [x] 12. [FIX][src/adc.c] КРИТИЧЕСКИЙ (найден харнессом): инвертированный `while(!adcMutex);` → deadlock-гонка → WDT (PC 0x128). Фикс: взвод до старта ADSC + `while(adcMutex);`. Все 5 сценариев стали зелёными.
+- [x] 13. [FIX][src/display.c] КРИТИЧЕСКИЙ (найден ревьюером): `utoa_fast_div` — бесконечный цикл при value≥100 → прогулка по SRAM → рестарт MCU. Фикс: `while (i < SCR_SIZE)` — ровно 3 цифры, ведущие нули. Стресс 12M тактов: 0 ресетов.
+- [x] 14. [TEST] Репатч фикстура после ресета + scenario_high_setpoint (150 → OCR1A≈167): фальсификация без фикстура → 0/6 (ложный PASS невозможен).
+- [x] 15. [TEST][Makefile] `make sim-test`: сборка прошивки → host-gcc харнесс в WSL → 6/6 PASS, exit 0; проброс FAIL-кодов подтверждён (Error 3/1).
+- Итог: `make sim-test` = 6/6 (setpoint 25→28, 80→90, 150→166; спайк без ложного трипа; WDT жив 4с; кнопка/OV; инжекция OV → ШИМ=0).
+
+## Спринт 1 (2026-12-04 — закрыт)
 
 PRD: запрос пользователя 2026-12-04 + Readme.md/TODO. Тулчейн: ZakKemble/avr-gcc-build v16.1.0-1 → `C:\code\avr-gcc-16.1.0-x64-windows`
 Пайплайн: coder_agent → reviewer_agent, по одной задаче. 7/7 PASSED (задача 3 — после одного REJECTED: clamp PID).

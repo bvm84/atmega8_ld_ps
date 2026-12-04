@@ -68,6 +68,15 @@ size:
 	@$(HEXSIZE)
 	@$(EEPSIZE)
 
+# Интеграционные тесты харнесса simavr (host-gcc в WSL Ubuntu).
+# Собирает прошивку при необходимости, затем test/sim/harness.c и запускает
+# его на output/main.elf. Линковка только против in-tree libsimavr.a + libelf
+# (/usr/local/lib/libsimavr — stub без libelf). Exit-код харнесса (6/6 PASS = 0,
+# FAIL = 1) пробрасывается через wsl, так что make падает при провале.
+# Запуск: make sim-test (из Windows cmd/PowerShell).
+sim-test: $(TARG)
+	wsl -d Ubuntu -e bash -lc "cd /mnt/c/code/atmega8_ld_ps && gcc -O2 -Wall -Wextra test/sim/harness.c -I/usr/local/include/simavr -o test/sim/harness $$HOME/simavr/simavr/obj-x86_64-linux-gnu/libsimavr.a -lelf -lm -lpthread && ./test/sim/harness output/main.elf"
+
 flash:
 #	$(DUDE) -c $(PROG) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe1:m -U hfuse:w:0xd9:m
 	$(DUDE) -c $(PROG) -P $(PORT) -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xc2:m -U hfuse:w:0xd9:m
@@ -75,4 +84,4 @@ flash:
 #	$(DUDE) -c $(PROG) -P $(PORT) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 #avrdude -c ft232r -B0.666 -p atmega8 - -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 
-.PHONY: all test clean flash
+.PHONY: all test clean flash sim-test

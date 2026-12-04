@@ -120,6 +120,15 @@ static int g_moveTarget;
 static int g_forceAdc0Mv = -1;
 static int g_forceAdc1Mv = -1;
 static bool g_configPatched;
+static uint16_t g_deviceCbAddr;
+static uint32_t g_resetCount;
+static uint32_t g_repatchAdcMark;
+static bool g_repatchPending;
+
+/* device_cb.deviceState values (include/board.h; not includable from host). */
+#define FW_STATE_CONTROL_LD_CURRENT 10
+#define FW_STATE_SET_MAX_VOLTAGE 12
+#define FW_STATE_LD_OVERVOLTAGE_ERROR 14
 
 static uint16_t readU16(uint16_t p_addr)
 {
@@ -149,16 +158,42 @@ static bool failReason(const char **p_pp_why, const char *p_msg)
 	return false;
 }
 
+static void serviceResetRepatch(void);
+static uint8_t firmwareState(void);
+
+/*
+ * Single stepping point for every wait loop. simavr's avr_reset() zeroes
+ * avr->cycle, so a cycle counter that runs backwards means the MCU restarted
+ * (watchdog, brown-out, crash recovery). After such a restart the CRT copies
+ * .data again, which overwrites the maxLdV fixture with the firmware's
+ * maxLdV=0 default; replay the fixture once the firmware is running again.
+ */
+static int avrStep(void)
+{
+	const uint64_t cycleBefore = gp_avr->cycle;
+	const int state = avr_run(gp_avr);
+
+	if (gp_avr->cycle < cycleBefore) {
+		g_resetCount++;
+		g_repatchPending = true;
+		g_repatchAdcMark = g_adcTriggers;
+		g_displayValue = -1; /* the old display frame is gone */
+		printf("NOTE: MCU reset detected (cycle counter restarted, pc=0x%04x, "
+		       "mcusr=0x%02x); maxLdV fixture will be re-applied\n",
+		       (unsigned)gp_avr->pc, (unsigned)gp_avr->data[REG_MCUSR]);
+	}
+	serviceResetRepatch();
+	return state;
+}
+
 static bool advanceCycles(uint64_t p_cycles, const char **p_pp_why)
 {
 	const uint64_t deadline = gp_avr->cycle + p_cycles;
 
 	while (gp_avr->cycle < deadline) {
-		const int state = avr_run(gp_avr);
+		const int state = avrStep();
 		if (state == cpu_Crashed || state == cpu_Done)
 			return failReason(p_pp_why, "CPU crashed or halted");
-		if (hasWdtReset())
-			return failReason(p_pp_why, "watchdog reset");
 	}
 	return true;
 }
@@ -169,11 +204,9 @@ static bool runLoops(uint32_t p_loops, const char **p_pp_why)
 	const uint64_t deadline = gp_avr->cycle + (uint64_t)p_loops * 400000u + 2000000u;
 
 	while (g_adcTriggers < target) {
-		const int state = avr_run(gp_avr);
+		const int state = avrStep();
 		if (state == cpu_Crashed || state == cpu_Done)
 			return failReason(p_pp_why, "CPU crashed or halted");
-		if (hasWdtReset())
-			return failReason(p_pp_why, "watchdog reset");
 		if (gp_avr->cycle > deadline)
 			return failReason(p_pp_why, "ADC loop timeout");
 	}
@@ -188,11 +221,9 @@ static bool runUntil(SimPredicate p_pred, const void *p_ctx, uint64_t p_maxCycle
 	const uint64_t deadline = gp_avr->cycle + p_maxCycles;
 
 	while (!p_pred(p_ctx)) {
-		const int state = avr_run(gp_avr);
+		const int state = avrStep();
 		if (state == cpu_Crashed || state == cpu_Done)
 			return failReason(p_pp_why, "CPU crashed or halted");
-		if (hasWdtReset())
-			return failReason(p_pp_why, "watchdog reset");
 		if (gp_avr->cycle > deadline)
 			return failReason(p_pp_why, "timeout");
 	}
@@ -379,7 +410,7 @@ static bool looksUnconfigured(uint16_t p_addr)
 		return false;
 
 	const uint8_t *p = gp_avr->data + p_addr;
-	return p[offsetof(DeviceCbMirror, deviceState)] == 10 &&
+	return p[offsetof(DeviceCbMirror, deviceState)] == FW_STATE_CONTROL_LD_CURRENT &&
 	       readU16((uint16_t)(p_addr + offsetof(DeviceCbMirror, setLdI))) == 0 &&
 	       readU16((uint16_t)(p_addr + offsetof(DeviceCbMirror, currentLdI))) == 0 &&
 	       readU16((uint16_t)(p_addr + offsetof(DeviceCbMirror, currentLdV))) == 0 &&
@@ -406,8 +437,10 @@ static uint16_t findDeviceCb(void)
  * Workaround for the firmware BACKLOG item "maxLdV=0 in the startup
  * configuration": provide the missing valid configuration at runtime, like a
  * programmed EEPROM would. Nothing in src/ or include/ is modified.
+ * Called at startup and again after every detected MCU reset, because the CRT
+ * re-copies .data (maxLdV=0) on each restart.
  */
-static void patchStartupInterlock(void)
+static bool applyInterlockFixture(const char *p_when)
 {
 	uint16_t addr = findDeviceCbSymbol();
 
@@ -415,15 +448,42 @@ static void patchStartupInterlock(void)
 		addr = findDeviceCb();
 	if (addr == 0) {
 		printf("NOTE: deviceCb not found (or already configured); "
-		       "startup maxLdV patch not applied\n");
-		return;
+		       "maxLdV patch not applied (%s)\n", p_when);
+		return false;
 	}
 
 	writeU16((uint16_t)(addr + offsetof(DeviceCbMirror, maxLdV)), TEST_MAX_LDV);
 	g_configPatched = true;
+	g_deviceCbAddr = addr;
 	printf("NOTE: firmware BACKLOG maxLdV=0 would latch LD_OVERVOLTAGE_ERROR; "
-	       "test fixture sets maxLdV=%u (deviceCb @0x%03x)\n",
-	       (unsigned)TEST_MAX_LDV, (unsigned)addr);
+	       "test fixture sets maxLdV=%u (deviceCb @0x%03x, %s)\n",
+	       (unsigned)TEST_MAX_LDV, (unsigned)addr, p_when);
+	return true;
+}
+
+static void serviceResetRepatch(void)
+{
+	if (!g_repatchPending)
+		return;
+	/* The CRT copies .data during the first ~1k cycles after reset, so an
+	 * immediate patch would be overwritten. The first ADC conversion start
+	 * proves the copy is complete and the first interlock evaluation has not
+	 * happened yet -- exactly the boot-time argument in initSim(). */
+	if (g_adcTriggers == g_repatchAdcMark)
+		return;
+
+	g_repatchPending = false;
+	if (!applyInterlockFixture("re-applied after MCU reset"))
+		printf("NOTE: fixture re-apply after reset failed; scenarios that "
+		       "require CONTROL_LD_CURRENT will fail\n");
+}
+
+/* device_cb.deviceState of the running firmware (CONTROL_LD_CURRENT etc.). */
+static uint8_t firmwareState(void)
+{
+	if (g_deviceCbAddr == 0)
+		return 0xFF;
+	return gp_avr->data[g_deviceCbAddr + offsetof(DeviceCbMirror, deviceState)];
 }
 
 static bool firmwareStartupReady(const void *p_ctx)
@@ -509,7 +569,7 @@ static bool initSim(const char *p_elfPath)
 			"within the fixture window\n");
 	}
 
-	patchStartupInterlock();
+	applyInterlockFixture("startup");
 
 	printf("simavr: %s @ %u Hz, firmware %s, startup config patch: %s\n",
 	       gp_avr->mmcu, (unsigned)gp_avr->frequency, p_elfPath,
@@ -577,11 +637,9 @@ static bool waitDutyNear(int p_expected, int p_tolerance, int p_needed,
 	const uint64_t deadline = gp_avr->cycle + 12000000u;
 
 	while (stable < p_needed) {
-		const int state = avr_run(gp_avr);
+		const int state = avrStep();
 		if (state == cpu_Crashed || state == cpu_Done)
 			return failReason(p_pp_why, "CPU crashed or halted");
-		if (hasWdtReset())
-			return failReason(p_pp_why, "watchdog reset");
 
 		if (g_loopCounter != lastLoop) {
 			lastLoop = g_loopCounter;
@@ -601,6 +659,7 @@ static bool waitDutyNear(int p_expected, int p_tolerance, int p_needed,
 static bool scenarioSetpointConverges(void)
 {
 	static const int setpoints[] = { 25, 80 };
+	const uint32_t resetsBefore = g_resetCount;
 	const char *why = NULL;
 
 	for (size_t i = 0; i < sizeof(setpoints) / sizeof(setpoints[0]); i++) {
@@ -619,11 +678,64 @@ static bool scenarioSetpointConverges(void)
 		printf("  setpoint=%d -> OCR1A=%u, expected ~%d\n",
 		       setpoint, (unsigned)readOcr1a(), expected);
 	}
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset during setpoint control";
+		goto fail;
+	}
 	printf("PASS: scenario_setpoint_converges\n");
 	return true;
 
 fail:
 	printf("FAIL: scenario_setpoint_converges - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 14: utoa_fast_div used to run past SCR_SIZE for values >= 100 and walk
+ * down SRAM over deviceCb/SREG/SP (task 13). A 3-digit setpoint must render,
+ * keep the MCU alive (no reset) and still converge through the P-only loop:
+ * OCR1A = 2*S/(1+2g) with g = MODEL_COUNTS_PER_DUTY.
+ */
+static bool scenarioHighSetpoint(void)
+{
+	const int setpoint = 150;
+	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
+	const uint32_t framesBefore = g_displayFrames;
+	const char *why = NULL;
+
+	if (!encoderMoveTo(setpoint, &why))
+		goto fail;
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset while rendering a 3-digit setpoint";
+		goto fail;
+	}
+	if (g_displayValue != setpoint) {
+		why = "3-digit setpoint was not rendered";
+		goto fail;
+	}
+	if (!waitDutyNear(expected, 3, 5, &why))
+		goto fail;
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset while regulating a 3-digit setpoint";
+		goto fail;
+	}
+	if (g_displayFrames <= framesBefore) {
+		why = "display stopped refreshing after a 3-digit value";
+		goto fail;
+	}
+	if (g_displayValue != setpoint) {
+		why = "displayed value changed after a 3-digit setpoint";
+		goto fail;
+	}
+
+	printf("  setpoint=%d (3 digits) -> OCR1A=%u, expected ~%d, no reset\n",
+	       setpoint, (unsigned)readOcr1a(), expected);
+	printf("PASS: scenario_high_setpoint\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_high_setpoint - %s\n", why ? why : "unknown");
 	return false;
 }
 
@@ -644,6 +756,7 @@ static bool scenarioOvercurrent(void)
 {
 	const int setpoint = 80;
 	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
 	const char *why = NULL;
 
 	if (!encoderMoveTo(setpoint, &why))
@@ -660,6 +773,10 @@ static bool scenarioOvercurrent(void)
 		goto fail;
 	if (hasWdtReset()) {
 		why = "watchdog reset after current spike";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset after current spike";
 		goto fail;
 	}
 
@@ -679,6 +796,7 @@ static bool scenarioButtonSetmax(void)
 {
 	const int setpoint = 80;
 	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
 	const char *why = NULL;
 	uint32_t framesBefore = 0;
 
@@ -719,6 +837,10 @@ static bool scenarioButtonSetmax(void)
 		goto fail;
 	if (g_displayFrames == framesBefore) {
 		why = "display stopped after long button press";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset during button/SET_MAX_VOLTAGE flow";
 		goto fail;
 	}
 
@@ -781,21 +903,83 @@ fail:
 	return false;
 }
 
+/*
+ * The PASS must come from the injected full-scale ADC1 sample, not from the
+ * maxLdV=0 startup trip (which also forces OCR1A=0). So first prove the
+ * firmware is really in CONTROL_LD_CURRENT with a live PWM output, then inject
+ * the overvoltage and require the trip without any MCU reset in between.
+ */
 static bool scenarioOvervoltage(void)
 {
+	const int setpoint = 80;
+	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
 	const char *why = NULL;
+	uint16_t dutyBefore = 0;
+	uint8_t stateBefore = 0;
+
+	if (!encoderMoveTo(setpoint, &why))
+		goto fail;
+	if (!waitDutyNear(expected, 3, 5, &why))
+		goto fail;
+
+	stateBefore = firmwareState();
+	dutyBefore = readOcr1a();
+	if (g_resetCount != resetsBefore)
+		goto fail_reset;
+	if (stateBefore != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware is not in CONTROL_LD_CURRENT before injection";
+		goto fail;
+	}
+	if (dutyBefore == 0) {
+		why = "PWM already off before injection (startup trip?)";
+		goto fail;
+	}
+	printf("  pre-injection: state=CONTROL_LD_CURRENT, OCR1A=%u (setpoint=%d)\n",
+	       (unsigned)dutyBefore, setpoint);
 
 	g_forceAdc1Mv = 3000; /* 1023 counts >= patched TEST_MAX_LDV */
 	if (!runUntil(ocrZeroPredicate, NULL, 3000000u, &why)) {
 		g_forceAdc1Mv = -1;
-		printf("FAIL: scenario_overvoltage - %s\n", why ? why : "unknown");
-		return false;
+		goto fail;
 	}
 	g_forceAdc1Mv = -1;
+
+	if (g_resetCount != resetsBefore)
+		goto fail_reset;
+	/* pwm_output(0) is executed one store before deviceState is latched, and
+	 * main.c then falls straight into SET_MAX_VOLTAGE, which busy-waits for
+	 * the button. Let the trip settle, then inspect the latched state. */
+	if (!advanceCycles(200000u, &why))
+		goto fail;
+	{
+		const uint8_t state = firmwareState();
+
+		if (state != FW_STATE_LD_OVERVOLTAGE_ERROR &&
+		    state != FW_STATE_SET_MAX_VOLTAGE) {
+			printf("  (post-injection state=%u OCR1A=%u)\n",
+			       (unsigned)state, (unsigned)readOcr1a());
+			why = "trip left the firmware outside the overvoltage error path";
+			goto fail;
+		}
+	}
+	if (readOcr1a() != 0) {
+		why = "PWM restarted after the overvoltage trip";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore)
+		goto fail_reset;
 
 	printf("  ADC1 full scale -> OCR1A=0, LD_OVERVOLTAGE_ERROR latched\n");
 	printf("PASS: scenario_overvoltage\n");
 	return true;
+
+fail_reset:
+	why = "MCU reset instead of an overvoltage trip";
+fail:
+	g_forceAdc1Mv = -1;
+	printf("FAIL: scenario_overvoltage - %s\n", why ? why : "unknown");
+	return false;
 }
 
 int main(int argc, char **argv)
@@ -806,18 +990,23 @@ int main(int argc, char **argv)
 		return 2;
 
 	int failures = 0;
-	if (!scenarioSetpointConverges())
-		failures++;
-	if (!scenarioOvercurrent())
-		failures++;
-	if (!scenarioWdtAlive())
-		failures++;
-	if (!scenarioButtonSetmax())
-		failures++;
-	if (!scenarioOvervoltage())
-		failures++;
+	static bool (*const scenarios[])(void) = {
+		scenarioSetpointConverges,
+		scenarioHighSetpoint,
+		scenarioOvercurrent,
+		scenarioWdtAlive,
+		scenarioButtonSetmax,
+		scenarioOvervoltage,
+	};
+	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 
-	printf("SUMMARY: %d failed\n", failures);
+	for (int i = 0; i < scenarioCount; i++)
+		if (!scenarios[i]())
+			failures++;
+
+	printf("SUMMARY: %d/%d scenarios passed, %d failed, %u MCU reset(s)\n",
+	       scenarioCount - failures, scenarioCount, failures,
+	       (unsigned)g_resetCount);
 	avr_terminate(gp_avr);
 	return failures == 0 ? 0 : 1;
 }

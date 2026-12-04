@@ -49,15 +49,12 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
 	buffer += SCR_SIZE;
     // 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
     //*--buffer = 0; //Завершающий нуль не нужен
-	while ((value != 0) || i >= SCR_SIZE) {
+	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
+	while (i < SCR_SIZE) {
 		struct divmod10_t res = divmodu10(value);
 		*--buffer = res.rem;
-		//*buffer = res.rem + '0'; // Индикатор конца строки не нужен
-		//buffer--;
 		value = res.quot;
 		i++;
 	}
-	//if (i==1) {*(buffer-3)=0; *(buffer-2)=0;}
-	//else if (i==2) {*(buffer-2)=0;}
 	return buffer;
 }
