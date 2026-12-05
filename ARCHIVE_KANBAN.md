@@ -1,5 +1,15 @@
 # ARCHIVE_KANBAN
 
+## Спринт 9 «единообразие кода» (2026-12-06 — закрыт)
+Инвариант спринта: НИ один бит прошивки не изменён — SHA256 hex/bin байт-в-байт через все 5 задач (A8AC9DA4…/CB484F31…). Инцидент: падение coder_agent «Model unavailable» — в opencode.jsonc кодер был привязан к удалённому провайдером `-free`-тиру; фикс — ID на активную `deepseek-v4.1-flash` (+ промпт кодера переписан с чужого Svelte-шаблона на C/AVR); конфиг применится при перезапуске OpenCode.
+Пайплайн: coder→reviewer, 5/5 PASSED (ревью 50/51 прошло одним прогоном с общим SHA-контролем).
+- [x] 48. [TOOLING] cppcheck 2.19 (чистый базлайн, avr-заголовки подключены, санити-тест ловит реальные баги; suppression: pgmspace.h named-register asm, missingIncludeSystem — обоснованы) + .clang-format под фактический стиль + таргеты make lint/format.
+- [x] 49. [STYLE] clang-format по 15 файлам (+341/−332, вклад cli.c 272); SHA байт-идентичен; идемпотентность Werror-чистая; .git-blame-ignore-revs (9421b5b).
+- [x] 50. [DOXYGEN] Единые рус. докси-комментарии: @file/@brief у всех 18 файлов, 121 блок + 266 inline; шум удалён (Task-N/harness/BACKLOG-ссылки, мёртвый ADC_init 20-летний блок, EncPoll-призраки 2013 года); Doxyfile (0 warnings, EXTRACT_PRIVATE/STATIC, WARN_NO_PARAMDOC), make doc. SHA байт-идентичен.
+- [x] 51. [NAMING] Идентификаторы к TODO-стилю: публичные ModulePascalCase (AdcPoll/EncoderScan/StMillis/TecControl), приватные PascalCase, данные g_camelCase (g_deviceCb/g_encoderValue/g_pidTec), const ALL_CAPS (DIGITS/SEG_A/DIGIT_0/CHAR_E_LOWER), типы ModulePascalCase (AdcCb/DeviceCb); AVR221 pid_* не тронуты; харнесс-символы синхронно; .git-blame-ignore-revs (99f7822). SHA байт-идентичен.
+- [x] 52. [ФИНАЛ] Readme «Разработка» (таргеты lint/format/doc/sim-test, стиль из TODO, докси-конвенции); валидация 0/0, lint 0, doc 0, sim-test 29/29 ×3.
+- Итог спринта: код единообразен (формат/докси/имена), линтер в конвейере (make lint), SHA-инвариант доказан; flash 6766/8192 (82.6%), RAM 304 Б — без изменений.
+
 ## Спринт 8 «сон для чистоты измерения» (2026-12-06 — закрыт)
 Мотивация: подавление цифрового шума главного цикла при конверсиях шунта (прецизионный измеритель тока); НЕ потребление (MCU <0.1% системы).
 Пайплайн: coder→reviewer, 2/2 PASSED (задача 46 — с моей (оркестратора) диагностикой застревания: кодер правил файлы между моими контрольными прогонами, я ловил промежуточные состояния — фактический фикс был готов раньше, чем выглядело).

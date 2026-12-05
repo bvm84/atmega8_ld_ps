@@ -1,8 +1,9 @@
 # KANBAN
 Тулчейн: ZakKemble/avr-gcc-build v16.1.0-1 → `C:\code\avr-gcc-16.1.0-x64-windows` (см. Readme.md «Toolchain»).
 Симулятор: simavr (WSL2 Ubuntu), таргет `make sim-test` — 29/29 сценариев.
-Спринты 1–8 закрыты (7/7, 8/8, 5/5, 6/6, 5/5, 9/9, 5/5, 2/2) — см. ARCHIVE_KANBAN.md.
+Спринты 1–9 закрыты (7/7, 8/8, 5/5, 6/6, 5/5, 9/9, 5/5, 2/2, 5/5) — см. ARCHIVE_KANBAN.md.
 Флэш 6766/8192 (82.6%), RAM 304 Б (29.7%). Версия FW 1.6 (Makefile FW_VERSION).
+Единообразие: clang-format + cppcheck (make lint/format) + Doxygen (make doc), стиль имён из TODO.
 
 ## TODO — спринт 6 «безопасность, экономия, настройка на стенде» (2026-12-06)
 - [x] 32. [SAFETY] BOD 2.7В (lfuse 0xC2→0xE2 в Makefile flash + HARDWARE.md декод); сверка фьюза в CI-прогоне невозможна — зафиксировать комментарием и докой. coder→reviewer.
@@ -31,8 +32,8 @@
 - [x] 48. [TOOLING] cppcheck + clang-format (WSL): .clang-format под фактический стиль; Makefile таргеты lint/format; чистый базлайн (suppression с обоснованием). coder→reviewer.
 - [x] 49. [STYLE] clang-format -i по src/include; .text байт-идентичен; .git-blame-ignore-revs. coder→reviewer.
 - [x] 50. [DOXYGEN] Единые Doxygen-комментарии (рус., @file/@brief/@param/@return); шум убрать, недостающее добавить; Doxyfile + make doc. coder→reviewer.
-- [ ] 51. [NAMING] Имена к TODO-стилю; синхрон ELF-символов харнесса. coder→reviewer.
-- [ ] 52. [ФИНАЛ] Валидация 29/29, доки, коммит. coder→reviewer.
+- [x] 51. [NAMING] Имена к TODO-стилю; синхрон ELF-символов харнесса. coder→reviewer.
+- [x] 52. [ФИНАЛ] Валидация 29/29, доки, коммит. coder→reviewer.
 
 ## BACKLOG (не блокирует)
 - Настройка TEC-ПИД по железу (P=8/I=2/D=0 — стартовые); калибровки NTC/тока/напряжения по реальному стенду (теперь — через CLI A/B/C/U/W/Y без перепрошивки).
