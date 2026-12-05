@@ -2479,10 +2479,25 @@ static bool scenarioCliCommands(void)
 	/* 1. Help: exactly the one-line command list. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
-		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?";
+		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?";
 		goto fail;
+	}
+
+	/* 1b. Version: exact full number, format v<digit>.<digit>. */
+	if (!uartCliCommand("V", text, sizeof(text), &why))
+		goto fail;
+	{
+		const size_t n = strlen(text);
+
+		if (n < 5 || text[0] != 'v' || text[1] < '0' || text[1] > '9' ||
+		    text[2] != '.' || text[3] < '0' || text[3] > '9' ||
+		    text[4] != '\n' || n != 5) {
+			printf("  (version=\"%s\")\n", text);
+			why = "V answer is not the full v<digit>.<digit> number";
+			goto fail;
+		}
 	}
 
 	/* 2. Initial report: CONTROL state, default limits, settled duty. */
@@ -2651,7 +2666,7 @@ static bool scenarioCliCommands(void)
 		goto fail;
 	}
 
-	printf("  help=\"R:S:M:N:T:G:O:K:J:?\", I=%d D=%d (expected ~%d), limits "
+	printf("  help=\"R:S:M:N:T:G:O:K:J:V:?\", I=%d D=%d (expected ~%d), limits "
 	       "999/2900/T50 round-tripped, 4x ER\n",
 	       setI, duty, expected);
 	printf("PASS: scenario_cli_commands\n");
@@ -2697,7 +2712,7 @@ static bool scenarioCliTec(void)
 	/* 1. Help line includes the new commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help is not the extended command line";
 		goto fail;
@@ -2945,7 +2960,7 @@ static bool scenarioCliPid(void)
 	/* 1. Help line lists the six new gain commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help does not list the PID gain commands";
 		goto fail;

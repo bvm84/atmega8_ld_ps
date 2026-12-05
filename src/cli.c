@@ -2,7 +2,8 @@
  * cli.c — UART-команды поверх UartPollLine() (задача 24).
  *
  * Формат: одна буква + число без пробелов ("S100"), лишнее -> ER.
- *   ?        справка (одна строка A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?)
+ *   ?        справка (одна строка A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?)
+ *   V        версия прошивки: "v" FW_VERSION "\n" (FW_VERSION из CFLAGS)
  *   R        CSV-статус: I<set> C<cur> V<mV> D<duty> S<state> L<maxI> <maxV>
  *            T<thr> X<tecSet> H<tecDuty> B<tecTemp>
  *   S<mA>    уставка ЛД 1..254 (в deviceCb.setLdI, смягчается рампой)
@@ -41,7 +42,8 @@ extern void PidApply(void);
 /* Единственные "настоящие" строки — в PROGMEM (UartSendP читает байты
  * через pgm_read_byte). CSV-отчёт собирается из одиночных символов-констант
  * и чисел, поэтому отдельных строк там нет. */
-static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?\n";
+static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?\n";
+static const char cli_ver[] PROGMEM = "v" FW_VERSION "\n";
 static const char cli_ok[] PROGMEM = "OK\n";
 static const char cli_err[] PROGMEM = "ER\n";
 
@@ -156,6 +158,12 @@ void CliPoll(void) {
 	case '?':
 		if (arg[0] == '\0') {
 			UartSendP(cli_help);
+			return;
+		}
+		break;
+	case 'V':
+		if (arg[0] == '\0') {
+			UartSendP(cli_ver);
 			return;
 		}
 		break;
