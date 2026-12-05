@@ -236,10 +236,10 @@ _Static_assert(offsetof(GcfgMirror, valid) == 18, "g_cfg layout changed");
 #define FW_LIMIT_TEC_TEMP_MAX 80u
 
 typedef enum {
-	ENC_IDLE = 0,
-	ENC_UP,
-	ENC_DOWN,
-} EncoderPhase;
+	ENC_LEVEL_B = 1,
+	ENC_LEVEL_A = 2,
+	ENC_LEVEL_AB = 3,
+} EncoderLevel;
 
 static avr_t *gp_avr;
 static elf_firmware_t g_firmware;
@@ -575,6 +575,11 @@ static bool advanceCycles(uint64_t p_cycles, const char **p_pp_why)
 	return true;
 }
 
+static bool advanceMs(uint32_t p_ms, const char **p_pp_why)
+{
+	return advanceCycles((uint64_t)p_ms * (DEFAULT_FREQ_HZ / 1000u), p_pp_why);
+}
+
 static bool runLoops(uint32_t p_loops, const char **p_pp_why)
 {
 	const uint32_t target = g_adcTriggers + p_loops * ADC_TRIGGERS_PER_LOOP;
@@ -637,21 +642,33 @@ static void applyPortBInputs(void)
 		avr_raise_irq(gp_pinBIrq[bit], (g_portBInputs >> bit) & 1u);
 }
 
-static void setEncoderPhase(EncoderPhase p_phase)
+/* Rest level of the quadrature model: level 0, the first and last phase of
+ * every detent sequence. Switching to it between moves cannot add a count
+ * (an inactive level change), and it keeps the 4-bit history coherent. */
+static void setEncoderIdle(void)
 {
-	/* The firmware decoder (src/EncPoll.c) indexes EncState[] with the current
-	 * A/B level, not with a quadrature history, so one 4-phase click has a net
-	 * effect of zero. Holding B=1/A=0 advances by one per main-loop scan and
-	 * holding A=1/B=0 rotates the other way, which is what the real decoder
-	 * sees. */
-	g_portBInputs &= (uint8_t)~0x18u;
-	if (p_phase == ENC_UP)
-		g_portBInputs |= 0x08; /* PB3=1 (B), PB4=0 (A) -> +1 */
-	else if (p_phase == ENC_DOWN)
-		g_portBInputs |= 0x10; /* PB3=0 (B), PB4=1 (A) -> -1 */
-	else
-		g_portBInputs |= 0x18; /* idle: both high */
+	g_portBInputs &= (uint8_t)~0x18u; /* PB3=0, PB4=0 */
 	applyPortBInputs();
+}
+
+/* Direct quadrature level injection, bit0 = B (PB3), bit1 = A (PB4): the same
+ * 2-bit index src/EncPoll.c builds from PINB. A detent is the Gray cycle
+ * 0 -> 1 -> 3 -> 2 -> 0 (forward) or 2 -> 3 -> 1 -> 0 (reverse); the firmware
+ * publishes one count per full cycle. */
+static void setEncoderLevel(uint8_t p_level)
+{
+	g_portBInputs &= (uint8_t)~0x18u;
+	if (p_level & 1u)
+		g_portBInputs |= 0x08; /* B = PB3 */
+	if (p_level & 2u)
+		g_portBInputs |= 0x10; /* A = PB4 */
+	applyPortBInputs();
+}
+
+/* Firmware encoder counter (ELF symbol), read without touching the display. */
+static int encoderValueNow(void)
+{
+	return g_encoderValueAddr ? (int)gp_avr->data[g_encoderValueAddr] : -1;
 }
 
 static void setButton(bool p_pressed)
@@ -1041,7 +1058,7 @@ static bool initSim(const char *p_elfPath)
 	 * frame must keep being decoded when adjacent digits look identical. */
 	avr_register_io_write(gp_avr, REG_PORTD, PortDWriteNotify, NULL);
 
-	setEncoderPhase(ENC_IDLE);
+	setEncoderIdle();
 	setButton(false);
 
 	/* Boot: wait for the first ADC conversion start (the C runtime has
@@ -1131,6 +1148,22 @@ static bool displayEqualsTarget(const void *p_ctx)
 	return g_displayValue == g_moveTarget;
 }
 
+/* One mechanical detent: a full 4-phase Gray cycle in p_dir at p_phaseMs per
+ * phase. Returns false if the MCU crashed or halted mid-way. */
+static bool encoderDetent(int p_dir, uint32_t p_phaseMs, const char **p_pp_why)
+{
+	static const uint8_t forward[4] = { ENC_LEVEL_B, ENC_LEVEL_AB, ENC_LEVEL_A, 0 };
+	static const uint8_t reverse[4] = { ENC_LEVEL_A, ENC_LEVEL_AB, ENC_LEVEL_B, 0 };
+	const uint8_t *cycle = p_dir > 0 ? forward : reverse;
+
+	for (int i = 0; i < 4; i++) {
+		setEncoderLevel(cycle[i]);
+		if (!advanceMs(p_phaseMs, p_pp_why))
+			return false;
+	}
+	return true;
+}
+
 static bool encoderMoveTo(int p_target, const char **p_pp_why)
 {
 	if (p_target < 1 || p_target > 254)
@@ -1143,9 +1176,8 @@ static bool encoderMoveTo(int p_target, const char **p_pp_why)
 			continue;
 		}
 
-		const int current = g_displayValue;
-		if (current == p_target) {
-			setEncoderPhase(ENC_IDLE);
+		const int delta = p_target - g_displayValue;
+		if (delta == 0) {
 			if (!runLoops(1, p_pp_why))
 				return false;
 			if (g_displayValue == p_target)
@@ -1153,17 +1185,17 @@ static bool encoderMoveTo(int p_target, const char **p_pp_why)
 			continue;
 		}
 
-		setEncoderPhase(current < p_target ? ENC_UP : ENC_DOWN);
-		g_moveTarget = p_target;
-
-		const uint64_t maxCycles =
-			(uint64_t)abs(p_target - current) * 400000u + 2000000u;
-		const bool reached = runUntil(displayEqualsTarget, NULL, maxCycles, p_pp_why);
-		setEncoderPhase(ENC_IDLE);
-		if (!reached)
-			return false;
-
-		if (!runLoops(1, p_pp_why))
+		/* One detent is exactly one display unit in both modes (1 mA in LD,
+		 * 1 C in TEC), so the count is deterministic: no display polling and
+		 * no overshoot. */
+		const int dir = delta > 0 ? 1 : -1;
+		for (int i = 0; i < abs(delta); i++) {
+			if (!encoderDetent(dir, 2, p_pp_why))
+				return false;
+			if (!advanceMs(2, p_pp_why)) /* let the 1 kHz tick apply it */
+				return false;
+		}
+		if (!runLoops(2, p_pp_why)) /* display frame + software ramp */
 			return false;
 		if (g_displayValue == p_target)
 			return true;
@@ -1964,7 +1996,7 @@ static bool scenarioWdrfClear(void)
 	PinStats pins;
 
 	forceReset(0x08u); /* WDRF only, as after a real WDT reset */
-	setEncoderPhase(ENC_IDLE);
+	setEncoderIdle();
 	setButton(false);
 
 	if (!runLoops(3, &why))
@@ -2075,7 +2107,7 @@ static bool abnormalBootCase(uint8_t p_mcusr, const char *p_label,
 		goto fail;
 
 	forceReset(p_mcusr);
-	setEncoderPhase(ENC_IDLE);
+	setEncoderIdle();
 	setButton(false);
 
 	if (!runLoops(3, &why))
@@ -2219,7 +2251,7 @@ static bool scenarioAbnormalBoot(void)
 	/* Normal power-on reset: exactly the old behaviour, straight to CONTROL. */
 	tecModelStop();
 	forceReset(0x01u); /* PORF: normal boot */
-	setEncoderPhase(ENC_IDLE);
+	setEncoderIdle();
 	setButton(false);
 	if (!runLoops(3, &why))
 		goto fail;
@@ -4492,6 +4524,180 @@ fail:
 	return false;
 }
 
+/* Park the quadrature lines at idle and give the 1 kHz control tick and the
+ * multiplexed display time to follow. */
+static bool encoderSettle(const char **p_pp_why)
+{
+	setEncoderIdle();
+	return runLoops(3, p_pp_why);
+}
+
+static bool encoderCheck(const char *p_tag, int p_expected, int p_tolerance,
+			 const char **p_pp_why)
+{
+	const int value = encoderValueNow();
+	const int display = g_displayValue;
+
+	printf("  %s: EncoderValue=%d display=%d expected %d+/-%d\n", p_tag, value,
+	       display, p_expected, p_tolerance);
+	if (abs(value - p_expected) > p_tolerance) {
+		static char msg[96];
+		snprintf(msg, sizeof(msg), "%s: encoder value drifted", p_tag);
+		return failReason(p_pp_why, msg);
+	}
+	if (display != value) {
+		static char msg[96];
+		snprintf(msg, sizeof(msg), "%s: display does not follow the encoder",
+			 p_tag);
+		return failReason(p_pp_why, msg);
+	}
+	return true;
+}
+
+static bool scenarioEncoderDirection(void)
+{
+	const char *why = NULL;
+	const uint32_t resetsBefore = g_resetCount;
+	int base;
+	int before;
+
+	if (g_encoderValueAddr == 0) {
+		printf("FAIL: scenario_encoder_direction - EncoderValue symbol missing\n");
+		return false;
+	}
+
+	if (!encoderSettle(&why))
+		goto fail;
+	base = encoderValueNow();
+	printf("  base EncoderValue=%d display=%d\n", base, g_displayValue);
+	if (!encoderCheck("base", base, 0, &why))
+		goto fail;
+
+	/* (a) slow hand speed: 12 ms per phase = 48 ms per detent. */
+	for (int i = 0; i < 5; i++)
+		if (!encoderDetent(+1, 12, &why))
+			goto fail;
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("slow 5 forward", base + 5, 0, &why))
+		goto fail;
+
+	for (int i = 0; i < 3; i++)
+		if (!encoderDetent(-1, 12, &why))
+			goto fail;
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("slow 3 back", base + 2, 0, &why))
+		goto fail;
+
+	/* (b) fast: a detent every 8 ms (2 ms per phase), i.e. 5x faster than the
+	 * old 100 Hz sample gate and 10x beyond any hand speed. A 1 ms phase can
+	 * fall entirely inside the 1 kHz control-tick path and be missed by the
+	 * polled decoder - that is a sampling limit of the superloop, not a
+	 * decoder error, so 2 ms is the verified floor. */
+	for (int i = 0; i < 20; i++)
+		if (!encoderDetent(+1, 2, &why))
+			goto fail;
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("fast 20 forward @2ms", base + 22, 0, &why))
+		goto fail;
+
+	for (int i = 0; i < 20; i++)
+		if (!encoderDetent(-1, 2, &why))
+			goto fail;
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("fast 20 back @2ms", base + 2, 0, &why))
+		goto fail;
+
+	/* (c) partial phases: an A edge with no B transition and straight back
+	 * (contact bounce / under-rotation). The quarter step must be taken and
+	 * given back, so the count may not walk away. */
+	before = encoderValueNow();
+	for (int i = 0; i < 10; i++) {
+		setEncoderLevel(ENC_LEVEL_A);
+		if (!advanceMs(2, &why))
+			goto fail;
+		setEncoderLevel(0);
+		if (!advanceMs(2, &why))
+			goto fail;
+	}
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("partial A-only x10", before, 1, &why))
+		goto fail;
+
+	before = encoderValueNow();
+	for (int i = 0; i < 10; i++) {
+		setEncoderLevel(ENC_LEVEL_B);
+		if (!advanceMs(2, &why))
+			goto fail;
+		setEncoderLevel(0);
+		if (!advanceMs(2, &why))
+			goto fail;
+	}
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("partial B-only x10", before, 1, &why))
+		goto fail;
+
+	/* Reversal in the middle of a phase (half step forward, then back):
+	 * two edges out, two edges back, value must return exactly. */
+	before = encoderValueNow();
+	for (int i = 0; i < 10; i++) {
+		setEncoderLevel(ENC_LEVEL_B);
+		if (!advanceMs(2, &why))
+			goto fail;
+		setEncoderLevel(ENC_LEVEL_AB);
+		if (!advanceMs(2, &why))
+			goto fail;
+		setEncoderLevel(ENC_LEVEL_B);
+		if (!advanceMs(2, &why))
+			goto fail;
+		setEncoderLevel(0);
+		if (!advanceMs(2, &why))
+			goto fail;
+	}
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("half-step reversal x10", before, 0, &why))
+		goto fail;
+
+	/* No accumulation: 10 rounds of 5 clicks forward + 5 clicks back. */
+	for (int round = 0; round < 10; round++) {
+		for (int i = 0; i < 5; i++)
+			if (!encoderDetent(+1, 3, &why))
+				goto fail;
+		for (int i = 0; i < 5; i++)
+			if (!encoderDetent(-1, 3, &why))
+				goto fail;
+		if (!encoderSettle(&why))
+			goto fail;
+		if (encoderValueNow() != before) {
+			printf("  (round %d: EncoderValue=%d)\n", round,
+			       encoderValueNow());
+			why = "forward/back clicks accumulate an error";
+			goto fail;
+		}
+	}
+	if (!encoderCheck("10 x (5 fwd + 5 back)", before, 0, &why))
+		goto fail;
+
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the encoder scenario";
+		goto fail;
+	}
+
+	printf("PASS: scenario_encoder_direction (slow/fast/partial/reversal exact, "
+	       "no accumulation)\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_encoder_direction - %s\n", why ? why : "unknown");
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	const char *elfPath = argc > 1 ? argv[1] : DEFAULT_ELF;
@@ -4502,6 +4708,7 @@ int main(int argc, char **argv)
 	int failures = 0;
 	static bool (*const scenarios[])(void) = {
 		scenarioSetpointConverges,
+		scenarioEncoderDirection,
 		scenarioSetpointRamp,
 		scenarioHighSetpoint,
 		scenarioOvercurrent,

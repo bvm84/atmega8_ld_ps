@@ -20,7 +20,10 @@ static uint8_t EncoderValue = 1;
 
 const int8_t EncState[] PROGMEM =
 {
-	0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0
+	0, 1, -1, 0,
+	-1, 0, 0, 1,
+	1, 0, 0, -1,
+	0, -1, 1, 0
 };
 
 /*void inline button_change_state(void)
@@ -30,26 +33,35 @@ const int8_t EncState[] PROGMEM =
 }
 */
 uint8_t encoder_scan(void) {
-	/* Rate-limit the quadrature read to 100 Hz. The superloop now runs at
-	 * >>10 kHz; sampling the A/B levels every pass would turn one held phase
-	 * into hundreds of steps per millisecond (and makes the value unusable).
-	 * 100 Hz is ~10x faster than the old blocking-loop rate and keeps each
-	 * displayed value stable for a full multiplex frame. */
-	static uint32_t lastSampleMs;
-	static uint8_t started;
-	const uint32_t now = st_millis();
+	/* 4-bit history quadrature decoder (classic quarter-step table).
+	 * Index = (previous A/B level << 2) | current level, bit0 = B (PB3),
+	 * bit1 = A (PB4); see EncPoll.h. The old level-only table counted a
+	 * held level and, sampled at 100 Hz, summed +1/-1/0 over a real
+	 * 4-phase detent -> net zero: a valid forward click moved nothing.
+	 * Now every valid edge adds +/-1 quarter step and a full cycle
+	 * (0->1->3->2->0) publishes exactly one count, while a second phase
+	 * later reversed removes its quarter again. Double transitions
+	 * (e.g. 00->11) and unchanged levels map to 0, so contact bounce is
+	 * rejected as long as it does not cross the same edge repeatedly.
+	 * No millisecond rate limit: an edge detector must not miss edges;
+	 * the superloop polls far faster than a hand turns. */
+	static uint8_t prevLevel;
+	static int8_t quarter;
+	const uint8_t level = (uint8_t)((PIN(ENCPOLL_PORT) &
+		((1<<ENCPOLL_A_PIN)|(1<<ENCPOLL_B_PIN)))>>3);
+	const int8_t delta = (int8_t)pgm_read_byte(&(EncState[(prevLevel << 2) | level]));
 
-	if (started && (uint32_t)(now - lastSampleMs) < 10u) return EncoderValue;
-	started = 1;
-	lastSampleMs = now;
-
-	uint8_t Enc=0;
-	Enc += ((PIN(ENCPOLL_PORT) & ((1<<ENCPOLL_A_PIN)|(1<<ENCPOLL_B_PIN)))>>3);
-	EncoderValue -= pgm_read_byte(&(EncState[Enc]));
-	Enc <<= 2;
-	Enc &= 0b00001111;
-	if (EncoderValue < 1) EncoderValue = 1;
-	if (EncoderValue > 254) EncoderValue = 254; //600 = 6A current
+	prevLevel = level;
+	if (delta) {
+		quarter = (int8_t)(quarter + delta);
+		if (quarter >= 4) {
+			quarter = (int8_t)(quarter - 4);
+			if (EncoderValue < 254) EncoderValue++;
+		} else if (quarter <= -4) {
+			quarter = (int8_t)(quarter + 4);
+			if (EncoderValue > 1) EncoderValue--;
+		}
+	}
 	return EncoderValue;
 }
 /* Called by main.c on the mode toggle: force the absolute position back to the
