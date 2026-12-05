@@ -231,6 +231,7 @@ static uint16_t g_encoderValueAddr;
 static uint16_t g_uartOverflowAddr;
 static uint16_t g_pidTecAddr;
 static uint16_t g_cfgAddr;
+static uint16_t g_millisAddr;
 static uint32_t g_resetCount;
 
 /* UART transport (task 23): bytes received by the firmware arrive as IRQs on
@@ -271,6 +272,36 @@ static PinStats g_pinStats;
 static uint16_t readU16(uint16_t p_addr)
 {
 	return (uint16_t)(gp_avr->data[p_addr] | ((uint16_t)gp_avr->data[p_addr + 1] << 8));
+}
+
+static uint32_t readU32(uint16_t p_addr)
+{
+	return (uint32_t)gp_avr->data[p_addr] |
+	       ((uint32_t)gp_avr->data[p_addr + 1] << 8) |
+	       ((uint32_t)gp_avr->data[p_addr + 2] << 16) |
+	       ((uint32_t)gp_avr->data[p_addr + 3] << 24);
+}
+
+/* Task 34: rewind the firmware's 1 kHz millisecond counter. st_timer0_millis
+ * is file-static; local symbols are present in the ELF (-g) and
+ * findDataSymbol() already resolves them (EncoderValue, pidTec, ...). The ISR
+ * may add a tick between the byte writes; the resulting value is still ~p_value
+ * and every firmware comparison is a wrap-safe difference, so this is exact
+ * enough (a few ms of slack). */
+static void writeMillisCounter(uint32_t p_value)
+{
+	if (g_millisAddr == 0)
+		return;
+	for (int i = 0; i < 4; i++)
+		gp_avr->data[g_millisAddr + i] =
+			(uint8_t)(p_value >> (8 * i));
+}
+
+static uint32_t readMillisCounter(void)
+{
+	if (g_millisAddr == 0)
+		return 0;
+	return readU32(g_millisAddr);
 }
 
 /* Feed one byte into the firmware USART: simavr's input FIFO is driven by
@@ -989,6 +1020,13 @@ static bool initSim(const char *p_elfPath)
 		fprintf(stderr, "NOTE: g_cfg symbol not found; the mode-toggle and "
 			"EEPROM-v2 assertions will fail\n");
 
+	/* Task 34: 1 kHz millisecond counter (src/timers.c, file-static). The
+	 * wrap scenario rewinds it to just before the 32-bit overflow. */
+	g_millisAddr = findDataSymbol("st_timer0_millis");
+	if (g_millisAddr == 0)
+		fprintf(stderr, "NOTE: st_timer0_millis symbol not found; the "
+			"millis-wrap scenario will fail\n");
+
 	printf("simavr: %s @ %u Hz, firmware %s, deviceCb @0x%03x\n",
 	       gp_avr->mmcu, (unsigned)gp_avr->frequency, p_elfPath,
 	       (unsigned)g_deviceCbAddr);
@@ -1288,6 +1326,12 @@ static bool leftControlPredicate(const void *p_ctx)
 {
 	(void)p_ctx;
 	return firmwareState() != FW_STATE_CONTROL_LD_CURRENT;
+}
+
+static bool controlPredicate(const void *p_ctx)
+{
+	(void)p_ctx;
+	return firmwareState() == FW_STATE_CONTROL_LD_CURRENT;
 }
 
 /*
@@ -3262,6 +3306,139 @@ fail:
 }
 
 /*
+ * Task 34: unsigned 32-bit millisecond wrap.
+ * st_timer0_millis is +1 per Timer0 overflow (~1 kHz) and overflows after
+ * ~49.7 days. Every firmware deadline is a difference, so the counter is
+ * rewound to 0xFFFFF000 and each live consumer is exercised across the
+ * overflow:
+ *   (a) button debounce/hold classification (src/EncPoll.c),
+ *   (b) SET_MAX_VOLTAGE 10 s inactivity timeout (src/main.c),
+ *   (c) encoder -> soft-start ramp -> PID convergence.
+ * The MCU must not reset and the displayed frame must keep refreshing.
+ */
+static bool scenarioMillisWrap(void)
+{
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	uint32_t framesBefore = 0;
+
+	if (g_millisAddr == 0) {
+		why = "st_timer0_millis symbol missing";
+		goto fail;
+	}
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware is not in CONTROL_LD_CURRENT before the wrap";
+		goto fail;
+	}
+
+	/* (a) Debounce across the overflow. The counter is 4.096 s below the
+	 * wrap; a 4.5 s press straddles it. held = rawChangeMs - pressStartMs
+	 * must still classify as LONG (>= 500 ms), proving both the debounce
+	 * window and the held-time difference are wrap-safe. */
+	writeMillisCounter(0xFFFFF000u);
+	framesBefore = g_displayFrames;
+	if (!buttonHold(9000000u, &why)) /* 4.5 s @ 2 MHz */
+		goto fail;
+	if (readMillisCounter() >= 0xFFFFF000u) {
+		printf("  (counter=0x%08lx)\n",
+		       (unsigned long)readMillisCounter());
+		why = "counter did not pass the 32-bit wrap";
+		goto fail;
+	}
+	if (!runLoops(2, &why))
+		goto fail;
+	if (!dpLit()) {
+		why = "LONG press across the wrap was lost (debounce/hold broken)";
+		goto fail;
+	}
+	if (g_displayFrames == framesBefore) {
+		why = "display stopped refreshing across the wrap";
+		goto fail;
+	}
+
+	/* Back to LD mode (counter is ordinary again). */
+	if (!buttonHold(1200000u, &why)) /* 600 ms -> LONG */
+		goto fail;
+	if (!runLoops(2, &why))
+		goto fail;
+	if (dpLit()) {
+		why = "LONG press after the wrap did not return to LD mode";
+		goto fail;
+	}
+
+	/* (b) SET_MAX_VOLTAGE timeout across the overflow. Trip overvoltage,
+	 * rewind so enter_state() records stateEnteredMs ~0xFFFFF0xx, then sit
+	 * idle: the 10 s deadline must expire only after the counter wraps. */
+	g_forceAdc1Mv = 3000;
+	if (!runUntil(ocrZeroPredicate, NULL, 3000000u, &why)) {
+		g_forceAdc1Mv = -1;
+		goto fail;
+	}
+	g_forceAdc1Mv = -1;
+	if (!advanceCycles(200000u, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_LD_OVERVOLTAGE_ERROR &&
+	    firmwareState() != FW_STATE_SET_MAX_VOLTAGE) {
+		printf("  (state=%u)\n", (unsigned)firmwareState());
+		why = "overvoltage spike did not latch the error";
+		goto fail;
+	}
+
+	writeMillisCounter(0xFFFFF000u);
+	if (!buttonHold(120000u, &why)) /* short press: enter SET_MAX_VOLTAGE */
+		goto fail;
+	if (!runLoops(1, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_SET_MAX_VOLTAGE) {
+		printf("  (state=%u)\n", (unsigned)firmwareState());
+		why = "button did not enter SET_MAX_VOLTAGE";
+		goto fail;
+	}
+	const uint32_t enteredAt = readMillisCounter();
+	if (!runUntil(controlPredicate, NULL, 30000000u, &why)) /* 10 s + slack */
+		goto fail;
+	const uint32_t timedOutAt = readMillisCounter();
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "SET_MAX_VOLTAGE did not return to CONTROL";
+		goto fail;
+	}
+	if (timedOutAt >= enteredAt) {
+		printf("  (entered=0x%08lx exited=0x%08lx)\n",
+		       (unsigned long)enteredAt, (unsigned long)timedOutAt);
+		why = "SET_MAX timeout did not cross the 32-bit wrap";
+		goto fail;
+	}
+	printf("  SET_MAX_VOLTAGE: entered 0x%08lx, timed out 0x%08lx\n",
+	       (unsigned long)enteredAt, (unsigned long)timedOutAt);
+
+	/* (c) Ramp + PID alive after the wrap: a setpoint step must drive the
+	 * soft-start ramp to the new equilibrium (10 s timeout left the ramp at
+	 * 0; this also proves the re-ramp path). Let CONTROL redraw its frame
+	 * first: the editor frame (maxLdV) must not be mistaken for the setpoint
+	 * by encoderMoveTo(). */
+	if (!runLoops(3, &why))
+		goto fail;
+	if (!encoderMoveTo(100, &why))
+		goto fail;
+	if (!waitDutyNear(expectedDuty(100), 3, 6, &why))
+		goto fail;
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the millisecond wrap";
+		goto fail;
+	}
+
+	printf("  button wrap-safe, SET_MAX 10 s timeout crossed the wrap, "
+	       "setpoint 100 mA -> OCR1A=%u\n", (unsigned)readOcr1a());
+	printf("PASS: scenario_millis_wrap\n");
+	return true;
+
+fail:
+	g_forceAdc1Mv = -1;
+	printf("FAIL: scenario_millis_wrap - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
  * Task 28: TEC (Peltier) PID loop convergence.
  * The plant starts at 35 C ambient with the laser diode at 100 mA, i.e. the
  * setpoint (TEC_DEFAULT_SETPOINT_C = 25) is 10 C below ambient and the LD adds
@@ -3528,6 +3705,7 @@ int main(int argc, char **argv)
 		scenarioTecConverges,
 		scenarioTecAntiReset,
 		scenarioModeToggle,
+		scenarioMillisWrap,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 

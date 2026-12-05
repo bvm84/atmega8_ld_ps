@@ -19,7 +19,7 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, READONLY, DEBUGGING, OCTETS
   7 .debug_abbrev 0000181f  00000000  00000000  0000532f  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  8 .debug_line   00004454  00000000  00000000  00006b4e  2**0
+  8 .debug_line   00004456  00000000  00000000  00006b4e  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
   9 .debug_frame  0000056c  00000000  00000000  0000afa4  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
@@ -646,6 +646,7 @@ ISR(TIMER0_OVF_vect) {
      304:	18 95       	reti
 
 00000306 <st_millis>:
+/* Wrap-safe: callers must use only unsigned differences (now - before). */
 uint32_t st_millis(void) {
 	uint32_t m;
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
