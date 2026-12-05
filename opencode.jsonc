@@ -1,0 +1,78 @@
+{
+  "project": {
+    "name": "atmega8_ld_ps",
+    "description": "SMD LD driver with TEC and PS",
+  },
+
+  "agents_config": {
+    "max_subagent_depth": 1,
+    "loop_detection": true,
+    "max_iterations": 2,              // Максимум 2 попытки на исправление бага
+    "max_tokens_per_session": 100000, // Запас на задачу с Prompt Caching без обрыва сессии
+    "context_flushing": true,         // Очистка истории sub-агентов после каждого таска
+    "parallel_execution": false,      // Строго 1 агент за раз для защиты квоты
+    "max_concurrent_subagents": 1,
+
+    "context_discovery": {
+      "inject_files": ["KANBAN.md"],  // Подмешиваем только компактный Канбан (CURRENT_PRD.md читают по запросу)
+      "watch_mode": false
+    }
+  },
+
+  // Глобальный запрет MCP-инструментов по умолчанию (экономия входных токенов)
+  "permission": {
+    "svelte_*": "deny",
+    "playwright_*": "deny"
+  },
+
+  "agent": {
+    // 1. Оркестратор (Мозг — флагман GLM-5.3 со скидкой 60% и повышенным лимитом)
+    "primary": {
+      "mode": "primary",
+      "model": "opencode-go/glm-5.3",
+      "permission": {
+        "edit": "deny",
+        "svelte_*": "deny",
+        "playwright_*": "deny",
+        "task": {
+          "*": "deny",
+          "coder_agent": "allow",
+          "reviewer_agent": "allow",
+          "ui_vision_reviewer": "allow"
+        }
+      },
+      "prompt": "Ты — главный ИИ-архитектор проекта. Опирайся на CURRENT_PRD.md и KANBAN.md. Каждой задаче в KANBAN.md присваивай важность и указывай целевые файлы. Запускай задачи строго по одной через coder_agent, затем отправляй на проверку в reviewer_agent. ЖЕСТКИЙ ЗАПРЕТ: тебе запрещено самому писать код. Если sub-агент вернул системную ошибку — остановись и позови пользователя."
+    },
+
+    // 2. Исполнитель (Руки — быстрый и дешёвый DeepSeek V4.1 Flash 1017)
+    "coder_agent": {
+      "mode": "subagent",
+      "model": "opencode/deepseek-v4.1-flash-free",
+      "description": "Точечный кодер C gcc atmel avr8",
+      "permission": {
+        "svelte_*": "allow",
+        "playwright_*": "deny",
+        "task": {
+          "*": "deny"
+        }
+      },
+      "prompt": "Ты — изолированный кодер прошивки ATmega8 (C, avr-gcc, avr-libc). Работай строго по задаче из KANBAN.md: минимальные точечные правки (edit вместо перезаписи), стиль и докси-комментарии проекта (см. TODO-файл репо и существующий код). Сборка: C:/code/avr-gcc-16.1.0-x64-windows/bin/make.exe; интеграционные тесты: make sim-test (WSL2+simavr) обязаны быть зелёными после каждой задачи. Отвечай в стиле телеграммы без воды. Соблюдай Протокол Анти-упрямства из AGENTS.md."
+    },
+
+    // 3. Основной Ревьюер (Техлид и QA для [NO-UI] и [UI-DOM] — текстовый GLM-5.3)
+    "reviewer_agent": {
+      "mode": "subagent",
+      "model": "opencode-go/glm-5.3",
+      "description": "Техлид и QA: проверяет код, тесты",
+      "permission": {
+        "edit": "deny",
+        "svelte_*": "deny",
+        "playwright_*": "allow",
+        "task": {
+          "*": "deny"
+        }
+      },
+      "prompt": "Ты — Техлид. Проверяй код по критериям из CURRENT_PRD.md. Отвечай предельно сжато. Ты текстовая модель - не делай скриншоты. Звершай ответ строго строкой STATUS: PASSED или STATUS: REJECTED (с описанием бага в 1-2 строки)."
+    }
+  }
+}
