@@ -220,3 +220,4 @@ isis_model/
 Debug/
 Other/
 test/sim/harness
+test/sim/.dbg*
