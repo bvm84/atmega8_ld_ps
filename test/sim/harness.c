@@ -144,6 +144,7 @@ static int g_moveTarget;
 static int g_forceAdc0Mv = -1;
 static int g_forceAdc1Mv = -1;
 static uint16_t g_deviceCbAddr;
+static uint16_t g_encoderValueAddr;
 static uint32_t g_resetCount;
 
 /* device_cb.deviceState values (include/board.h; not includable from host). */
@@ -499,6 +500,28 @@ static uint16_t findDeviceCbSymbol(void)
 	return matches == 1 ? found : 0;
 }
 
+/* SRAM address of a firmware data symbol (used to inject the encoder counter
+ * for the ramp scenario). Returns 0 if absent or ambiguous. */
+static uint16_t findDataSymbol(const char *p_name)
+{
+	uint16_t found = 0;
+	int matches = 0;
+
+	for (uint32_t i = 0; i < g_firmware.symbolcount; i++) {
+		const avr_symbol_t *sym = g_firmware.symbol[i];
+
+		if (strcmp(sym->symbol, p_name) != 0)
+			continue;
+		if (sym->addr < AVR_SEGMENT_OFFSET_DATA ||
+		    sym->addr >= AVR_SEGMENT_OFFSET_EEPROM)
+			continue;
+
+		found = (uint16_t)(sym->addr - AVR_SEGMENT_OFFSET_DATA);
+		matches++;
+	}
+	return matches == 1 ? found : 0;
+}
+
 /* device_cb.deviceState of the running firmware (CONTROL_LD_CURRENT etc.). */
 static uint8_t firmwareState(void)
 {
@@ -589,6 +612,14 @@ static bool initSim(const char *p_elfPath)
 	if (g_deviceCbAddr == 0)
 		fprintf(stderr, "NOTE: deviceCb symbol not found; state "
 			"assertions will be skipped\n");
+
+	/* src/EncPoll.c keeps the position in a file-static uint8_t. The ramp
+	 * scenario writes it directly: the physical decoder is rate-limited to
+	 * 100 Hz, so it cannot produce an instantaneous setpoint step. */
+	g_encoderValueAddr = findDataSymbol("EncoderValue");
+	if (g_encoderValueAddr == 0)
+		fprintf(stderr, "NOTE: EncoderValue symbol not found; the ramp "
+			"scenario will fail\n");
 
 	printf("simavr: %s @ %u Hz, firmware %s, deviceCb @0x%03x\n",
 	       gp_avr->mmcu, (unsigned)gp_avr->frequency, p_elfPath,
@@ -706,6 +737,127 @@ static bool scenarioSetpointConverges(void)
 
 fail:
 	printf("FAIL: scenario_setpoint_converges - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 19: setpoint soft-start ramp.
+ * src/main.c ramps the PID target by LD_SETPOINT_RAMP_MA_PER_TICK every
+ * LD_SETPOINT_RAMP_TICK_DIV-th 1 kHz control tick (1 mA/4 ms = 250 mA/s), so
+ * the full 254 mA travel takes ~1 s. The physical encoder is rate-limited to
+ * 100 Hz and therefore cannot produce an instantaneous step, so the test
+ * writes the firmware's static EncoderValue directly (same idea as the ADC
+ * injections). After the step from 20 to 100 mA the indication must walk
+ * through intermediate values over ~0.3 s, the duty must rise with it (no jump
+ * to the 1.11*S equilibrium), and the loop must still settle at 111 +-3.
+ */
+static bool scenarioSetpointRamp(void)
+{
+	const int from = 20;
+	const int target = 100;
+	const int expectedTarget = expectedDuty(target);
+	enum { RAMP_SAMPLES = 250, RAMP_STEP_CYCLES = 8000 }; /* 4 ms @ 2 MHz */
+	static struct {
+		int display;
+		uint16_t duty;
+	} samples[RAMP_SAMPLES];
+	const char *why = NULL;
+	const uint32_t resetsBefore = g_resetCount;
+	int count = 0;
+	int intermediate = 0;
+	int midDuty = -1;
+	int maxDuty = 0;
+	int dutyStart = 0;
+	uint64_t stepCycle = 0;
+	uint64_t reachCycle = 0;
+
+	if (g_encoderValueAddr == 0) {
+		why = "EncoderValue symbol missing (cannot inject a step)";
+		goto fail;
+	}
+	if (!encoderMoveTo(from, &why))
+		goto fail;
+	if (!waitDutyNear(expectedDuty(from), 3, 5, &why))
+		goto fail;
+	if (g_displayValue != from) {
+		why = "display did not show the low starting setpoint";
+		goto fail;
+	}
+
+	stepCycle = gp_avr->cycle;
+	dutyStart = (int)readOcr1a();
+	gp_avr->data[g_encoderValueAddr] = (uint8_t)target; /* instant step */
+
+	for (; count < RAMP_SAMPLES; count++) {
+		if (!advanceCycles(RAMP_STEP_CYCLES, &why))
+			goto fail;
+		samples[count].display = g_displayValue;
+		samples[count].duty = readOcr1a();
+
+		const int d = samples[count].display;
+		const int duty = (int)samples[count].duty;
+
+		if (d > from && d < target) {
+			intermediate++;
+			if (duty > maxDuty)
+				maxDuty = duty;
+			if (midDuty < 0 && d >= target / 2 - 4 && d <= target / 2 + 4)
+				midDuty = duty;
+		}
+		if (d == target) {
+			reachCycle = gp_avr->cycle;
+			break;
+		}
+	}
+
+	if (count == 0 || samples[0].display >= target ||
+	    samples[0].duty >= expectedTarget - 20) {
+		why = "setpoint/duty jumped instead of ramping";
+		goto fail;
+	}
+	if (intermediate < 5) {
+		why = "indication did not show intermediate setpoint values";
+		goto fail;
+	}
+	if (midDuty < 0 || midDuty <= dutyStart ||
+	    midDuty >= expectedTarget - 15) {
+		why = "duty did not follow the mid-ramp setpoint";
+		goto fail;
+	}
+	if (maxDuty > expectedTarget + 12) {
+		why = "duty overshot while the ramp was running";
+		goto fail;
+	}
+	if (reachCycle == 0) {
+		why = "indication did not reach the ramp target";
+		goto fail;
+	}
+	if (reachCycle - stepCycle < 300000u) { /* < 150 ms: step, not a ramp */
+		why = "ramp reached the target too fast";
+		goto fail;
+	}
+	if (!waitDutyNear(expectedTarget, 3, 5, &why))
+		goto fail;
+	if (g_displayValue != target) {
+		why = "displayed setpoint differs from the encoder target";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset during the setpoint ramp";
+		goto fail;
+	}
+
+	printf("  setpoint %d -> %d: %d intermediate display samples, "
+	       "mid-duty=%d (start %d), peak %d, ramp time %u ms, final OCR1A=%u "
+	       "(expected ~%d)\n",
+	       from, target, intermediate, midDuty, dutyStart, maxDuty,
+	       (unsigned)((reachCycle - stepCycle) / 2000u),
+	       (unsigned)readOcr1a(), expectedTarget);
+	printf("PASS: scenario_setpoint_ramp\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_setpoint_ramp - %s\n", why ? why : "unknown");
 	return false;
 }
 
@@ -1207,6 +1359,7 @@ int main(int argc, char **argv)
 	int failures = 0;
 	static bool (*const scenarios[])(void) = {
 		scenarioSetpointConverges,
+		scenarioSetpointRamp,
 		scenarioHighSetpoint,
 		scenarioOvercurrent,
 		scenarioWdtAlive,

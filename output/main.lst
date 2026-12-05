@@ -3,33 +3,33 @@ output/main.elf:     file format elf32-avr
 
 Sections:
 Idx Name          Size      VMA       LMA       File off  Algn
-  0 .text         00000d30  00000000  00000000  00000094  2**1
+  0 .text         00000d84  00000000  00000000  00000094  2**1
                   CONTENTS, ALLOC, LOAD, READONLY, CODE
-  1 .data         0000000c  00800060  00000d30  00000dc4  2**0
+  1 .data         0000000c  00800060  00000d84  00000e18  2**0
                   CONTENTS, ALLOC, LOAD, DATA
-  2 .bss          0000005e  0080006c  0080006c  00000dd0  2**0
+  2 .bss          00000061  0080006c  0080006c  00000e24  2**0
                   ALLOC
-  3 .comment      00000012  00000000  00000000  00000dd0  2**0
+  3 .comment      00000012  00000000  00000000  00000e24  2**0
                   CONTENTS, READONLY
-  4 .note.gnu.avr.deviceinfo 0000003c  00000000  00000000  00000de4  2**2
+  4 .note.gnu.avr.deviceinfo 0000003c  00000000  00000000  00000e38  2**2
                   CONTENTS, READONLY, OCTETS
-  5 .debug_aranges 000002b8  00000000  00000000  00000e20  2**3
+  5 .debug_aranges 000002b8  00000000  00000000  00000e78  2**3
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  6 .debug_info   00001ed7  00000000  00000000  000010d8  2**0
+  6 .debug_info   00001f22  00000000  00000000  00001130  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  7 .debug_abbrev 000011b2  00000000  00000000  00002faf  2**0
+  7 .debug_abbrev 000011d7  00000000  00000000  00003052  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  8 .debug_line   000025a4  00000000  00000000  00004161  2**0
+  8 .debug_line   00002698  00000000  00000000  00004229  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  9 .debug_frame  00000390  00000000  00000000  00006708  2**2
+  9 .debug_frame  00000390  00000000  00000000  000068c4  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 10 .debug_str    00000784  00000000  00000000  00006a98  2**0
+ 10 .debug_str    000007ad  00000000  00000000  00006c54  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 11 .debug_line_str 000001bb  00000000  00000000  0000721c  2**0
+ 11 .debug_line_str 000001bb  00000000  00000000  00007401  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 12 .debug_loclists 00000e6b  00000000  00000000  000073d7  2**0
+ 12 .debug_loclists 00000e6b  00000000  00000000  000075bc  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 13 .debug_rnglists 000001b7  00000000  00000000  00008242  2**0
+ 13 .debug_rnglists 000001c4  00000000  00000000  00008427  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
 
 Disassembly of section .text:
@@ -81,7 +81,7 @@ Disassembly of section .text:
   50:	b0 e0       	ldi	r27, 0x00	; 0
 
 00000052 <.Loc.3>:
-  52:	e0 e3       	ldi	r30, 0x30	; 48
+  52:	e4 e8       	ldi	r30, 0x84	; 132
 
 00000054 <.Loc.4>:
   54:	fd e0       	ldi	r31, 0x0D	; 13
@@ -120,7 +120,7 @@ Disassembly of section .text:
   6a:	1d 92       	st	X+, r1
 
 0000006c <.Loc.5>:
-  6c:	aa 3c       	cpi	r26, 0xCA	; 202
+  6c:	ad 3c       	cpi	r26, 0xCD	; 205
 
 0000006e <.Loc.6>:
   6e:	b2 07       	cpc	r27, r18
@@ -130,7 +130,7 @@ Disassembly of section .text:
 
 00000072 <__call_main>:
   72:	30 d2       	rcall	.+1120   	; 0x4d4 <main>
-  74:	5b c6       	rjmp	.+3254   	; 0xd2c <_exit>
+  74:	85 c6       	rjmp	.+3338   	; 0xd80 <_exit>
 
 00000076 <__bad_interrupt>:
   76:	c4 cf       	rjmp	.-120    	; 0x0 <__vectors>
@@ -593,7 +593,7 @@ ISR(TIMER0_OVF_vect) {
 
 00000290 <.Loc.3>:
 	seg_isr();
- 290:	24 d4       	rcall	.+2120   	; 0xada <seg_isr>
+ 290:	4e d4       	rcall	.+2204   	; 0xb2e <seg_isr>
 
 00000292 <.LVL0>:
 	st_timer0_millis++;
@@ -1005,7 +1005,7 @@ static void enter_state(uint8_t state) {
 
 0000046e <.Loc.6>:
 	shownValid = 0; /* заставить главный цикл перерисовать кадр */
- 46e:	10 92 aa 00 	sts	0x00AA, r1	; 0x8000aa <shownValid>
+ 46e:	10 92 ad 00 	sts	0x00AD, r1	; 0x8000ad <shownValid>
 
 00000472 <.Loc.8>:
 }
@@ -1035,7 +1035,7 @@ void display_out(uint16_t value) {
  48c:	ae 01       	movw	r20, r28
  48e:	4f 5f       	subi	r20, 0xFF	; 255
  490:	5f 4f       	sbci	r21, 0xFF	; 255
- 492:	47 d3       	rcall	.+1678   	; 0xb22 <utoa_fast_div>
+ 492:	71 d3       	rcall	.+1762   	; 0xb76 <utoa_fast_div>
 
 00000494 <.LBB30>:
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
@@ -1048,15 +1048,15 @@ void display_out(uint16_t value) {
 00000498 <.LBB33>:
 		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = tmp[i];
  498:	99 81       	ldd	r25, Y+1	; 0x01
- 49a:	90 93 c7 00 	sts	0x00C7, r25	; 0x8000c7 <SCR_D>
+ 49a:	90 93 ca 00 	sts	0x00CA, r25	; 0x8000ca <SCR_D>
 
 0000049e <.Loc.24>:
  49e:	9a 81       	ldd	r25, Y+2	; 0x02
- 4a0:	90 93 c8 00 	sts	0x00C8, r25	; 0x8000c8 <SCR_D+0x1>
+ 4a0:	90 93 cb 00 	sts	0x00CB, r25	; 0x8000cb <SCR_D+0x1>
 
 000004a4 <.Loc.28>:
  4a4:	9b 81       	ldd	r25, Y+3	; 0x03
- 4a6:	90 93 c9 00 	sts	0x00C9, r25	; 0x8000c9 <SCR_D+0x2>
+ 4a6:	90 93 cc 00 	sts	0x00CC, r25	; 0x8000cc <SCR_D+0x2>
 
 000004aa <.LBB34>:
     SREG = *__s;
@@ -1064,13 +1064,13 @@ void display_out(uint16_t value) {
 
 000004ac <.LBE30>:
 	shownValue = value;
- 4ac:	00 93 ab 00 	sts	0x00AB, r16	; 0x8000ab <shownValue>
- 4b0:	10 93 ac 00 	sts	0x00AC, r17	; 0x8000ac <shownValue+0x1>
+ 4ac:	00 93 ae 00 	sts	0x00AE, r16	; 0x8000ae <shownValue>
+ 4b0:	10 93 af 00 	sts	0x00AF, r17	; 0x8000af <shownValue+0x1>
 
 000004b4 <.Loc.43>:
 	shownValid = 1;
  4b4:	81 e0       	ldi	r24, 0x01	; 1
- 4b6:	80 93 aa 00 	sts	0x00AA, r24	; 0x8000aa <shownValid>
+ 4b6:	80 93 ad 00 	sts	0x00AD, r24	; 0x8000ad <shownValid>
 
 000004ba <.Loc.45>:
 }
@@ -1086,9 +1086,9 @@ void display_out(uint16_t value) {
  4c8:	08 95       	ret
 
 000004ca <display>:
-	display_out(deviceCb.setLdI);
- 4ca:	80 91 62 00 	lds	r24, 0x0062	; 0x800062 <deviceCb+0x1>
- 4ce:	90 91 63 00 	lds	r25, 0x0063	; 0x800063 <deviceCb+0x2>
+	display_out(rampedSetLdI);
+ 4ca:	80 91 ab 00 	lds	r24, 0x00AB	; 0x8000ab <rampedSetLdI>
+ 4ce:	90 91 ac 00 	lds	r25, 0x00AC	; 0x8000ac <rampedSetLdI+0x1>
  4d2:	d0 cf       	rjmp	.-96     	; 0x474 <display_out>
 
 000004d4 <main>:
@@ -1160,14 +1160,14 @@ int main(void)
 	 * back to the board.h defaults. Clamp even a valid record, so garbage
 	 * that happens to pass the CRC cannot switch the interlocks off. */
 	CfgLoad();
- 508:	7f d1       	rcall	.+766    	; 0x808 <CfgLoad>
+ 508:	a9 d1       	rcall	.+850    	; 0x85c <CfgLoad>
 
 0000050a <.LVL15>:
 	deviceCb.maxLdI = clamp_limit(g_cfg.maxLdI, LD_MAX_CURRENT_LIMIT_MA);
- 50a:	80 91 bf 00 	lds	r24, 0x00BF	; 0x8000bf <g_cfg>
- 50e:	90 91 c0 00 	lds	r25, 0x00C0	; 0x8000c0 <g_cfg+0x1>
+ 50a:	80 91 c2 00 	lds	r24, 0x00C2	; 0x8000c2 <g_cfg>
+ 50e:	90 91 c3 00 	lds	r25, 0x00C3	; 0x8000c3 <g_cfg+0x1>
 
-00000512 <.LBB62>:
+00000512 <.LBB64>:
 	if (p_value < 1u) return 1u;
  512:	e0 2e       	mov	r14, r16
  514:	d1 2e       	mov	r13, r17
@@ -1177,7 +1177,7 @@ int main(void)
  518:	09 f4       	brne	.+2      	; 0x51c <.Loc.78>
 
 0000051a <L0^A>:
- 51a:	71 c0       	rjmp	.+226    	; 0x5fe <.L36>
+ 51a:	71 c0       	rjmp	.+226    	; 0x5fe <.L41>
 
 0000051c <.Loc.78>:
 	if (p_value > p_max) return p_max;
@@ -1195,16 +1195,16 @@ int main(void)
 
 0000052c <.Loc.83>:
 	deviceCb.maxLdV = clamp_limit(g_cfg.maxLdV, LD_MAX_VOLTAGE_LIMIT_MV);
- 52c:	80 91 c1 00 	lds	r24, 0x00C1	; 0x8000c1 <g_cfg+0x2>
- 530:	90 91 c2 00 	lds	r25, 0x00C2	; 0x8000c2 <g_cfg+0x3>
+ 52c:	80 91 c4 00 	lds	r24, 0x00C4	; 0x8000c4 <g_cfg+0x2>
+ 530:	90 91 c5 00 	lds	r25, 0x00C5	; 0x8000c5 <g_cfg+0x3>
 
-00000534 <.LBB65>:
+00000534 <.LBB67>:
 	if (p_value < 1u) return 1u;
  534:	00 97       	sbiw	r24, 0x00	; 0
  536:	09 f4       	brne	.+2      	; 0x53a <.Loc.88>
 
 00000538 <L0^A>:
- 538:	65 c0       	rjmp	.+202    	; 0x604 <.L37>
+ 538:	65 c0       	rjmp	.+202    	; 0x604 <.L42>
 
 0000053a <.Loc.88>:
 	if (p_value > p_max) return p_max;
@@ -1282,20 +1282,20 @@ int main(void)
 
 00000576 <.LVL22>:
 	pid_Init(P_FACTOR, I_FACTOR, D_FACTOR, &pidData);
- 576:	2d ea       	ldi	r18, 0xAD	; 173
+ 576:	20 eb       	ldi	r18, 0xB0	; 176
  578:	30 e0       	ldi	r19, 0x00	; 0
  57a:	40 e0       	ldi	r20, 0x00	; 0
  57c:	50 e0       	ldi	r21, 0x00	; 0
  57e:	ba 01       	movw	r22, r20
  580:	82 e0       	ldi	r24, 0x02	; 2
  582:	90 e0       	ldi	r25, 0x00	; 0
- 584:	f1 d1       	rcall	.+994    	; 0x968 <pid_Init>
+ 584:	1b d2       	rcall	.+1078   	; 0x9bc <pid_Init>
 
 00000586 <.LVL23>:
 	wdt_reset(); //сбрасываем собаку на всякий пожарный
  586:	a8 95       	wdr
 
-00000588 <.LBB68>:
+00000588 <.LBB70>:
 static __ATTR_ALWAYS_INLINE__
 void wdt_enable(const uint8_t value)
 {
@@ -1311,7 +1311,7 @@ void wdt_enable(const uint8_t value)
  594:	0f be       	out	0x3f, r0	; 63
  596:	91 bd       	out	0x21, r25	; 33
 
-00000598 <.LBE68>:
+00000598 <.LBE70>:
 	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с
 	sei();
  598:	78 94       	sei
@@ -1329,13 +1329,13 @@ void wdt_enable(const uint8_t value)
 
 000005ac <.Loc.122>:
 	shownValid = 0;
- 5ac:	10 92 aa 00 	sts	0x00AA, r1	; 0x8000aa <shownValid>
+ 5ac:	10 92 ad 00 	sts	0x00AD, r1	; 0x8000ad <shownValid>
 
 000005b0 <.Loc.124>:
 	uint8_t btnEvent = BUTTON_NO_PRESS;
  5b0:	f1 2c       	mov	r15, r1
 
-000005b2 <.LBB70>:
+000005b2 <.LBB72>:
 		if (btn != BUTTON_NO_PRESS) btnEvent = btn; /* не терять событие между тиками */
 		encValue = encoder_scan();
 
@@ -1422,7 +1422,7 @@ void wdt_enable(const uint8_t value)
 000005fc <.Loc.149>:
  5fc:	db cf       	rjmp	.-74     	; 0x5b4 <.L10>
 
-000005fe <.L36>:
+000005fe <.L41>:
 	if (p_value < 1u) return 1u;
  5fe:	81 e0       	ldi	r24, 0x01	; 1
 
@@ -1430,7 +1430,7 @@ void wdt_enable(const uint8_t value)
  600:	90 e0       	ldi	r25, 0x00	; 0
  602:	90 cf       	rjmp	.-224    	; 0x524 <.L6>
 
-00000604 <.L37>:
+00000604 <.L42>:
  604:	81 e0       	ldi	r24, 0x01	; 1
 
 00000606 <.Loc.154>:
@@ -1447,7 +1447,7 @@ void wdt_enable(const uint8_t value)
  610:	09 f4       	brne	.+2      	; 0x614 <L0^A+0x2>
 
 00000612 <L0^A>:
- 612:	91 c0       	rjmp	.+290    	; 0x736 <.L15>
+ 612:	bb c0       	rjmp	.+374    	; 0x78a <.L15>
  614:	38 f4       	brcc	.+14     	; 0x624 <.L16>
  616:	9a 30       	cpi	r25, 0x0A	; 10
  618:	c9 f0       	breq	.+50     	; 0x64c <.L17>
@@ -1455,7 +1455,7 @@ void wdt_enable(const uint8_t value)
  61c:	09 f4       	brne	.+2      	; 0x620 <.L19>
 
 0000061e <L0^A>:
- 61e:	5a c0       	rjmp	.+180    	; 0x6d4 <.L18>
+ 61e:	84 c0       	rjmp	.+264    	; 0x728 <.L18>
 
 00000620 <.L19>:
 				pwm_output(0);
@@ -1465,7 +1465,7 @@ void wdt_enable(const uint8_t value)
 			default: {
 				enter_state(CONTROL_LD_CURRENT);
  620:	8a e0       	ldi	r24, 0x0A	; 10
- 622:	28 c0       	rjmp	.+80     	; 0x674 <.L58>
+ 622:	2f c0       	rjmp	.+94     	; 0x682 <.L65>
 
 00000624 <.L16>:
 		switch (deviceCb.deviceState) {
@@ -1473,11 +1473,11 @@ void wdt_enable(const uint8_t value)
  626:	09 f4       	brne	.+2      	; 0x62a <L0^A+0x2>
 
 00000628 <L0^A>:
- 628:	c3 c0       	rjmp	.+390    	; 0x7b0 <.L20>
+ 628:	ed c0       	rjmp	.+474    	; 0x804 <.L20>
  62a:	9e 30       	cpi	r25, 0x0E	; 14
  62c:	c9 f7       	brne	.-14     	; 0x620 <.L19>
 
-0000062e <.LBB71>:
+0000062e <.LBB73>:
 	OCR1AH = 0;
  62e:	1b bc       	out	0x2b, r1	; 43
 
@@ -1485,15 +1485,15 @@ void wdt_enable(const uint8_t value)
 	OCR1AL = duty;
  630:	1a bc       	out	0x2a, r1	; 42
 
-00000632 <.LBE71>:
+00000632 <.LBE73>:
 				if (event != BUTTON_NO_PRESS) enter_set_max(SET_MAX_VOLTAGE);
  632:	10 30       	cpi	r17, 0x00	; 0
- 634:	09 f4       	brne	.+2      	; 0x638 <.LBB73>
+ 634:	09 f4       	brne	.+2      	; 0x638 <.LBB75>
 
 00000636 <L0^A>:
- 636:	47 c0       	rjmp	.+142    	; 0x6c6 <.L23>
+ 636:	71 c0       	rjmp	.+226    	; 0x71a <.L28>
 
-00000638 <.LBB73>:
+00000638 <.LBB75>:
 	enter_state(state);
  638:	8c e0       	ldi	r24, 0x0C	; 12
  63a:	0e df       	rcall	.-484    	; 0x458 <enter_state>
@@ -1509,7 +1509,7 @@ void wdt_enable(const uint8_t value)
 	maxEditBaseVal = (state == SET_MAX_CURENT) ? deviceCb.maxLdI : deviceCb.maxLdV;
  642:	80 91 6a 00 	lds	r24, 0x006A	; 0x80006a <deviceCb+0x9>
  646:	90 91 6b 00 	lds	r25, 0x006B	; 0x80006b <deviceCb+0xa>
- 64a:	c0 c0       	rjmp	.+384    	; 0x7cc <.L59>
+ 64a:	ea c0       	rjmp	.+468    	; 0x820 <.L66>
 
 0000064c <.L17>:
 				deviceCb.setLdI = encValue; // encValue is the setpoint in mA
@@ -1518,1761 +1518,1830 @@ void wdt_enable(const uint8_t value)
  650:	f0 92 62 00 	sts	0x0062, r15	; 0x800062 <deviceCb+0x1>
  654:	10 92 63 00 	sts	0x0063, r1	; 0x800063 <deviceCb+0x2>
 
-00000658 <.Loc.183>:
+00000658 <.LBB79>:
+	if (++rampTickCount < LD_SETPOINT_RAMP_TICK_DIV) return;
+ 658:	20 91 aa 00 	lds	r18, 0x00AA	; 0x8000aa <rampTickCount>
+ 65c:	2f 5f       	subi	r18, 0xFF	; 255
+
+0000065e <.Loc.187>:
+ 65e:	24 30       	cpi	r18, 0x04	; 4
+ 660:	90 f4       	brcc	.+36     	; 0x686 <.L22>
+
+00000662 <.Loc.188>:
+ 662:	20 93 aa 00 	sts	0x00AA, r18	; 0x8000aa <rampTickCount>
+
+00000666 <.L23>:
 				if (deviceCb.currentLdI >= deviceCb.maxLdI) {
- 658:	60 91 64 00 	lds	r22, 0x0064	; 0x800064 <deviceCb+0x3>
- 65c:	70 91 65 00 	lds	r23, 0x0065	; 0x800065 <deviceCb+0x4>
+ 666:	60 91 64 00 	lds	r22, 0x0064	; 0x800064 <deviceCb+0x3>
+ 66a:	70 91 65 00 	lds	r23, 0x0065	; 0x800065 <deviceCb+0x4>
 
-00000660 <.Loc.185>:
- 660:	20 91 68 00 	lds	r18, 0x0068	; 0x800068 <deviceCb+0x7>
- 664:	30 91 69 00 	lds	r19, 0x0069	; 0x800069 <deviceCb+0x8>
- 668:	62 17       	cp	r22, r18
- 66a:	73 07       	cpc	r23, r19
- 66c:	28 f0       	brcs	.+10     	; 0x678 <.L22>
+0000066e <.Loc.192>:
+ 66e:	80 91 68 00 	lds	r24, 0x0068	; 0x800068 <deviceCb+0x7>
+ 672:	90 91 69 00 	lds	r25, 0x0069	; 0x800069 <deviceCb+0x8>
+ 676:	68 17       	cp	r22, r24
+ 678:	79 07       	cpc	r23, r25
+ 67a:	20 f1       	brcs	.+72     	; 0x6c4 <.L27>
 
-0000066e <.LBB77>:
+0000067c <.LBB82>:
 	OCR1AH = 0;
- 66e:	1b bc       	out	0x2b, r1	; 43
+ 67c:	1b bc       	out	0x2b, r1	; 43
 
-00000670 <.Loc.190>:
+0000067e <.Loc.197>:
 	OCR1AL = duty;
- 670:	1a bc       	out	0x2a, r1	; 42
+ 67e:	1a bc       	out	0x2a, r1	; 42
 
-00000672 <.LBE77>:
+00000680 <.LBE82>:
 					enter_state(LD_OVERCURRENT_ERROR);
- 672:	8d e0       	ldi	r24, 0x0D	; 13
+ 680:	8d e0       	ldi	r24, 0x0D	; 13
 
-00000674 <.L58>:
+00000682 <.L65>:
 				enter_state(CONTROL_LD_CURRENT);
- 674:	f1 de       	rcall	.-542    	; 0x458 <enter_state>
+ 682:	ea de       	rcall	.-556    	; 0x458 <enter_state>
 
-00000676 <.LVL50>:
+00000684 <.LVL50>:
 				break;
- 676:	27 c0       	rjmp	.+78     	; 0x6c6 <.L23>
+ 684:	4a c0       	rjmp	.+148    	; 0x71a <.L28>
 
-00000678 <.L22>:
-				if (deviceCb.currentLdV >= deviceCb.maxLdV) {
- 678:	40 91 66 00 	lds	r20, 0x0066	; 0x800066 <deviceCb+0x5>
- 67c:	50 91 67 00 	lds	r21, 0x0067	; 0x800067 <deviceCb+0x6>
- 680:	20 91 6a 00 	lds	r18, 0x006A	; 0x80006a <deviceCb+0x9>
- 684:	30 91 6b 00 	lds	r19, 0x006B	; 0x80006b <deviceCb+0xa>
- 688:	42 17       	cp	r20, r18
- 68a:	53 07       	cpc	r21, r19
- 68c:	20 f0       	brcs	.+8      	; 0x696 <.L24>
+00000686 <.L22>:
+	rampTickCount = 0;
+ 686:	10 92 aa 00 	sts	0x00AA, r1	; 0x8000aa <rampTickCount>
 
-0000068e <.LBB79>:
-	OCR1AH = 0;
- 68e:	1b bc       	out	0x2b, r1	; 43
+0000068a <.Loc.206>:
+	if (rampedSetLdI < deviceCb.setLdI) {
+ 68a:	20 91 ab 00 	lds	r18, 0x00AB	; 0x8000ab <rampedSetLdI>
+ 68e:	30 91 ac 00 	lds	r19, 0x00AC	; 0x8000ac <rampedSetLdI+0x1>
 
-00000690 <.Loc.203>:
-	OCR1AL = duty;
- 690:	1a bc       	out	0x2a, r1	; 42
+00000692 <.Loc.208>:
+ 692:	28 17       	cp	r18, r24
+ 694:	39 07       	cpc	r19, r25
+ 696:	50 f4       	brcc	.+20     	; 0x6ac <.L24>
 
-00000692 <.LBE79>:
-					enter_state(LD_OVERVOLTAGE_ERROR);
- 692:	8e e0       	ldi	r24, 0x0E	; 14
- 694:	ef cf       	rjmp	.-34     	; 0x674 <.L58>
+00000698 <.Loc.209>:
+		rampedSetLdI = (uint16_t)(rampedSetLdI + LD_SETPOINT_RAMP_MA_PER_TICK);
+ 698:	2f 5f       	subi	r18, 0xFF	; 255
+ 69a:	3f 4f       	sbci	r19, 0xFF	; 255
 
-00000696 <.L24>:
-				int16_t pidOut = pid_Controller((int16_t)deviceCb.setLdI, (int16_t)deviceCb.currentLdI, &pidData);
- 696:	4d ea       	ldi	r20, 0xAD	; 173
- 698:	50 e0       	ldi	r21, 0x00	; 0
- 69a:	90 d1       	rcall	.+800    	; 0x9bc <pid_Controller>
+0000069c <.Loc.211>:
+		if (rampedSetLdI > deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
+ 69c:	82 17       	cp	r24, r18
+ 69e:	93 07       	cpc	r25, r19
 
-0000069c <.LVL53>:
-				if (pidOut > 255) pidOut = 255;
- 69c:	91 30       	cpi	r25, 0x01	; 1
- 69e:	b4 f0       	brlt	.+44     	; 0x6cc <.L25>
- 6a0:	8f ef       	ldi	r24, 0xFF	; 255
+000006a0 <.L68>:
+		if (rampedSetLdI < deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
+ 6a0:	60 f0       	brcs	.+24     	; 0x6ba <.L26>
 
-000006a2 <.L26>:
-	OCR1AH = 0;
- 6a2:	1b bc       	out	0x2b, r1	; 43
+000006a2 <.Loc.214>:
+		rampedSetLdI = (uint16_t)(rampedSetLdI - LD_SETPOINT_RAMP_MA_PER_TICK);
+ 6a2:	20 93 ab 00 	sts	0x00AB, r18	; 0x8000ab <rampedSetLdI>
+ 6a6:	30 93 ac 00 	sts	0x00AC, r19	; 0x8000ac <rampedSetLdI+0x1>
+ 6aa:	dd cf       	rjmp	.-70     	; 0x666 <.L23>
 
-000006a4 <.Loc.215>:
-	OCR1AL = duty;
- 6a4:	8a bd       	out	0x2a, r24	; 42
+000006ac <.L24>:
+	} else if (rampedSetLdI > deviceCb.setLdI) {
+ 6ac:	e1 f2       	breq	.-72     	; 0x666 <.L23>
+ 6ae:	d8 f2       	brcs	.-74     	; 0x666 <.L23>
 
-000006a6 <.LBE81>:
-				if (!shownValid || shownValue != deviceCb.setLdI) display();
- 6a6:	80 91 aa 00 	lds	r24, 0x00AA	; 0x8000aa <shownValid>
- 6aa:	80 30       	cpi	r24, 0x00	; 0
- 6ac:	59 f0       	breq	.+22     	; 0x6c4 <.L27>
+000006b0 <.Loc.217>:
+		rampedSetLdI = (uint16_t)(rampedSetLdI - LD_SETPOINT_RAMP_MA_PER_TICK);
+ 6b0:	21 50       	subi	r18, 0x01	; 1
+ 6b2:	30 40       	sbci	r19, 0x00	; 0
 
-000006ae <.Loc.220>:
- 6ae:	20 91 62 00 	lds	r18, 0x0062	; 0x800062 <deviceCb+0x1>
- 6b2:	30 91 63 00 	lds	r19, 0x0063	; 0x800063 <deviceCb+0x2>
- 6b6:	80 91 ab 00 	lds	r24, 0x00AB	; 0x8000ab <shownValue>
- 6ba:	90 91 ac 00 	lds	r25, 0x00AC	; 0x8000ac <shownValue+0x1>
- 6be:	28 17       	cp	r18, r24
- 6c0:	39 07       	cpc	r19, r25
- 6c2:	09 f0       	breq	.+2      	; 0x6c6 <.L23>
+000006b4 <.Loc.219>:
+		if (rampedSetLdI < deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
+ 6b4:	28 17       	cp	r18, r24
+ 6b6:	39 07       	cpc	r19, r25
+ 6b8:	f3 cf       	rjmp	.-26     	; 0x6a0 <.L68>
+
+000006ba <.L26>:
+ 6ba:	80 93 ab 00 	sts	0x00AB, r24	; 0x8000ab <rampedSetLdI>
+ 6be:	10 92 ac 00 	sts	0x00AC, r1	; 0x8000ac <rampedSetLdI+0x1>
+ 6c2:	d1 cf       	rjmp	.-94     	; 0x666 <.L23>
 
 000006c4 <.L27>:
- 6c4:	02 df       	rcall	.-508    	; 0x4ca <display>
+				if (deviceCb.currentLdV >= deviceCb.maxLdV) {
+ 6c4:	20 91 66 00 	lds	r18, 0x0066	; 0x800066 <deviceCb+0x5>
+ 6c8:	30 91 67 00 	lds	r19, 0x0067	; 0x800067 <deviceCb+0x6>
+ 6cc:	80 91 6a 00 	lds	r24, 0x006A	; 0x80006a <deviceCb+0x9>
+ 6d0:	90 91 6b 00 	lds	r25, 0x006B	; 0x80006b <deviceCb+0xa>
+ 6d4:	28 17       	cp	r18, r24
+ 6d6:	39 07       	cpc	r19, r25
+ 6d8:	20 f0       	brcs	.+8      	; 0x6e2 <.L29>
 
-000006c6 <.L23>:
+000006da <.LBB85>:
+	OCR1AH = 0;
+ 6da:	1b bc       	out	0x2b, r1	; 43
+
+000006dc <.Loc.230>:
+	OCR1AL = duty;
+ 6dc:	1a bc       	out	0x2a, r1	; 42
+
+000006de <.LBE85>:
+					enter_state(LD_OVERVOLTAGE_ERROR);
+ 6de:	8e e0       	ldi	r24, 0x0E	; 14
+ 6e0:	d0 cf       	rjmp	.-96     	; 0x682 <.L65>
+
+000006e2 <.L29>:
+				int16_t pidOut = pid_Controller((int16_t)rampedSetLdI, (int16_t)deviceCb.currentLdI, &pidData);
+ 6e2:	40 eb       	ldi	r20, 0xB0	; 176
+ 6e4:	50 e0       	ldi	r21, 0x00	; 0
+ 6e6:	80 91 ab 00 	lds	r24, 0x00AB	; 0x8000ab <rampedSetLdI>
+ 6ea:	90 91 ac 00 	lds	r25, 0x00AC	; 0x8000ac <rampedSetLdI+0x1>
+ 6ee:	90 d1       	rcall	.+800    	; 0xa10 <pid_Controller>
+
+000006f0 <.LVL53>:
+				if (pidOut > 255) pidOut = 255;
+ 6f0:	91 30       	cpi	r25, 0x01	; 1
+ 6f2:	b4 f0       	brlt	.+44     	; 0x720 <.L30>
+ 6f4:	8f ef       	ldi	r24, 0xFF	; 255
+
+000006f6 <.L31>:
+	OCR1AH = 0;
+ 6f6:	1b bc       	out	0x2b, r1	; 43
+
+000006f8 <.Loc.242>:
+	OCR1AL = duty;
+ 6f8:	8a bd       	out	0x2a, r24	; 42
+
+000006fa <.LBE87>:
+				if (!shownValid || shownValue != rampedSetLdI) display();
+ 6fa:	80 91 ad 00 	lds	r24, 0x00AD	; 0x8000ad <shownValid>
+ 6fe:	80 30       	cpi	r24, 0x00	; 0
+ 700:	59 f0       	breq	.+22     	; 0x718 <.L32>
+
+00000702 <.Loc.247>:
+ 702:	20 91 ae 00 	lds	r18, 0x00AE	; 0x8000ae <shownValue>
+ 706:	30 91 af 00 	lds	r19, 0x00AF	; 0x8000af <shownValue+0x1>
+ 70a:	80 91 ab 00 	lds	r24, 0x00AB	; 0x8000ab <rampedSetLdI>
+ 70e:	90 91 ac 00 	lds	r25, 0x00AC	; 0x8000ac <rampedSetLdI+0x1>
+ 712:	28 17       	cp	r18, r24
+ 714:	39 07       	cpc	r19, r25
+ 716:	09 f0       	breq	.+2      	; 0x71a <.L28>
+
+00000718 <.L32>:
+ 718:	d8 de       	rcall	.-592    	; 0x4ca <display>
+
+0000071a <.L28>:
 			}
 		}
 		wdt_reset(); //переодически сбрасываем собаку чтобы не улетететь в ресет
- 6c6:	a8 95       	wdr
+ 71a:	a8 95       	wdr
 
-000006c8 <.Loc.224>:
+0000071c <.Loc.251>:
 		btnEvent = BUTTON_NO_PRESS;
- 6c8:	10 e0       	ldi	r17, 0x00	; 0
+ 71c:	10 e0       	ldi	r17, 0x00	; 0
 
-000006ca <.Loc.225>:
- 6ca:	97 cf       	rjmp	.-210    	; 0x5fa <.L14>
+0000071e <.Loc.252>:
+ 71e:	6d cf       	rjmp	.-294    	; 0x5fa <.L14>
 
-000006cc <.L25>:
+00000720 <.L30>:
 				if (pidOut < 0) pidOut = 0;
- 6cc:	97 ff       	sbrs	r25, 7
- 6ce:	e9 cf       	rjmp	.-46     	; 0x6a2 <.L26>
- 6d0:	80 e0       	ldi	r24, 0x00	; 0
+ 720:	97 ff       	sbrs	r25, 7
+ 722:	e9 cf       	rjmp	.-46     	; 0x6f6 <.L31>
+ 724:	80 e0       	ldi	r24, 0x00	; 0
 
-000006d2 <.Loc.227>:
- 6d2:	e7 cf       	rjmp	.-50     	; 0x6a2 <.L26>
+00000726 <.Loc.254>:
+ 726:	e7 cf       	rjmp	.-50     	; 0x6f6 <.L31>
 
-000006d4 <.L18>:
+00000728 <.L18>:
 	int16_t delta = (int16_t)((int16_t)enc - (int16_t)maxEditBaseEnc);
- 6d4:	80 91 a5 00 	lds	r24, 0x00A5	; 0x8000a5 <maxEditBaseEnc>
+ 728:	80 91 a5 00 	lds	r24, 0x00A5	; 0x8000a5 <maxEditBaseEnc>
 
-000006d8 <.Loc.238>:
- 6d8:	2f 2d       	mov	r18, r15
- 6da:	28 1b       	sub	r18, r24
- 6dc:	33 0b       	sbc	r19, r19
+0000072c <.Loc.265>:
+ 72c:	2f 2d       	mov	r18, r15
+ 72e:	28 1b       	sub	r18, r24
+ 730:	33 0b       	sbc	r19, r19
 
-000006de <.Loc.239>:
+00000732 <.Loc.266>:
 	int32_t value = (int32_t)maxEditBaseVal + (int32_t)delta;
- 6de:	80 91 a3 00 	lds	r24, 0x00A3	; 0x8000a3 <maxEditBaseVal>
- 6e2:	90 91 a4 00 	lds	r25, 0x00A4	; 0x8000a4 <maxEditBaseVal+0x1>
- 6e6:	a0 e0       	ldi	r26, 0x00	; 0
- 6e8:	b0 e0       	ldi	r27, 0x00	; 0
+ 732:	80 91 a3 00 	lds	r24, 0x00A3	; 0x8000a3 <maxEditBaseVal>
+ 736:	90 91 a4 00 	lds	r25, 0x00A4	; 0x8000a4 <maxEditBaseVal+0x1>
+ 73a:	a0 e0       	ldi	r26, 0x00	; 0
+ 73c:	b0 e0       	ldi	r27, 0x00	; 0
 
-000006ea <.Loc.240>:
- 6ea:	03 2e       	mov	r0, r19
- 6ec:	00 0c       	add	r0, r0
- 6ee:	00 08       	sbc	r0, r0
- 6f0:	82 0f       	add	r24, r18
- 6f2:	93 1f       	adc	r25, r19
- 6f4:	a0 1d       	adc	r26, r0
- 6f6:	b0 1d       	adc	r27, r0
+0000073e <.Loc.267>:
+ 73e:	03 2e       	mov	r0, r19
+ 740:	00 0c       	add	r0, r0
+ 742:	00 08       	sbc	r0, r0
+ 744:	82 0f       	add	r24, r18
+ 746:	93 1f       	adc	r25, r19
+ 748:	a0 1d       	adc	r26, r0
+ 74a:	b0 1d       	adc	r27, r0
 
-000006f8 <.Loc.241>:
+0000074c <.Loc.268>:
 	if (value < 1) value = 1;
- 6f8:	18 16       	cp	r1, r24
- 6fa:	19 06       	cpc	r1, r25
- 6fc:	1a 06       	cpc	r1, r26
- 6fe:	1b 06       	cpc	r1, r27
- 700:	9c f0       	brlt	.+38     	; 0x728 <.L28>
- 702:	81 e0       	ldi	r24, 0x01	; 1
- 704:	90 e0       	ldi	r25, 0x00	; 0
+ 74c:	18 16       	cp	r1, r24
+ 74e:	19 06       	cpc	r1, r25
+ 750:	1a 06       	cpc	r1, r26
+ 752:	1b 06       	cpc	r1, r27
+ 754:	9c f0       	brlt	.+38     	; 0x77c <.L33>
+ 756:	81 e0       	ldi	r24, 0x01	; 1
+ 758:	90 e0       	ldi	r25, 0x00	; 0
 
-00000706 <.L29>:
+0000075a <.L34>:
 		deviceCb.maxLdI = (uint16_t)value;
- 706:	80 93 68 00 	sts	0x0068, r24	; 0x800068 <deviceCb+0x7>
- 70a:	90 93 69 00 	sts	0x0069, r25	; 0x800069 <deviceCb+0x8>
+ 75a:	80 93 68 00 	sts	0x0068, r24	; 0x800068 <deviceCb+0x7>
+ 75e:	90 93 69 00 	sts	0x0069, r25	; 0x800069 <deviceCb+0x8>
 
-0000070e <.L61>:
+00000762 <.L70>:
 	display_out((uint16_t)value);
- 70e:	b2 de       	rcall	.-668    	; 0x474 <display_out>
+ 762:	88 de       	rcall	.-752    	; 0x474 <display_out>
 
-00000710 <.LVL64>:
+00000764 <.LVL64>:
 				if ((event != BUTTON_NO_PRESS) ||
- 710:	10 30       	cpi	r17, 0x00	; 0
- 712:	c1 f1       	breq	.+112    	; 0x784 <.L34>
+ 764:	10 30       	cpi	r17, 0x00	; 0
+ 766:	c1 f1       	breq	.+112    	; 0x7d8 <.L39>
 
-00000714 <.L35>:
+00000768 <.L40>:
 					CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
- 714:	60 91 6a 00 	lds	r22, 0x006A	; 0x80006a <deviceCb+0x9>
- 718:	70 91 6b 00 	lds	r23, 0x006B	; 0x80006b <deviceCb+0xa>
- 71c:	80 91 68 00 	lds	r24, 0x0068	; 0x800068 <deviceCb+0x7>
- 720:	90 91 69 00 	lds	r25, 0x0069	; 0x800069 <deviceCb+0x8>
- 724:	d0 d0       	rcall	.+416    	; 0x8c6 <CfgSave>
+ 768:	60 91 6a 00 	lds	r22, 0x006A	; 0x80006a <deviceCb+0x9>
+ 76c:	70 91 6b 00 	lds	r23, 0x006B	; 0x80006b <deviceCb+0xa>
+ 770:	80 91 68 00 	lds	r24, 0x0068	; 0x800068 <deviceCb+0x7>
+ 774:	90 91 69 00 	lds	r25, 0x0069	; 0x800069 <deviceCb+0x8>
+ 778:	d0 d0       	rcall	.+416    	; 0x91a <CfgSave>
 
-00000726 <.LVL65>:
+0000077a <.LVL65>:
 					enter_state(CONTROL_LD_CURRENT);
- 726:	7c cf       	rjmp	.-264    	; 0x620 <.L19>
+ 77a:	52 cf       	rjmp	.-348    	; 0x620 <.L19>
 
-00000728 <.L28>:
+0000077c <.L33>:
 		if (value > (int32_t)LD_MAX_CURRENT_LIMIT_MA) value = (int32_t)LD_MAX_CURRENT_LIMIT_MA;
- 728:	94 30       	cpi	r25, 0x04	; 4
- 72a:	a1 05       	cpc	r26, r1
- 72c:	b1 05       	cpc	r27, r1
+ 77c:	94 30       	cpi	r25, 0x04	; 4
+ 77e:	a1 05       	cpc	r26, r1
+ 780:	b1 05       	cpc	r27, r1
 
-0000072e <.Loc.252>:
- 72e:	5c f3       	brlt	.-42     	; 0x706 <.L29>
- 730:	8f ef       	ldi	r24, 0xFF	; 255
- 732:	93 e0       	ldi	r25, 0x03	; 3
- 734:	e8 cf       	rjmp	.-48     	; 0x706 <.L29>
+00000782 <.Loc.279>:
+ 782:	5c f3       	brlt	.-42     	; 0x75a <.L34>
+ 784:	8f ef       	ldi	r24, 0xFF	; 255
+ 786:	93 e0       	ldi	r25, 0x03	; 3
+ 788:	e8 cf       	rjmp	.-48     	; 0x75a <.L34>
 
-00000736 <.L15>:
+0000078a <.L15>:
 	int16_t delta = (int16_t)((int16_t)enc - (int16_t)maxEditBaseEnc);
- 736:	90 91 a5 00 	lds	r25, 0x00A5	; 0x8000a5 <maxEditBaseEnc>
+ 78a:	90 91 a5 00 	lds	r25, 0x00A5	; 0x8000a5 <maxEditBaseEnc>
 
-0000073a <.Loc.263>:
- 73a:	2f 2d       	mov	r18, r15
- 73c:	29 1b       	sub	r18, r25
- 73e:	33 0b       	sbc	r19, r19
+0000078e <.Loc.290>:
+ 78e:	2f 2d       	mov	r18, r15
+ 790:	29 1b       	sub	r18, r25
+ 792:	33 0b       	sbc	r19, r19
 
-00000740 <.Loc.264>:
+00000794 <.Loc.291>:
 	int32_t value = (int32_t)maxEditBaseVal + (int32_t)delta;
- 740:	80 91 a3 00 	lds	r24, 0x00A3	; 0x8000a3 <maxEditBaseVal>
- 744:	90 91 a4 00 	lds	r25, 0x00A4	; 0x8000a4 <maxEditBaseVal+0x1>
- 748:	a0 e0       	ldi	r26, 0x00	; 0
- 74a:	b0 e0       	ldi	r27, 0x00	; 0
+ 794:	80 91 a3 00 	lds	r24, 0x00A3	; 0x8000a3 <maxEditBaseVal>
+ 798:	90 91 a4 00 	lds	r25, 0x00A4	; 0x8000a4 <maxEditBaseVal+0x1>
+ 79c:	a0 e0       	ldi	r26, 0x00	; 0
+ 79e:	b0 e0       	ldi	r27, 0x00	; 0
 
-0000074c <.Loc.265>:
- 74c:	03 2e       	mov	r0, r19
- 74e:	00 0c       	add	r0, r0
- 750:	00 08       	sbc	r0, r0
- 752:	82 0f       	add	r24, r18
- 754:	93 1f       	adc	r25, r19
- 756:	a0 1d       	adc	r26, r0
- 758:	b0 1d       	adc	r27, r0
+000007a0 <.Loc.292>:
+ 7a0:	03 2e       	mov	r0, r19
+ 7a2:	00 0c       	add	r0, r0
+ 7a4:	00 08       	sbc	r0, r0
+ 7a6:	82 0f       	add	r24, r18
+ 7a8:	93 1f       	adc	r25, r19
+ 7aa:	a0 1d       	adc	r26, r0
+ 7ac:	b0 1d       	adc	r27, r0
 
-0000075a <.Loc.266>:
+000007ae <.Loc.293>:
 	if (value < 1) value = 1;
- 75a:	18 16       	cp	r1, r24
- 75c:	19 06       	cpc	r1, r25
- 75e:	1a 06       	cpc	r1, r26
- 760:	1b 06       	cpc	r1, r27
- 762:	3c f0       	brlt	.+14     	; 0x772 <.L32>
- 764:	81 e0       	ldi	r24, 0x01	; 1
- 766:	90 e0       	ldi	r25, 0x00	; 0
+ 7ae:	18 16       	cp	r1, r24
+ 7b0:	19 06       	cpc	r1, r25
+ 7b2:	1a 06       	cpc	r1, r26
+ 7b4:	1b 06       	cpc	r1, r27
+ 7b6:	3c f0       	brlt	.+14     	; 0x7c6 <.L37>
+ 7b8:	81 e0       	ldi	r24, 0x01	; 1
+ 7ba:	90 e0       	ldi	r25, 0x00	; 0
 
-00000768 <.L33>:
+000007bc <.L38>:
 		deviceCb.maxLdV = (uint16_t)value;
- 768:	80 93 6a 00 	sts	0x006A, r24	; 0x80006a <deviceCb+0x9>
- 76c:	90 93 6b 00 	sts	0x006B, r25	; 0x80006b <deviceCb+0xa>
- 770:	ce cf       	rjmp	.-100    	; 0x70e <.L61>
+ 7bc:	80 93 6a 00 	sts	0x006A, r24	; 0x80006a <deviceCb+0x9>
+ 7c0:	90 93 6b 00 	sts	0x006B, r25	; 0x80006b <deviceCb+0xa>
+ 7c4:	ce cf       	rjmp	.-100    	; 0x762 <.L70>
 
-00000772 <.L32>:
+000007c6 <.L37>:
 		if (value > (int32_t)LD_MAX_VOLTAGE_LIMIT_MV) value = (int32_t)LD_MAX_VOLTAGE_LIMIT_MV;
- 772:	89 3b       	cpi	r24, 0xB9	; 185
- 774:	2b e0       	ldi	r18, 0x0B	; 11
- 776:	92 07       	cpc	r25, r18
- 778:	a1 05       	cpc	r26, r1
- 77a:	b1 05       	cpc	r27, r1
+ 7c6:	89 3b       	cpi	r24, 0xB9	; 185
+ 7c8:	2b e0       	ldi	r18, 0x0B	; 11
+ 7ca:	92 07       	cpc	r25, r18
+ 7cc:	a1 05       	cpc	r26, r1
+ 7ce:	b1 05       	cpc	r27, r1
 
-0000077c <.Loc.269>:
- 77c:	ac f3       	brlt	.-22     	; 0x768 <.L33>
- 77e:	88 eb       	ldi	r24, 0xB8	; 184
- 780:	9b e0       	ldi	r25, 0x0B	; 11
- 782:	f2 cf       	rjmp	.-28     	; 0x768 <.L33>
+000007d0 <.Loc.296>:
+ 7d0:	ac f3       	brlt	.-22     	; 0x7bc <.L38>
+ 7d2:	88 eb       	ldi	r24, 0xB8	; 184
+ 7d4:	9b e0       	ldi	r25, 0x0B	; 11
+ 7d6:	f2 cf       	rjmp	.-28     	; 0x7bc <.L38>
 
-00000784 <.L34>:
+000007d8 <.L39>:
 				    ((uint32_t)(st_millis() - stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
- 784:	ae dd       	rcall	.-1188   	; 0x2e2 <st_millis>
+ 7d8:	84 dd       	rcall	.-1272   	; 0x2e2 <st_millis>
 
-00000786 <.LVL74>:
- 786:	20 91 a6 00 	lds	r18, 0x00A6	; 0x8000a6 <stateEnteredMs>
- 78a:	30 91 a7 00 	lds	r19, 0x00A7	; 0x8000a7 <stateEnteredMs+0x1>
- 78e:	40 91 a8 00 	lds	r20, 0x00A8	; 0x8000a8 <stateEnteredMs+0x2>
- 792:	50 91 a9 00 	lds	r21, 0x00A9	; 0x8000a9 <stateEnteredMs+0x3>
- 796:	dc 01       	movw	r26, r24
- 798:	cb 01       	movw	r24, r22
- 79a:	82 1b       	sub	r24, r18
- 79c:	93 0b       	sbc	r25, r19
- 79e:	a4 0b       	sbc	r26, r20
- 7a0:	b5 0b       	sbc	r27, r21
+000007da <.LVL74>:
+ 7da:	20 91 a6 00 	lds	r18, 0x00A6	; 0x8000a6 <stateEnteredMs>
+ 7de:	30 91 a7 00 	lds	r19, 0x00A7	; 0x8000a7 <stateEnteredMs+0x1>
+ 7e2:	40 91 a8 00 	lds	r20, 0x00A8	; 0x8000a8 <stateEnteredMs+0x2>
+ 7e6:	50 91 a9 00 	lds	r21, 0x00A9	; 0x8000a9 <stateEnteredMs+0x3>
+ 7ea:	dc 01       	movw	r26, r24
+ 7ec:	cb 01       	movw	r24, r22
+ 7ee:	82 1b       	sub	r24, r18
+ 7f0:	93 0b       	sbc	r25, r19
+ 7f2:	a4 0b       	sbc	r26, r20
+ 7f4:	b5 0b       	sbc	r27, r21
 
-000007a2 <.Loc.273>:
+000007f6 <.Loc.300>:
 				if ((event != BUTTON_NO_PRESS) ||
- 7a2:	80 31       	cpi	r24, 0x10	; 16
- 7a4:	97 42       	sbci	r25, 0x27	; 39
- 7a6:	a0 40       	sbci	r26, 0x00	; 0
- 7a8:	b0 40       	sbci	r27, 0x00	; 0
- 7aa:	08 f0       	brcs	.+2      	; 0x7ae <L0^A+0x2>
+ 7f6:	80 31       	cpi	r24, 0x10	; 16
+ 7f8:	97 42       	sbci	r25, 0x27	; 39
+ 7fa:	a0 40       	sbci	r26, 0x00	; 0
+ 7fc:	b0 40       	sbci	r27, 0x00	; 0
+ 7fe:	08 f0       	brcs	.+2      	; 0x802 <L0^A+0x2>
 
-000007ac <L0^A>:
- 7ac:	b3 cf       	rjmp	.-154    	; 0x714 <.L35>
- 7ae:	8b cf       	rjmp	.-234    	; 0x6c6 <.L23>
+00000800 <L0^A>:
+ 800:	b3 cf       	rjmp	.-154    	; 0x768 <.L40>
+ 802:	8b cf       	rjmp	.-234    	; 0x71a <.L28>
 
-000007b0 <.L20>:
+00000804 <.L20>:
 	OCR1AH = 0;
- 7b0:	1b bc       	out	0x2b, r1	; 43
+ 804:	1b bc       	out	0x2b, r1	; 43
 
-000007b2 <.Loc.278>:
+00000806 <.Loc.305>:
 	OCR1AL = duty;
- 7b2:	1a bc       	out	0x2a, r1	; 42
+ 806:	1a bc       	out	0x2a, r1	; 42
 
-000007b4 <.LBE93>:
+00000808 <.LBE99>:
 				if (event != BUTTON_NO_PRESS) enter_set_max(SET_MAX_CURENT);
- 7b4:	10 30       	cpi	r17, 0x00	; 0
- 7b6:	09 f4       	brne	.+2      	; 0x7ba <.LBB95>
+ 808:	10 30       	cpi	r17, 0x00	; 0
+ 80a:	09 f4       	brne	.+2      	; 0x80e <.LBB101>
 
-000007b8 <L0^A>:
- 7b8:	86 cf       	rjmp	.-244    	; 0x6c6 <.L23>
+0000080c <L0^A>:
+ 80c:	86 cf       	rjmp	.-244    	; 0x71a <.L28>
 
-000007ba <.LBB95>:
+0000080e <.LBB101>:
 	enter_state(state);
- 7ba:	8b e0       	ldi	r24, 0x0B	; 11
- 7bc:	4d de       	rcall	.-870    	; 0x458 <enter_state>
+ 80e:	8b e0       	ldi	r24, 0x0B	; 11
+ 810:	23 de       	rcall	.-954    	; 0x458 <enter_state>
 
-000007be <.LVL78>:
+00000812 <.LVL78>:
 	maxEditBaseEnc = encoder_scan(); /* текущее положение энкодера = база */
- 7be:	a5 dd       	rcall	.-1206   	; 0x30a <encoder_scan>
+ 812:	7b dd       	rcall	.-1290   	; 0x30a <encoder_scan>
 
-000007c0 <.LVL79>:
- 7c0:	80 93 a5 00 	sts	0x00A5, r24	; 0x8000a5 <maxEditBaseEnc>
+00000814 <.LVL79>:
+ 814:	80 93 a5 00 	sts	0x00A5, r24	; 0x8000a5 <maxEditBaseEnc>
 
-000007c4 <.Loc.289>:
+00000818 <.Loc.316>:
 	maxEditBaseVal = (state == SET_MAX_CURENT) ? deviceCb.maxLdI : deviceCb.maxLdV;
- 7c4:	80 91 68 00 	lds	r24, 0x0068	; 0x800068 <deviceCb+0x7>
- 7c8:	90 91 69 00 	lds	r25, 0x0069	; 0x800069 <deviceCb+0x8>
+ 818:	80 91 68 00 	lds	r24, 0x0068	; 0x800068 <deviceCb+0x7>
+ 81c:	90 91 69 00 	lds	r25, 0x0069	; 0x800069 <deviceCb+0x8>
 
-000007cc <.L59>:
- 7cc:	80 93 a3 00 	sts	0x00A3, r24	; 0x8000a3 <maxEditBaseVal>
- 7d0:	90 93 a4 00 	sts	0x00A4, r25	; 0x8000a4 <maxEditBaseVal+0x1>
- 7d4:	78 cf       	rjmp	.-272    	; 0x6c6 <.L23>
+00000820 <.L66>:
+ 820:	80 93 a3 00 	sts	0x00A3, r24	; 0x8000a3 <maxEditBaseVal>
+ 824:	90 93 a4 00 	sts	0x00A4, r25	; 0x8000a4 <maxEditBaseVal+0x1>
+ 828:	78 cf       	rjmp	.-272    	; 0x71a <.L28>
 
-000007d6 <cfg_crc8.constprop.0>:
+0000082a <cfg_crc8.constprop.0>:
 #include "board.h"
 #include "eeprom_cfg.h"
 
 EepromCfgData g_cfg;
 
 static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len)
- 7d6:	9c 01       	movw	r18, r24
+ 82a:	9c 01       	movw	r18, r24
 
-000007d8 <.LVL1>:
+0000082c <.LVL1>:
 {
 	uint8_t crc = 0;
 
 	while (p_len--) {
- 7d8:	ac 01       	movw	r20, r24
- 7da:	49 5f       	subi	r20, 0xF9	; 249
- 7dc:	5f 4f       	sbci	r21, 0xFF	; 255
+ 82c:	ac 01       	movw	r20, r24
+ 82e:	49 5f       	subi	r20, 0xF9	; 249
+ 830:	5f 4f       	sbci	r21, 0xFF	; 255
 
-000007de <.Loc.6>:
+00000832 <.Loc.6>:
 	uint8_t crc = 0;
- 7de:	80 e0       	ldi	r24, 0x00	; 0
+ 832:	80 e0       	ldi	r24, 0x00	; 0
 
-000007e0 <.L3>:
+00000834 <.L3>:
 		crc ^= *p_data++;
- 7e0:	f9 01       	movw	r30, r18
+ 834:	f9 01       	movw	r30, r18
 
-000007e2 <.Loc.8>:
- 7e2:	90 81       	ld	r25, Z
- 7e4:	2f 5f       	subi	r18, 0xFF	; 255
- 7e6:	3f 4f       	sbci	r19, 0xFF	; 255
+00000836 <.Loc.8>:
+ 836:	90 81       	ld	r25, Z
+ 838:	2f 5f       	subi	r18, 0xFF	; 255
+ 83a:	3f 4f       	sbci	r19, 0xFF	; 255
 
-000007e8 <.Loc.9>:
- 7e8:	89 27       	eor	r24, r25
+0000083c <.Loc.9>:
+ 83c:	89 27       	eor	r24, r25
 
-000007ea <.LBB3>:
- 7ea:	98 e0       	ldi	r25, 0x08	; 8
+0000083e <.LBB3>:
+ 83e:	98 e0       	ldi	r25, 0x08	; 8
 
-000007ec <.L2>:
+00000840 <.L2>:
 		for (uint8_t bit = 0; bit < 8; bit++)
 			crc = (crc & 0x01u) ? (uint8_t)((crc >> 1) ^ 0x8Cu)
- 7ec:	78 2f       	mov	r23, r24
- 7ee:	76 95       	lsr	r23
+ 840:	78 2f       	mov	r23, r24
+ 842:	76 95       	lsr	r23
 
-000007f0 <.Loc.16>:
- 7f0:	68 2f       	mov	r22, r24
- 7f2:	87 2f       	mov	r24, r23
+00000844 <.Loc.16>:
+ 844:	68 2f       	mov	r22, r24
+ 846:	87 2f       	mov	r24, r23
 
-000007f4 <.Loc.17>:
- 7f4:	60 ff       	sbrs	r22, 0
- 7f6:	02 c0       	rjmp	.+4      	; 0x7fc <.L6>
- 7f8:	6c e8       	ldi	r22, 0x8C	; 140
+00000848 <.Loc.17>:
+ 848:	60 ff       	sbrs	r22, 0
+ 84a:	02 c0       	rjmp	.+4      	; 0x850 <.L6>
+ 84c:	6c e8       	ldi	r22, 0x8C	; 140
 
-000007fa <.Loc.18>:
- 7fa:	86 27       	eor	r24, r22
+0000084e <.Loc.18>:
+ 84e:	86 27       	eor	r24, r22
 
-000007fc <.L6>:
+00000850 <.L6>:
 		for (uint8_t bit = 0; bit < 8; bit++)
- 7fc:	91 50       	subi	r25, 0x01	; 1
+ 850:	91 50       	subi	r25, 0x01	; 1
 
-000007fe <.Loc.21>:
- 7fe:	b1 f7       	brne	.-20     	; 0x7ec <.L2>
+00000852 <.Loc.21>:
+ 852:	b1 f7       	brne	.-20     	; 0x840 <.L2>
 
-00000800 <.Loc.22>:
+00000854 <.Loc.22>:
 	while (p_len--) {
- 800:	24 17       	cp	r18, r20
- 802:	35 07       	cpc	r19, r21
- 804:	69 f7       	brne	.-38     	; 0x7e0 <.L3>
+ 854:	24 17       	cp	r18, r20
+ 856:	35 07       	cpc	r19, r21
+ 858:	69 f7       	brne	.-38     	; 0x834 <.L3>
 
-00000806 <.Loc.25>:
+0000085a <.Loc.25>:
 					    : (uint8_t)(crc >> 1);
 	}
 	return crc;
 }
- 806:	08 95       	ret
+ 85a:	08 95       	ret
 
-00000808 <CfgLoad>:
+0000085c <CfgLoad>:
 	g_cfg.ldThreshold = 0;
 	g_cfg.valid = 0;
 }
 
 void CfgLoad(void)
 {
- 808:	cf 92       	push	r12
- 80a:	df 92       	push	r13
- 80c:	ef 92       	push	r14
- 80e:	ff 92       	push	r15
- 810:	0f 93       	push	r16
- 812:	1f 93       	push	r17
- 814:	cf 93       	push	r28
- 816:	df 93       	push	r29
- 818:	cd b7       	in	r28, 0x3d	; 61
- 81a:	de b7       	in	r29, 0x3e	; 62
- 81c:	28 97       	sbiw	r28, 0x08	; 8
- 81e:	0f b6       	in	r0, 0x3f	; 63
- 820:	f8 94       	cli
- 822:	de bf       	out	0x3e, r29	; 62
- 824:	0f be       	out	0x3f, r0	; 63
- 826:	cd bf       	out	0x3d, r28	; 61
+ 85c:	cf 92       	push	r12
+ 85e:	df 92       	push	r13
+ 860:	ef 92       	push	r14
+ 862:	ff 92       	push	r15
+ 864:	0f 93       	push	r16
+ 866:	1f 93       	push	r17
+ 868:	cf 93       	push	r28
+ 86a:	df 93       	push	r29
+ 86c:	cd b7       	in	r28, 0x3d	; 61
+ 86e:	de b7       	in	r29, 0x3e	; 62
+ 870:	28 97       	sbiw	r28, 0x08	; 8
+ 872:	0f b6       	in	r0, 0x3f	; 63
+ 874:	f8 94       	cli
+ 876:	de bf       	out	0x3e, r29	; 62
+ 878:	0f be       	out	0x3f, r0	; 63
+ 87a:	cd bf       	out	0x3d, r28	; 61
 
-00000828 <.LBB10>:
+0000087c <.LBB10>:
 	for (uint8_t i = 0; i < sizeof(*p_raw); i++)
- 828:	7e 01       	movw	r14, r28
- 82a:	8f ef       	ldi	r24, 0xFF	; 255
- 82c:	e8 1a       	sub	r14, r24
- 82e:	f8 0a       	sbc	r15, r24
+ 87c:	7e 01       	movw	r14, r28
+ 87e:	8f ef       	ldi	r24, 0xFF	; 255
+ 880:	e8 1a       	sub	r14, r24
+ 882:	f8 0a       	sbc	r15, r24
 
-00000830 <.LVL12>:
+00000884 <.LVL12>:
 {
- 830:	00 e0       	ldi	r16, 0x00	; 0
- 832:	10 e0       	ldi	r17, 0x00	; 0
- 834:	de 2c       	mov	r13, r14
- 836:	cf 2c       	mov	r12, r15
+ 884:	00 e0       	ldi	r16, 0x00	; 0
+ 886:	10 e0       	ldi	r17, 0x00	; 0
+ 888:	de 2c       	mov	r13, r14
+ 88a:	cf 2c       	mov	r12, r15
 
-00000838 <.L9>:
+0000088c <.L9>:
 		p[i] = eeprom_read_byte((const uint8_t *)(EEPROM_CFG_ADDR + i));
- 838:	c8 01       	movw	r24, r16
- 83a:	5f d2       	rcall	.+1214   	; 0xcfa <eeprom_read_byte>
+ 88c:	c8 01       	movw	r24, r16
+ 88e:	5f d2       	rcall	.+1214   	; 0xd4e <eeprom_read_byte>
 
-0000083c <.LVL14>:
- 83c:	f7 01       	movw	r30, r14
- 83e:	81 93       	st	Z+, r24
- 840:	7f 01       	movw	r14, r30
+00000890 <.LVL14>:
+ 890:	f7 01       	movw	r30, r14
+ 892:	81 93       	st	Z+, r24
+ 894:	7f 01       	movw	r14, r30
 
-00000842 <.Loc.40>:
+00000896 <.Loc.40>:
 	for (uint8_t i = 0; i < sizeof(*p_raw); i++)
- 842:	0f 5f       	subi	r16, 0xFF	; 255
- 844:	1f 4f       	sbci	r17, 0xFF	; 255
+ 896:	0f 5f       	subi	r16, 0xFF	; 255
+ 898:	1f 4f       	sbci	r17, 0xFF	; 255
 
-00000846 <.Loc.42>:
- 846:	08 30       	cpi	r16, 0x08	; 8
- 848:	11 05       	cpc	r17, r1
- 84a:	b1 f7       	brne	.-20     	; 0x838 <.L9>
+0000089a <.Loc.42>:
+ 89a:	08 30       	cpi	r16, 0x08	; 8
+ 89c:	11 05       	cpc	r17, r1
+ 89e:	b1 f7       	brne	.-20     	; 0x88c <.L9>
 
-0000084c <.Loc.43>:
+000008a0 <.Loc.43>:
 	EepromCfg raw;
 
 	cfg_read_raw(&raw);
 	if (raw.magic != EEPROM_CFG_MAGIC ||
- 84c:	89 81       	ldd	r24, Y+1	; 0x01
- 84e:	85 3a       	cpi	r24, 0xA5	; 165
- 850:	31 f4       	brne	.+12     	; 0x85e <.L10>
+ 8a0:	89 81       	ldd	r24, Y+1	; 0x01
+ 8a2:	85 3a       	cpi	r24, 0xA5	; 165
+ 8a4:	31 f4       	brne	.+12     	; 0x8b2 <.L10>
 
-00000852 <.Loc.46>:
+000008a6 <.Loc.46>:
 	    raw.crc != cfg_crc8((const uint8_t *)&raw,
- 852:	18 85       	ldd	r17, Y+8	; 0x08
+ 8a6:	18 85       	ldd	r17, Y+8	; 0x08
 
-00000854 <.Loc.47>:
- 854:	8d 2d       	mov	r24, r13
- 856:	9c 2d       	mov	r25, r12
- 858:	be df       	rcall	.-132    	; 0x7d6 <cfg_crc8.constprop.0>
+000008a8 <.Loc.47>:
+ 8a8:	8d 2d       	mov	r24, r13
+ 8aa:	9c 2d       	mov	r25, r12
+ 8ac:	be df       	rcall	.-132    	; 0x82a <cfg_crc8.constprop.0>
 
-0000085a <.LVL18>:
+000008ae <.LVL18>:
 	if (raw.magic != EEPROM_CFG_MAGIC ||
- 85a:	18 17       	cp	r17, r24
- 85c:	21 f1       	breq	.+72     	; 0x8a6 <.L11>
+ 8ae:	18 17       	cp	r17, r24
+ 8b0:	21 f1       	breq	.+72     	; 0x8fa <.L11>
 
-0000085e <.L10>:
+000008b2 <.L10>:
 	g_cfg.maxLdI = LD_MAX_CURRENT_MA;
- 85e:	8c e2       	ldi	r24, 0x2C	; 44
- 860:	91 e0       	ldi	r25, 0x01	; 1
- 862:	80 93 bf 00 	sts	0x00BF, r24	; 0x8000bf <g_cfg>
- 866:	90 93 c0 00 	sts	0x00C0, r25	; 0x8000c0 <g_cfg+0x1>
+ 8b2:	8c e2       	ldi	r24, 0x2C	; 44
+ 8b4:	91 e0       	ldi	r25, 0x01	; 1
+ 8b6:	80 93 c2 00 	sts	0x00C2, r24	; 0x8000c2 <g_cfg>
+ 8ba:	90 93 c3 00 	sts	0x00C3, r25	; 0x8000c3 <g_cfg+0x1>
 
-0000086a <.Loc.53>:
+000008be <.Loc.53>:
 	g_cfg.maxLdV = LD_MAX_VOLTAGE_MV;
- 86a:	84 ec       	ldi	r24, 0xC4	; 196
- 86c:	99 e0       	ldi	r25, 0x09	; 9
- 86e:	80 93 c1 00 	sts	0x00C1, r24	; 0x8000c1 <g_cfg+0x2>
- 872:	90 93 c2 00 	sts	0x00C2, r25	; 0x8000c2 <g_cfg+0x3>
+ 8be:	84 ec       	ldi	r24, 0xC4	; 196
+ 8c0:	99 e0       	ldi	r25, 0x09	; 9
+ 8c2:	80 93 c4 00 	sts	0x00C4, r24	; 0x8000c4 <g_cfg+0x2>
+ 8c6:	90 93 c5 00 	sts	0x00C5, r25	; 0x8000c5 <g_cfg+0x3>
 
-00000876 <.Loc.55>:
- 876:	20 e0       	ldi	r18, 0x00	; 0
- 878:	30 e0       	ldi	r19, 0x00	; 0
- 87a:	80 e0       	ldi	r24, 0x00	; 0
+000008ca <.Loc.55>:
+ 8ca:	20 e0       	ldi	r18, 0x00	; 0
+ 8cc:	30 e0       	ldi	r19, 0x00	; 0
+ 8ce:	80 e0       	ldi	r24, 0x00	; 0
 
-0000087c <.L12>:
+000008d0 <.L12>:
 		return;
 	}
 
 	g_cfg.maxLdI = raw.maxLdI;
 	g_cfg.maxLdV = raw.maxLdV;
 	g_cfg.ldThreshold = raw.ldThreshold;
- 87c:	20 93 c3 00 	sts	0x00C3, r18	; 0x8000c3 <g_cfg+0x4>
- 880:	30 93 c4 00 	sts	0x00C4, r19	; 0x8000c4 <g_cfg+0x5>
+ 8d0:	20 93 c6 00 	sts	0x00C6, r18	; 0x8000c6 <g_cfg+0x4>
+ 8d4:	30 93 c7 00 	sts	0x00C7, r19	; 0x8000c7 <g_cfg+0x5>
 
-00000884 <.Loc.60>:
+000008d8 <.Loc.60>:
 	g_cfg.valid = 1;
- 884:	80 93 c5 00 	sts	0x00C5, r24	; 0x8000c5 <g_cfg+0x6>
+ 8d8:	80 93 c8 00 	sts	0x00C8, r24	; 0x8000c8 <g_cfg+0x6>
 
-00000888 <.Loc.61>:
+000008dc <.Loc.61>:
 }
- 888:	28 96       	adiw	r28, 0x08	; 8
- 88a:	0f b6       	in	r0, 0x3f	; 63
- 88c:	f8 94       	cli
- 88e:	de bf       	out	0x3e, r29	; 62
- 890:	0f be       	out	0x3f, r0	; 63
- 892:	cd bf       	out	0x3d, r28	; 61
- 894:	df 91       	pop	r29
- 896:	cf 91       	pop	r28
- 898:	1f 91       	pop	r17
- 89a:	0f 91       	pop	r16
- 89c:	ff 90       	pop	r15
- 89e:	ef 90       	pop	r14
- 8a0:	df 90       	pop	r13
- 8a2:	cf 90       	pop	r12
- 8a4:	08 95       	ret
+ 8dc:	28 96       	adiw	r28, 0x08	; 8
+ 8de:	0f b6       	in	r0, 0x3f	; 63
+ 8e0:	f8 94       	cli
+ 8e2:	de bf       	out	0x3e, r29	; 62
+ 8e4:	0f be       	out	0x3f, r0	; 63
+ 8e6:	cd bf       	out	0x3d, r28	; 61
+ 8e8:	df 91       	pop	r29
+ 8ea:	cf 91       	pop	r28
+ 8ec:	1f 91       	pop	r17
+ 8ee:	0f 91       	pop	r16
+ 8f0:	ff 90       	pop	r15
+ 8f2:	ef 90       	pop	r14
+ 8f4:	df 90       	pop	r13
+ 8f6:	cf 90       	pop	r12
+ 8f8:	08 95       	ret
 
-000008a6 <.L11>:
+000008fa <.L11>:
 	g_cfg.maxLdI = raw.maxLdI;
- 8a6:	8a 81       	ldd	r24, Y+2	; 0x02
- 8a8:	9b 81       	ldd	r25, Y+3	; 0x03
- 8aa:	80 93 bf 00 	sts	0x00BF, r24	; 0x8000bf <g_cfg>
- 8ae:	90 93 c0 00 	sts	0x00C0, r25	; 0x8000c0 <g_cfg+0x1>
+ 8fa:	8a 81       	ldd	r24, Y+2	; 0x02
+ 8fc:	9b 81       	ldd	r25, Y+3	; 0x03
+ 8fe:	80 93 c2 00 	sts	0x00C2, r24	; 0x8000c2 <g_cfg>
+ 902:	90 93 c3 00 	sts	0x00C3, r25	; 0x8000c3 <g_cfg+0x1>
 
-000008b2 <.Loc.64>:
+00000906 <.Loc.64>:
 	g_cfg.maxLdV = raw.maxLdV;
- 8b2:	8c 81       	ldd	r24, Y+4	; 0x04
- 8b4:	9d 81       	ldd	r25, Y+5	; 0x05
- 8b6:	80 93 c1 00 	sts	0x00C1, r24	; 0x8000c1 <g_cfg+0x2>
- 8ba:	90 93 c2 00 	sts	0x00C2, r25	; 0x8000c2 <g_cfg+0x3>
+ 906:	8c 81       	ldd	r24, Y+4	; 0x04
+ 908:	9d 81       	ldd	r25, Y+5	; 0x05
+ 90a:	80 93 c4 00 	sts	0x00C4, r24	; 0x8000c4 <g_cfg+0x2>
+ 90e:	90 93 c5 00 	sts	0x00C5, r25	; 0x8000c5 <g_cfg+0x3>
 
-000008be <.Loc.66>:
+00000912 <.Loc.66>:
 	g_cfg.ldThreshold = raw.ldThreshold;
- 8be:	2e 81       	ldd	r18, Y+6	; 0x06
- 8c0:	3f 81       	ldd	r19, Y+7	; 0x07
+ 912:	2e 81       	ldd	r18, Y+6	; 0x06
+ 914:	3f 81       	ldd	r19, Y+7	; 0x07
 
-000008c2 <.Loc.68>:
- 8c2:	81 e0       	ldi	r24, 0x01	; 1
- 8c4:	db cf       	rjmp	.-74     	; 0x87c <.L12>
+00000916 <.Loc.68>:
+ 916:	81 e0       	ldi	r24, 0x01	; 1
+ 918:	db cf       	rjmp	.-74     	; 0x8d0 <.L12>
 
-000008c6 <CfgSave>:
+0000091a <CfgSave>:
 
 void CfgSave(uint16_t maxLdI, uint16_t maxLdV)
 {
- 8c6:	af 92       	push	r10
- 8c8:	bf 92       	push	r11
- 8ca:	cf 92       	push	r12
- 8cc:	df 92       	push	r13
- 8ce:	ef 92       	push	r14
- 8d0:	ff 92       	push	r15
- 8d2:	0f 93       	push	r16
- 8d4:	1f 93       	push	r17
- 8d6:	cf 93       	push	r28
- 8d8:	df 93       	push	r29
- 8da:	cd b7       	in	r28, 0x3d	; 61
- 8dc:	de b7       	in	r29, 0x3e	; 62
- 8de:	28 97       	sbiw	r28, 0x08	; 8
- 8e0:	0f b6       	in	r0, 0x3f	; 63
- 8e2:	f8 94       	cli
- 8e4:	de bf       	out	0x3e, r29	; 62
- 8e6:	0f be       	out	0x3f, r0	; 63
- 8e8:	cd bf       	out	0x3d, r28	; 61
- 8ea:	5c 01       	movw	r10, r24
- 8ec:	6b 01       	movw	r12, r22
+ 91a:	af 92       	push	r10
+ 91c:	bf 92       	push	r11
+ 91e:	cf 92       	push	r12
+ 920:	df 92       	push	r13
+ 922:	ef 92       	push	r14
+ 924:	ff 92       	push	r15
+ 926:	0f 93       	push	r16
+ 928:	1f 93       	push	r17
+ 92a:	cf 93       	push	r28
+ 92c:	df 93       	push	r29
+ 92e:	cd b7       	in	r28, 0x3d	; 61
+ 930:	de b7       	in	r29, 0x3e	; 62
+ 932:	28 97       	sbiw	r28, 0x08	; 8
+ 934:	0f b6       	in	r0, 0x3f	; 63
+ 936:	f8 94       	cli
+ 938:	de bf       	out	0x3e, r29	; 62
+ 93a:	0f be       	out	0x3f, r0	; 63
+ 93c:	cd bf       	out	0x3d, r28	; 61
+ 93e:	5c 01       	movw	r10, r24
+ 940:	6b 01       	movw	r12, r22
 
-000008ee <.Loc.72>:
+00000942 <.Loc.72>:
 	EepromCfg raw;
 	const uint8_t *p = (const uint8_t *)&raw;
 
 	raw.magic = EEPROM_CFG_MAGIC;
- 8ee:	85 ea       	ldi	r24, 0xA5	; 165
+ 942:	85 ea       	ldi	r24, 0xA5	; 165
 
-000008f0 <.Loc.76>:
- 8f0:	89 83       	std	Y+1, r24	; 0x01
+00000944 <.Loc.76>:
+ 944:	89 83       	std	Y+1, r24	; 0x01
 
-000008f2 <.Loc.77>:
+00000946 <.Loc.77>:
 	raw.maxLdI = maxLdI;
- 8f2:	aa 82       	std	Y+2, r10	; 0x02
- 8f4:	bb 82       	std	Y+3, r11	; 0x03
+ 946:	aa 82       	std	Y+2, r10	; 0x02
+ 948:	bb 82       	std	Y+3, r11	; 0x03
 
-000008f6 <.Loc.79>:
+0000094a <.Loc.79>:
 	raw.maxLdV = maxLdV;
- 8f6:	6c 83       	std	Y+4, r22	; 0x04
- 8f8:	dd 82       	std	Y+5, r13	; 0x05
+ 94a:	6c 83       	std	Y+4, r22	; 0x04
+ 94c:	dd 82       	std	Y+5, r13	; 0x05
 
-000008fa <.Loc.81>:
+0000094e <.Loc.81>:
 	raw.ldThreshold = g_cfg.ldThreshold;
- 8fa:	80 91 c3 00 	lds	r24, 0x00C3	; 0x8000c3 <g_cfg+0x4>
- 8fe:	90 91 c4 00 	lds	r25, 0x00C4	; 0x8000c4 <g_cfg+0x5>
- 902:	8e 83       	std	Y+6, r24	; 0x06
- 904:	9f 83       	std	Y+7, r25	; 0x07
+ 94e:	80 91 c6 00 	lds	r24, 0x00C6	; 0x8000c6 <g_cfg+0x4>
+ 952:	90 91 c7 00 	lds	r25, 0x00C7	; 0x8000c7 <g_cfg+0x5>
+ 956:	8e 83       	std	Y+6, r24	; 0x06
+ 958:	9f 83       	std	Y+7, r25	; 0x07
 
-00000906 <.Loc.83>:
+0000095a <.Loc.83>:
 	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
- 906:	ce 01       	movw	r24, r28
- 908:	01 96       	adiw	r24, 0x01	; 1
+ 95a:	ce 01       	movw	r24, r28
+ 95c:	01 96       	adiw	r24, 0x01	; 1
 
-0000090a <.LVL22>:
- 90a:	65 df       	rcall	.-310    	; 0x7d6 <cfg_crc8.constprop.0>
+0000095e <.LVL22>:
+ 95e:	65 df       	rcall	.-310    	; 0x82a <cfg_crc8.constprop.0>
 
-0000090c <.LVL23>:
- 90c:	88 87       	std	Y+8, r24	; 0x08
+00000960 <.LVL23>:
+ 960:	88 87       	std	Y+8, r24	; 0x08
 
-0000090e <.LBB20>:
+00000962 <.LBB20>:
 
 	for (uint8_t i = 0; i < sizeof(raw); i++)
- 90e:	ce 01       	movw	r24, r28
- 910:	01 96       	adiw	r24, 0x01	; 1
- 912:	8c 01       	movw	r16, r24
+ 962:	ce 01       	movw	r24, r28
+ 964:	01 96       	adiw	r24, 0x01	; 1
+ 966:	8c 01       	movw	r16, r24
 
-00000914 <.Loc.90>:
+00000968 <.Loc.90>:
 	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
- 914:	e1 2c       	mov	r14, r1
- 916:	f1 2c       	mov	r15, r1
+ 968:	e1 2c       	mov	r14, r1
+ 96a:	f1 2c       	mov	r15, r1
 
-00000918 <.L16>:
+0000096c <.L16>:
 		eeprom_update_byte((uint8_t *)(EEPROM_CFG_ADDR + i), p[i]);
- 918:	f8 01       	movw	r30, r16
- 91a:	61 91       	ld	r22, Z+
- 91c:	8f 01       	movw	r16, r30
- 91e:	c7 01       	movw	r24, r14
- 920:	f4 d1       	rcall	.+1000   	; 0xd0a <eeprom_update_byte>
+ 96c:	f8 01       	movw	r30, r16
+ 96e:	61 91       	ld	r22, Z+
+ 970:	8f 01       	movw	r16, r30
+ 972:	c7 01       	movw	r24, r14
+ 974:	f4 d1       	rcall	.+1000   	; 0xd5e <eeprom_update_byte>
 
-00000922 <.LVL26>:
+00000976 <.LVL26>:
 	for (uint8_t i = 0; i < sizeof(raw); i++)
- 922:	8f ef       	ldi	r24, 0xFF	; 255
- 924:	e8 1a       	sub	r14, r24
- 926:	f8 0a       	sbc	r15, r24
+ 976:	8f ef       	ldi	r24, 0xFF	; 255
+ 978:	e8 1a       	sub	r14, r24
+ 97a:	f8 0a       	sbc	r15, r24
 
-00000928 <.Loc.94>:
- 928:	88 e0       	ldi	r24, 0x08	; 8
- 92a:	e8 16       	cp	r14, r24
- 92c:	f1 04       	cpc	r15, r1
- 92e:	a1 f7       	brne	.-24     	; 0x918 <.L16>
+0000097c <.Loc.94>:
+ 97c:	88 e0       	ldi	r24, 0x08	; 8
+ 97e:	e8 16       	cp	r14, r24
+ 980:	f1 04       	cpc	r15, r1
+ 982:	a1 f7       	brne	.-24     	; 0x96c <.L16>
 
-00000930 <.Loc.95>:
+00000984 <.Loc.95>:
 
 	g_cfg.maxLdI = maxLdI;
- 930:	a0 92 bf 00 	sts	0x00BF, r10	; 0x8000bf <g_cfg>
- 934:	b0 92 c0 00 	sts	0x00C0, r11	; 0x8000c0 <g_cfg+0x1>
+ 984:	a0 92 c2 00 	sts	0x00C2, r10	; 0x8000c2 <g_cfg>
+ 988:	b0 92 c3 00 	sts	0x00C3, r11	; 0x8000c3 <g_cfg+0x1>
 
-00000938 <.Loc.97>:
+0000098c <.Loc.97>:
 	g_cfg.maxLdV = maxLdV;
- 938:	c0 92 c1 00 	sts	0x00C1, r12	; 0x8000c1 <g_cfg+0x2>
- 93c:	d0 92 c2 00 	sts	0x00C2, r13	; 0x8000c2 <g_cfg+0x3>
+ 98c:	c0 92 c4 00 	sts	0x00C4, r12	; 0x8000c4 <g_cfg+0x2>
+ 990:	d0 92 c5 00 	sts	0x00C5, r13	; 0x8000c5 <g_cfg+0x3>
 
-00000940 <.Loc.100>:
+00000994 <.Loc.100>:
 	g_cfg.valid = 1;
- 940:	81 e0       	ldi	r24, 0x01	; 1
- 942:	80 93 c5 00 	sts	0x00C5, r24	; 0x8000c5 <g_cfg+0x6>
+ 994:	81 e0       	ldi	r24, 0x01	; 1
+ 996:	80 93 c8 00 	sts	0x00C8, r24	; 0x8000c8 <g_cfg+0x6>
 
-00000946 <.Loc.101>:
+0000099a <.Loc.101>:
 }
- 946:	28 96       	adiw	r28, 0x08	; 8
- 948:	0f b6       	in	r0, 0x3f	; 63
- 94a:	f8 94       	cli
- 94c:	de bf       	out	0x3e, r29	; 62
- 94e:	0f be       	out	0x3f, r0	; 63
- 950:	cd bf       	out	0x3d, r28	; 61
- 952:	df 91       	pop	r29
- 954:	cf 91       	pop	r28
- 956:	1f 91       	pop	r17
- 958:	0f 91       	pop	r16
- 95a:	ff 90       	pop	r15
- 95c:	ef 90       	pop	r14
+ 99a:	28 96       	adiw	r28, 0x08	; 8
+ 99c:	0f b6       	in	r0, 0x3f	; 63
+ 99e:	f8 94       	cli
+ 9a0:	de bf       	out	0x3e, r29	; 62
+ 9a2:	0f be       	out	0x3f, r0	; 63
+ 9a4:	cd bf       	out	0x3d, r28	; 61
+ 9a6:	df 91       	pop	r29
+ 9a8:	cf 91       	pop	r28
+ 9aa:	1f 91       	pop	r17
+ 9ac:	0f 91       	pop	r16
+ 9ae:	ff 90       	pop	r15
+ 9b0:	ef 90       	pop	r14
 
-0000095e <.Loc.102>:
- 95e:	df 90       	pop	r13
- 960:	cf 90       	pop	r12
+000009b2 <.Loc.102>:
+ 9b2:	df 90       	pop	r13
+ 9b4:	cf 90       	pop	r12
 
-00000962 <.Loc.103>:
- 962:	bf 90       	pop	r11
- 964:	af 90       	pop	r10
+000009b6 <.Loc.103>:
+ 9b6:	bf 90       	pop	r11
+ 9b8:	af 90       	pop	r10
 
-00000966 <.Loc.104>:
- 966:	08 95       	ret
+000009ba <.Loc.104>:
+ 9ba:	08 95       	ret
 
-00000968 <pid_Init>:
+000009bc <pid_Init>:
  *  \param d_factor  Derivate term.
  *  \param pid  Struct with PID status.
  */
 void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_DATA *pid)
 // Set up PID controller parameters
 {
- 968:	cf 93       	push	r28
- 96a:	df 93       	push	r29
- 96c:	fb 01       	movw	r30, r22
- 96e:	e9 01       	movw	r28, r18
+ 9bc:	cf 93       	push	r28
+ 9be:	df 93       	push	r29
+ 9c0:	fb 01       	movw	r30, r22
+ 9c2:	e9 01       	movw	r28, r18
 
-00000970 <.Loc.2>:
+000009c4 <.Loc.2>:
   // Start values for PID controller
   pid->sumError = 0;
- 970:	1a 82       	std	Y+2, r1	; 0x02
- 972:	1b 82       	std	Y+3, r1	; 0x03
- 974:	1c 82       	std	Y+4, r1	; 0x04
- 976:	1d 82       	std	Y+5, r1	; 0x05
+ 9c4:	1a 82       	std	Y+2, r1	; 0x02
+ 9c6:	1b 82       	std	Y+3, r1	; 0x03
+ 9c8:	1c 82       	std	Y+4, r1	; 0x04
+ 9ca:	1d 82       	std	Y+5, r1	; 0x05
 
-00000978 <.Loc.4>:
+000009cc <.Loc.4>:
   pid->lastProcessValue = 0;
- 978:	18 82       	st	Y, r1
- 97a:	19 82       	std	Y+1, r1	; 0x01
+ 9cc:	18 82       	st	Y, r1
+ 9ce:	19 82       	std	Y+1, r1	; 0x01
 
-0000097c <.Loc.6>:
+000009d0 <.Loc.6>:
   // Tuning constants for PID loop
   pid->P_Factor = p_factor;
- 97c:	8e 83       	std	Y+6, r24	; 0x06
- 97e:	9f 83       	std	Y+7, r25	; 0x07
+ 9d0:	8e 83       	std	Y+6, r24	; 0x06
+ 9d2:	9f 83       	std	Y+7, r25	; 0x07
 
-00000980 <.Loc.8>:
+000009d4 <.Loc.8>:
   pid->I_Factor = i_factor;
- 980:	68 87       	std	Y+8, r22	; 0x08
- 982:	f9 87       	std	Y+9, r31	; 0x09
+ 9d4:	68 87       	std	Y+8, r22	; 0x08
+ 9d6:	f9 87       	std	Y+9, r31	; 0x09
 
-00000984 <.Loc.10>:
+000009d8 <.Loc.10>:
   pid->D_Factor = d_factor;
- 984:	4a 87       	std	Y+10, r20	; 0x0a
- 986:	5b 87       	std	Y+11, r21	; 0x0b
+ 9d8:	4a 87       	std	Y+10, r20	; 0x0a
+ 9da:	5b 87       	std	Y+11, r21	; 0x0b
 
-00000988 <.Loc.12>:
+000009dc <.Loc.12>:
   // Limits to avoid overflow
   pid->maxError = MAX_INT / (pid->P_Factor + 1);
- 988:	01 96       	adiw	r24, 0x01	; 1
+ 9dc:	01 96       	adiw	r24, 0x01	; 1
 
-0000098a <.Loc.14>:
- 98a:	bc 01       	movw	r22, r24
+000009de <.Loc.14>:
+ 9de:	bc 01       	movw	r22, r24
 
-0000098c <.Loc.15>:
- 98c:	8f ef       	ldi	r24, 0xFF	; 255
+000009e0 <.Loc.15>:
+ 9e0:	8f ef       	ldi	r24, 0xFF	; 255
 
-0000098e <.Loc.16>:
- 98e:	9f e7       	ldi	r25, 0x7F	; 127
- 990:	30 d1       	rcall	.+608    	; 0xbf2 <__divmodhi4>
+000009e2 <.Loc.16>:
+ 9e2:	9f e7       	ldi	r25, 0x7F	; 127
+ 9e4:	30 d1       	rcall	.+608    	; 0xc46 <__divmodhi4>
 
-00000992 <.Loc.17>:
- 992:	6c 87       	std	Y+12, r22	; 0x0c
- 994:	7d 87       	std	Y+13, r23	; 0x0d
+000009e6 <.Loc.17>:
+ 9e6:	6c 87       	std	Y+12, r22	; 0x0c
+ 9e8:	7d 87       	std	Y+13, r23	; 0x0d
 
-00000996 <.Loc.18>:
+000009ea <.Loc.18>:
   pid->maxSumError = MAX_I_TERM / (pid->I_Factor + 1);
- 996:	9f 01       	movw	r18, r30
+ 9ea:	9f 01       	movw	r18, r30
 
-00000998 <.Loc.20>:
- 998:	2f 5f       	subi	r18, 0xFF	; 255
- 99a:	3f 4f       	sbci	r19, 0xFF	; 255
- 99c:	43 2f       	mov	r20, r19
- 99e:	44 0f       	add	r20, r20
- 9a0:	44 0b       	sbc	r20, r20
+000009ec <.Loc.20>:
+ 9ec:	2f 5f       	subi	r18, 0xFF	; 255
+ 9ee:	3f 4f       	sbci	r19, 0xFF	; 255
+ 9f0:	43 2f       	mov	r20, r19
+ 9f2:	44 0f       	add	r20, r20
+ 9f4:	44 0b       	sbc	r20, r20
 
-000009a2 <.Loc.21>:
- 9a2:	54 2f       	mov	r21, r20
+000009f6 <.Loc.21>:
+ 9f6:	54 2f       	mov	r21, r20
 
-000009a4 <.Loc.22>:
- 9a4:	6f ef       	ldi	r22, 0xFF	; 255
- 9a6:	7f ef       	ldi	r23, 0xFF	; 255
- 9a8:	8f ef       	ldi	r24, 0xFF	; 255
- 9aa:	9f e3       	ldi	r25, 0x3F	; 63
- 9ac:	35 d1       	rcall	.+618    	; 0xc18 <__divmodsi4>
+000009f8 <.Loc.22>:
+ 9f8:	6f ef       	ldi	r22, 0xFF	; 255
+ 9fa:	7f ef       	ldi	r23, 0xFF	; 255
+ 9fc:	8f ef       	ldi	r24, 0xFF	; 255
+ 9fe:	9f e3       	ldi	r25, 0x3F	; 63
+ a00:	35 d1       	rcall	.+618    	; 0xc6c <__divmodsi4>
 
-000009ae <.Loc.23>:
- 9ae:	2e 87       	std	Y+14, r18	; 0x0e
- 9b0:	3f 87       	std	Y+15, r19	; 0x0f
- 9b2:	48 8b       	std	Y+16, r20	; 0x10
- 9b4:	59 8b       	std	Y+17, r21	; 0x11
+00000a02 <.Loc.23>:
+ a02:	2e 87       	std	Y+14, r18	; 0x0e
+ a04:	3f 87       	std	Y+15, r19	; 0x0f
+ a06:	48 8b       	std	Y+16, r20	; 0x10
+ a08:	59 8b       	std	Y+17, r21	; 0x11
 
-000009b6 <.Loc.24>:
+00000a0a <.Loc.24>:
 }
- 9b6:	df 91       	pop	r29
- 9b8:	cf 91       	pop	r28
+ a0a:	df 91       	pop	r29
+ a0c:	cf 91       	pop	r28
 
-000009ba <.Loc.25>:
- 9ba:	08 95       	ret
+00000a0e <.Loc.25>:
+ a0e:	08 95       	ret
 
-000009bc <pid_Controller>:
+00000a10 <pid_Controller>:
  *  \param setPoint  Desired value.
  *  \param processValue  Measured value.
  *  \param pid_st  PID status struct.
  */
 int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *pid_st)
 {
- 9bc:	0f 93       	push	r16
- 9be:	1f 93       	push	r17
- 9c0:	cf 93       	push	r28
- 9c2:	df 93       	push	r29
- 9c4:	8b 01       	movw	r16, r22
- 9c6:	fa 01       	movw	r30, r20
+ a10:	0f 93       	push	r16
+ a12:	1f 93       	push	r17
+ a14:	cf 93       	push	r28
+ a16:	df 93       	push	r29
+ a18:	8b 01       	movw	r16, r22
+ a1a:	fa 01       	movw	r30, r20
 
-000009c8 <.Loc.28>:
+00000a1c <.Loc.28>:
   int16_t error, p_term, d_term;
   int32_t i_term, ret, temp;
 
   error = setPoint - processValue;
- 9c8:	86 1b       	sub	r24, r22
- 9ca:	97 0b       	sbc	r25, r23
+ a1c:	86 1b       	sub	r24, r22
+ a1e:	97 0b       	sbc	r25, r23
 
-000009cc <.LVL10>:
+00000a20 <.LVL10>:
 
   // Calculate Pterm and limit error overflow
   if (error > pid_st->maxError){
- 9cc:	24 85       	ldd	r18, Z+12	; 0x0c
- 9ce:	35 85       	ldd	r19, Z+13	; 0x0d
+ a20:	24 85       	ldd	r18, Z+12	; 0x0c
+ a22:	35 85       	ldd	r19, Z+13	; 0x0d
 
-000009d0 <.Loc.34>:
+00000a24 <.Loc.34>:
     p_term = MAX_INT;
- 9d0:	cf ef       	ldi	r28, 0xFF	; 255
- 9d2:	df e7       	ldi	r29, 0x7F	; 127
+ a24:	cf ef       	ldi	r28, 0xFF	; 255
+ a26:	df e7       	ldi	r29, 0x7F	; 127
 
-000009d4 <.Loc.35>:
+00000a28 <.Loc.35>:
   if (error > pid_st->maxError){
- 9d4:	28 17       	cp	r18, r24
- 9d6:	39 07       	cpc	r19, r25
- 9d8:	8c f0       	brlt	.+34     	; 0x9fc <.L3>
+ a28:	28 17       	cp	r18, r24
+ a2a:	39 07       	cpc	r19, r25
+ a2c:	8c f0       	brlt	.+34     	; 0xa50 <.L3>
 
-000009da <.Loc.36>:
+00000a2e <.Loc.36>:
   }
   else if (error < -pid_st->maxError){
- 9da:	31 95       	neg	r19
- 9dc:	21 95       	neg	r18
- 9de:	31 09       	sbc	r19, r1
+ a2e:	31 95       	neg	r19
+ a30:	21 95       	neg	r18
+ a32:	31 09       	sbc	r19, r1
 
-000009e0 <.Loc.38>:
+00000a34 <.Loc.38>:
     p_term = -MAX_INT;
- 9e0:	c1 e0       	ldi	r28, 0x01	; 1
- 9e2:	d0 e8       	ldi	r29, 0x80	; 128
+ a34:	c1 e0       	ldi	r28, 0x01	; 1
+ a36:	d0 e8       	ldi	r29, 0x80	; 128
 
-000009e4 <.Loc.39>:
+00000a38 <.Loc.39>:
   else if (error < -pid_st->maxError){
- 9e4:	82 17       	cp	r24, r18
- 9e6:	93 07       	cpc	r25, r19
- 9e8:	4c f0       	brlt	.+18     	; 0x9fc <.L3>
+ a38:	82 17       	cp	r24, r18
+ a3a:	93 07       	cpc	r25, r19
+ a3c:	4c f0       	brlt	.+18     	; 0xa50 <.L3>
 
-000009ea <.Loc.40>:
+00000a3e <.Loc.40>:
   }
   else{
     p_term = pid_st->P_Factor * error;
- 9ea:	26 81       	ldd	r18, Z+6	; 0x06
- 9ec:	37 81       	ldd	r19, Z+7	; 0x07
- 9ee:	82 9f       	mul	r24, r18
- 9f0:	e0 01       	movw	r28, r0
- 9f2:	83 9f       	mul	r24, r19
- 9f4:	d0 0d       	add	r29, r0
- 9f6:	92 9f       	mul	r25, r18
- 9f8:	d0 0d       	add	r29, r0
- 9fa:	11 24       	eor	r1, r1
+ a3e:	26 81       	ldd	r18, Z+6	; 0x06
+ a40:	37 81       	ldd	r19, Z+7	; 0x07
+ a42:	82 9f       	mul	r24, r18
+ a44:	e0 01       	movw	r28, r0
+ a46:	83 9f       	mul	r24, r19
+ a48:	d0 0d       	add	r29, r0
+ a4a:	92 9f       	mul	r25, r18
+ a4c:	d0 0d       	add	r29, r0
+ a4e:	11 24       	eor	r1, r1
 
-000009fc <.L3>:
+00000a50 <.L3>:
   }
 
   // Calculate Iterm and limit integral runaway
   temp = pid_st->sumError + error;
- 9fc:	42 81       	ldd	r20, Z+2	; 0x02
+ a50:	42 81       	ldd	r20, Z+2	; 0x02
 
-000009fe <.Loc.44>:
- 9fe:	53 81       	ldd	r21, Z+3	; 0x03
- a00:	64 81       	ldd	r22, Z+4	; 0x04
+00000a52 <.Loc.44>:
+ a52:	53 81       	ldd	r21, Z+3	; 0x03
+ a54:	64 81       	ldd	r22, Z+4	; 0x04
 
-00000a02 <.Loc.45>:
- a02:	75 81       	ldd	r23, Z+5	; 0x05
- a04:	09 2e       	mov	r0, r25
- a06:	00 0c       	add	r0, r0
- a08:	00 08       	sbc	r0, r0
- a0a:	48 0f       	add	r20, r24
- a0c:	59 1f       	adc	r21, r25
- a0e:	60 1d       	adc	r22, r0
- a10:	70 1d       	adc	r23, r0
+00000a56 <.Loc.45>:
+ a56:	75 81       	ldd	r23, Z+5	; 0x05
+ a58:	09 2e       	mov	r0, r25
+ a5a:	00 0c       	add	r0, r0
+ a5c:	00 08       	sbc	r0, r0
+ a5e:	48 0f       	add	r20, r24
+ a60:	59 1f       	adc	r21, r25
+ a62:	60 1d       	adc	r22, r0
+ a64:	70 1d       	adc	r23, r0
 
-00000a12 <.LVL14>:
+00000a66 <.LVL14>:
   if(temp > pid_st->maxSumError){
- a12:	86 85       	ldd	r24, Z+14	; 0x0e
+ a66:	86 85       	ldd	r24, Z+14	; 0x0e
 
-00000a14 <.Loc.48>:
- a14:	97 85       	ldd	r25, Z+15	; 0x0f
- a16:	a0 89       	ldd	r26, Z+16	; 0x10
- a18:	b1 89       	ldd	r27, Z+17	; 0x11
+00000a68 <.Loc.48>:
+ a68:	97 85       	ldd	r25, Z+15	; 0x0f
+ a6a:	a0 89       	ldd	r26, Z+16	; 0x10
+ a6c:	b1 89       	ldd	r27, Z+17	; 0x11
 
-00000a1a <.Loc.49>:
- a1a:	84 17       	cp	r24, r20
- a1c:	95 07       	cpc	r25, r21
- a1e:	a6 07       	cpc	r26, r22
- a20:	b7 07       	cpc	r27, r23
- a22:	9c f5       	brge	.+102    	; 0xa8a <.L4>
+00000a6e <.Loc.49>:
+ a6e:	84 17       	cp	r24, r20
+ a70:	95 07       	cpc	r25, r21
+ a72:	a6 07       	cpc	r26, r22
+ a74:	b7 07       	cpc	r27, r23
+ a76:	9c f5       	brge	.+102    	; 0xade <.L4>
 
-00000a24 <.LVL16>:
+00000a78 <.LVL16>:
     i_term = MAX_I_TERM;
     pid_st->sumError = pid_st->maxSumError;
- a24:	82 83       	std	Z+2, r24	; 0x02
- a26:	93 83       	std	Z+3, r25	; 0x03
- a28:	a4 83       	std	Z+4, r26	; 0x04
- a2a:	b5 83       	std	Z+5, r27	; 0x05
+ a78:	82 83       	std	Z+2, r24	; 0x02
+ a7a:	93 83       	std	Z+3, r25	; 0x03
+ a7c:	a4 83       	std	Z+4, r26	; 0x04
+ a7e:	b5 83       	std	Z+5, r27	; 0x05
 
-00000a2c <.Loc.53>:
+00000a80 <.Loc.53>:
     i_term = MAX_I_TERM;
- a2c:	8f ef       	ldi	r24, 0xFF	; 255
- a2e:	9f ef       	ldi	r25, 0xFF	; 255
- a30:	af ef       	ldi	r26, 0xFF	; 255
- a32:	bf e3       	ldi	r27, 0x3F	; 63
+ a80:	8f ef       	ldi	r24, 0xFF	; 255
+ a82:	9f ef       	ldi	r25, 0xFF	; 255
+ a84:	af ef       	ldi	r26, 0xFF	; 255
+ a86:	bf e3       	ldi	r27, 0x3F	; 63
 
-00000a34 <.L5>:
+00000a88 <.L5>:
     pid_st->sumError = temp;
     i_term = pid_st->I_Factor * pid_st->sumError;
   }
 
   // Calculate Dterm
   d_term = pid_st->D_Factor * (pid_st->lastProcessValue - processValue);
- a34:	20 81       	ld	r18, Z
- a36:	31 81       	ldd	r19, Z+1	; 0x01
- a38:	20 1b       	sub	r18, r16
- a3a:	31 0b       	sbc	r19, r17
+ a88:	20 81       	ld	r18, Z
+ a8a:	31 81       	ldd	r19, Z+1	; 0x01
+ a8c:	20 1b       	sub	r18, r16
+ a8e:	31 0b       	sbc	r19, r17
 
-00000a3c <.Loc.56>:
- a3c:	62 85       	ldd	r22, Z+10	; 0x0a
- a3e:	73 85       	ldd	r23, Z+11	; 0x0b
- a40:	26 9f       	mul	r18, r22
- a42:	a0 01       	movw	r20, r0
- a44:	27 9f       	mul	r18, r23
- a46:	50 0d       	add	r21, r0
- a48:	36 9f       	mul	r19, r22
- a4a:	50 0d       	add	r21, r0
- a4c:	11 24       	eor	r1, r1
+00000a90 <.Loc.56>:
+ a90:	62 85       	ldd	r22, Z+10	; 0x0a
+ a92:	73 85       	ldd	r23, Z+11	; 0x0b
+ a94:	26 9f       	mul	r18, r22
+ a96:	a0 01       	movw	r20, r0
+ a98:	27 9f       	mul	r18, r23
+ a9a:	50 0d       	add	r21, r0
+ a9c:	36 9f       	mul	r19, r22
+ a9e:	50 0d       	add	r21, r0
+ aa0:	11 24       	eor	r1, r1
 
-00000a4e <.LVL18>:
+00000aa2 <.LVL18>:
 
   pid_st->lastProcessValue = processValue;
- a4e:	00 83       	st	Z, r16
- a50:	11 83       	std	Z+1, r17	; 0x01
+ aa2:	00 83       	st	Z, r16
+ aa4:	11 83       	std	Z+1, r17	; 0x01
 
-00000a52 <.LVL19>:
+00000aa6 <.LVL19>:
 
   ret = (p_term + i_term + d_term) / SCALING_FACTOR;
- a52:	0d 2e       	mov	r0, r29
- a54:	00 0c       	add	r0, r0
- a56:	00 08       	sbc	r0, r0
- a58:	8c 0f       	add	r24, r28
- a5a:	9d 1f       	adc	r25, r29
- a5c:	a0 1d       	adc	r26, r0
- a5e:	b0 1d       	adc	r27, r0
+ aa6:	0d 2e       	mov	r0, r29
+ aa8:	00 0c       	add	r0, r0
+ aaa:	00 08       	sbc	r0, r0
+ aac:	8c 0f       	add	r24, r28
+ aae:	9d 1f       	adc	r25, r29
+ ab0:	a0 1d       	adc	r26, r0
+ ab2:	b0 1d       	adc	r27, r0
 
-00000a60 <.Loc.63>:
- a60:	05 2e       	mov	r0, r21
- a62:	00 0c       	add	r0, r0
- a64:	00 08       	sbc	r0, r0
- a66:	84 0f       	add	r24, r20
- a68:	95 1f       	adc	r25, r21
- a6a:	a0 1d       	adc	r26, r0
- a6c:	b0 1d       	adc	r27, r0
+00000ab4 <.Loc.63>:
+ ab4:	05 2e       	mov	r0, r21
+ ab6:	00 0c       	add	r0, r0
+ ab8:	00 08       	sbc	r0, r0
+ aba:	84 0f       	add	r24, r20
+ abc:	95 1f       	adc	r25, r21
+ abe:	a0 1d       	adc	r26, r0
+ ac0:	b0 1d       	adc	r27, r0
 
-00000a6e <.Loc.64>:
+00000ac2 <.Loc.64>:
   if(ret > MAX_INT){
     ret = MAX_INT;
   }
   else if(ret < -MAX_INT){
- a6e:	81 30       	cpi	r24, 0x01	; 1
- a70:	20 e8       	ldi	r18, 0x80	; 128
- a72:	92 07       	cpc	r25, r18
- a74:	2f ef       	ldi	r18, 0xFF	; 255
- a76:	a2 07       	cpc	r26, r18
- a78:	b2 07       	cpc	r27, r18
- a7a:	44 f5       	brge	.+80     	; 0xacc <.L7>
- a7c:	81 e0       	ldi	r24, 0x01	; 1
- a7e:	90 e8       	ldi	r25, 0x80	; 128
+ ac2:	81 30       	cpi	r24, 0x01	; 1
+ ac4:	20 e8       	ldi	r18, 0x80	; 128
+ ac6:	92 07       	cpc	r25, r18
+ ac8:	2f ef       	ldi	r18, 0xFF	; 255
+ aca:	a2 07       	cpc	r26, r18
+ acc:	b2 07       	cpc	r27, r18
+ ace:	44 f5       	brge	.+80     	; 0xb20 <.L7>
+ ad0:	81 e0       	ldi	r24, 0x01	; 1
+ ad2:	90 e8       	ldi	r25, 0x80	; 128
 
-00000a80 <.L8>:
+00000ad4 <.L8>:
     ret = -MAX_INT;
   }
 
   return((int16_t)ret);
 }
- a80:	df 91       	pop	r29
- a82:	cf 91       	pop	r28
+ ad4:	df 91       	pop	r29
+ ad6:	cf 91       	pop	r28
 
-00000a84 <.Loc.66>:
- a84:	1f 91       	pop	r17
- a86:	0f 91       	pop	r16
+00000ad8 <.Loc.66>:
+ ad8:	1f 91       	pop	r17
+ ada:	0f 91       	pop	r16
 
-00000a88 <.Loc.67>:
- a88:	08 95       	ret
+00000adc <.Loc.67>:
+ adc:	08 95       	ret
 
-00000a8a <.L4>:
+00000ade <.L4>:
   else if(temp < -pid_st->maxSumError){
- a8a:	b0 95       	com	r27
- a8c:	a0 95       	com	r26
- a8e:	90 95       	com	r25
- a90:	81 95       	neg	r24
- a92:	9f 4f       	sbci	r25, 0xFF	; 255
- a94:	af 4f       	sbci	r26, 0xFF	; 255
- a96:	bf 4f       	sbci	r27, 0xFF	; 255
+ ade:	b0 95       	com	r27
+ ae0:	a0 95       	com	r26
+ ae2:	90 95       	com	r25
+ ae4:	81 95       	neg	r24
+ ae6:	9f 4f       	sbci	r25, 0xFF	; 255
+ ae8:	af 4f       	sbci	r26, 0xFF	; 255
+ aea:	bf 4f       	sbci	r27, 0xFF	; 255
 
-00000a98 <.Loc.70>:
- a98:	48 17       	cp	r20, r24
- a9a:	59 07       	cpc	r21, r25
- a9c:	6a 07       	cpc	r22, r26
- a9e:	7b 07       	cpc	r23, r27
- aa0:	4c f4       	brge	.+18     	; 0xab4 <.L6>
+00000aec <.Loc.70>:
+ aec:	48 17       	cp	r20, r24
+ aee:	59 07       	cpc	r21, r25
+ af0:	6a 07       	cpc	r22, r26
+ af2:	7b 07       	cpc	r23, r27
+ af4:	4c f4       	brge	.+18     	; 0xb08 <.L6>
 
-00000aa2 <.Loc.71>:
+00000af6 <.Loc.71>:
     pid_st->sumError = -pid_st->maxSumError;
- aa2:	82 83       	std	Z+2, r24	; 0x02
- aa4:	93 83       	std	Z+3, r25	; 0x03
- aa6:	a4 83       	std	Z+4, r26	; 0x04
- aa8:	b5 83       	std	Z+5, r27	; 0x05
+ af6:	82 83       	std	Z+2, r24	; 0x02
+ af8:	93 83       	std	Z+3, r25	; 0x03
+ afa:	a4 83       	std	Z+4, r26	; 0x04
+ afc:	b5 83       	std	Z+5, r27	; 0x05
 
-00000aaa <.Loc.74>:
+00000afe <.Loc.74>:
     i_term = -MAX_I_TERM;
- aaa:	81 e0       	ldi	r24, 0x01	; 1
- aac:	90 e0       	ldi	r25, 0x00	; 0
- aae:	a0 e0       	ldi	r26, 0x00	; 0
- ab0:	b0 ec       	ldi	r27, 0xC0	; 192
- ab2:	c0 cf       	rjmp	.-128    	; 0xa34 <.L5>
+ afe:	81 e0       	ldi	r24, 0x01	; 1
+ b00:	90 e0       	ldi	r25, 0x00	; 0
+ b02:	a0 e0       	ldi	r26, 0x00	; 0
+ b04:	b0 ec       	ldi	r27, 0xC0	; 192
+ b06:	c0 cf       	rjmp	.-128    	; 0xa88 <.L5>
 
-00000ab4 <.L6>:
+00000b08 <.L6>:
     pid_st->sumError = temp;
- ab4:	42 83       	std	Z+2, r20	; 0x02
- ab6:	53 83       	std	Z+3, r21	; 0x03
- ab8:	64 83       	std	Z+4, r22	; 0x04
- aba:	75 83       	std	Z+5, r23	; 0x05
+ b08:	42 83       	std	Z+2, r20	; 0x02
+ b0a:	53 83       	std	Z+3, r21	; 0x03
+ b0c:	64 83       	std	Z+4, r22	; 0x04
+ b0e:	75 83       	std	Z+5, r23	; 0x05
 
-00000abc <.Loc.77>:
+00000b10 <.Loc.77>:
     i_term = pid_st->I_Factor * pid_st->sumError;
- abc:	a0 85       	ldd	r26, Z+8	; 0x08
- abe:	b1 85       	ldd	r27, Z+9	; 0x09
+ b10:	a0 85       	ldd	r26, Z+8	; 0x08
+ b12:	b1 85       	ldd	r27, Z+9	; 0x09
 
-00000ac0 <.Loc.79>:
- ac0:	9a 01       	movw	r18, r20
- ac2:	ab 01       	movw	r20, r22
+00000b14 <.Loc.79>:
+ b14:	9a 01       	movw	r18, r20
+ b16:	ab 01       	movw	r20, r22
 
-00000ac4 <.Loc.80>:
- ac4:	c5 d0       	rcall	.+394    	; 0xc50 <__mulshisi3>
- ac6:	dc 01       	movw	r26, r24
- ac8:	cb 01       	movw	r24, r22
- aca:	b4 cf       	rjmp	.-152    	; 0xa34 <.L5>
+00000b18 <.Loc.80>:
+ b18:	c5 d0       	rcall	.+394    	; 0xca4 <__mulshisi3>
+ b1a:	dc 01       	movw	r26, r24
+ b1c:	cb 01       	movw	r24, r22
+ b1e:	b4 cf       	rjmp	.-152    	; 0xa88 <.L5>
 
-00000acc <.L7>:
+00000b20 <.L7>:
   if(ret > MAX_INT){
- acc:	90 38       	cpi	r25, 0x80	; 128
- ace:	a1 05       	cpc	r26, r1
- ad0:	b1 05       	cpc	r27, r1
- ad2:	b4 f2       	brlt	.-84     	; 0xa80 <.L8>
- ad4:	8f ef       	ldi	r24, 0xFF	; 255
- ad6:	9f e7       	ldi	r25, 0x7F	; 127
- ad8:	d3 cf       	rjmp	.-90     	; 0xa80 <.L8>
+ b20:	90 38       	cpi	r25, 0x80	; 128
+ b22:	a1 05       	cpc	r26, r1
+ b24:	b1 05       	cpc	r27, r1
+ b26:	b4 f2       	brlt	.-84     	; 0xad4 <.L8>
+ b28:	8f ef       	ldi	r24, 0xFF	; 255
+ b2a:	9f e7       	ldi	r25, 0x7F	; 127
+ b2c:	d3 cf       	rjmp	.-90     	; 0xad4 <.L8>
 
-00000ada <seg_isr>:
+00000b2e <seg_isr>:
 /* One multiplex step, called from the Timer0 overflow ISR every ~1 ms:
  * 1) both spare cathodes off (PORTB6/7), 2) segments for the current digit,
  * 3) its cathode on, 4) advance. The main loop only writes SCR_D[]; single-byte
  * accesses are atomic, and display_out() swaps the whole frame with IRQs off. */
 void seg_isr(void) {
 	uint8_t d = segDigit;
- ada:	90 91 c6 00 	lds	r25, 0x00C6	; 0x8000c6 <segDigit>
+ b2e:	90 91 c9 00 	lds	r25, 0x00C9	; 0x8000c9 <segDigit>
 
-00000ade <.LVL0>:
+00000b32 <.LVL0>:
 	uint8_t pb = (uint8_t)(LCD_PORT_2 & (uint8_t)~CC2_CC3_MASK); /* cathodes off */
- ade:	88 b3       	in	r24, 0x18	; 24
+ b32:	88 b3       	in	r24, 0x18	; 24
 
-00000ae0 <.Loc.5>:
- ae0:	8f 73       	andi	r24, 0x3F	; 63
+00000b34 <.Loc.5>:
+ b34:	8f 73       	andi	r24, 0x3F	; 63
 
-00000ae2 <.LVL1>:
+00000b36 <.LVL1>:
 
 	LCD_PORT_2 = pb;
- ae2:	88 bb       	out	0x18, r24	; 24
+ b36:	88 bb       	out	0x18, r24	; 24
 
-00000ae4 <.LBB5>:
+00000b38 <.LBB5>:
 	uint8_t segments = digit(SCR_D[d]);
- ae4:	e9 2f       	mov	r30, r25
- ae6:	f0 e0       	ldi	r31, 0x00	; 0
- ae8:	e9 53       	subi	r30, 0x39	; 57
- aea:	ff 4f       	sbci	r31, 0xFF	; 255
+ b38:	e9 2f       	mov	r30, r25
+ b3a:	f0 e0       	ldi	r31, 0x00	; 0
+ b3c:	e6 53       	subi	r30, 0x36	; 54
+ b3e:	ff 4f       	sbci	r31, 0xFF	; 255
 
-00000aec <.Loc.15>:
+00000b40 <.Loc.15>:
 	return pgm_read_byte(&digits[d]);	
- aec:	e0 81       	ld	r30, Z
- aee:	f0 e0       	ldi	r31, 0x00	; 0
- af0:	ea 5c       	subi	r30, 0xCA	; 202
- af2:	ff 4f       	sbci	r31, 0xFF	; 255
- af4:	e4 91       	lpm	r30, Z
+ b40:	e0 81       	ld	r30, Z
+ b42:	f0 e0       	ldi	r31, 0x00	; 0
+ b44:	ea 5c       	subi	r30, 0xCA	; 202
+ b46:	ff 4f       	sbci	r31, 0xFF	; 255
+ b48:	e4 91       	lpm	r30, Z
 
-00000af6 <.LVL3>:
+00000b4a <.LVL3>:
 	if (d == 0) segments |= _BV(7); /* PD7 = CA1 */
- af6:	91 11       	cpse	r25, r1
- af8:	06 c0       	rjmp	.+12     	; 0xb06 <.L2>
+ b4a:	91 11       	cpse	r25, r1
+ b4c:	06 c0       	rjmp	.+12     	; 0xb5a <.L2>
 
-00000afa <.Loc.20>:
- afa:	e0 68       	ori	r30, 0x80	; 128
+00000b4e <.Loc.20>:
+ b4e:	e0 68       	ori	r30, 0x80	; 128
 
-00000afc <.Loc.22>:
+00000b50 <.Loc.22>:
 	LCD_PORT_1 = segments;
- afc:	e2 bb       	out	0x12, r30	; 18
+ b50:	e2 bb       	out	0x12, r30	; 18
 
-00000afe <.Loc.24>:
+00000b52 <.Loc.24>:
 	if (d == 1) LCD_PORT_2 = (uint8_t)(pb | _BV(6)); /* PB6 = CA2 */
 	else if (d == 2) LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
 
 	d++;
- afe:	81 e0       	ldi	r24, 0x01	; 1
+ b52:	81 e0       	ldi	r24, 0x01	; 1
 
-00000b00 <.L3>:
+00000b54 <.L3>:
 	if (d >= SCR_SIZE) d = 0;
 	segDigit = d;
- b00:	80 93 c6 00 	sts	0x00C6, r24	; 0x8000c6 <segDigit>
+ b54:	80 93 c9 00 	sts	0x00C9, r24	; 0x8000c9 <segDigit>
 
-00000b04 <.Loc.31>:
+00000b58 <.Loc.31>:
 }
- b04:	08 95       	ret
+ b58:	08 95       	ret
 
-00000b06 <.L2>:
+00000b5a <.L2>:
 	LCD_PORT_1 = segments;
- b06:	e2 bb       	out	0x12, r30	; 18
+ b5a:	e2 bb       	out	0x12, r30	; 18
 
-00000b08 <.Loc.34>:
+00000b5c <.Loc.34>:
 	if (d == 1) LCD_PORT_2 = (uint8_t)(pb | _BV(6)); /* PB6 = CA2 */
- b08:	91 30       	cpi	r25, 0x01	; 1
- b0a:	21 f4       	brne	.+8      	; 0xb14 <.L4>
+ b5c:	91 30       	cpi	r25, 0x01	; 1
+ b5e:	21 f4       	brne	.+8      	; 0xb68 <.L4>
 
-00000b0c <.Loc.36>:
- b0c:	80 64       	ori	r24, 0x40	; 64
+00000b60 <.Loc.36>:
+ b60:	80 64       	ori	r24, 0x40	; 64
 
-00000b0e <.Loc.38>:
- b0e:	88 bb       	out	0x18, r24	; 24
+00000b62 <.Loc.38>:
+ b62:	88 bb       	out	0x18, r24	; 24
 
-00000b10 <.Loc.39>:
+00000b64 <.Loc.39>:
 	d++;
- b10:	82 e0       	ldi	r24, 0x02	; 2
- b12:	f6 cf       	rjmp	.-20     	; 0xb00 <.L3>
+ b64:	82 e0       	ldi	r24, 0x02	; 2
+ b66:	f6 cf       	rjmp	.-20     	; 0xb54 <.L3>
 
-00000b14 <.L4>:
+00000b68 <.L4>:
 	else if (d == 2) LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
- b14:	92 30       	cpi	r25, 0x02	; 2
- b16:	11 f0       	breq	.+4      	; 0xb1c <.L5>
+ b68:	92 30       	cpi	r25, 0x02	; 2
+ b6a:	11 f0       	breq	.+4      	; 0xb70 <.L5>
 
-00000b18 <.L6>:
+00000b6c <.L6>:
 	if (d >= SCR_SIZE) d = 0;
- b18:	80 e0       	ldi	r24, 0x00	; 0
- b1a:	f2 cf       	rjmp	.-28     	; 0xb00 <.L3>
+ b6c:	80 e0       	ldi	r24, 0x00	; 0
+ b6e:	f2 cf       	rjmp	.-28     	; 0xb54 <.L3>
 
-00000b1c <.L5>:
+00000b70 <.L5>:
 	else if (d == 2) LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
- b1c:	80 68       	ori	r24, 0x80	; 128
+ b70:	80 68       	ori	r24, 0x80	; 128
 
-00000b1e <.Loc.47>:
- b1e:	88 bb       	out	0x18, r24	; 24
+00000b72 <.Loc.47>:
+ b72:	88 bb       	out	0x18, r24	; 24
 
-00000b20 <.Loc.48>:
+00000b74 <.Loc.48>:
 	if (d >= SCR_SIZE) d = 0;
- b20:	fb cf       	rjmp	.-10     	; 0xb18 <.L6>
+ b74:	fb cf       	rjmp	.-10     	; 0xb6c <.L6>
 
-00000b22 <utoa_fast_div>:
+00000b76 <utoa_fast_div>:
 		res.rem -= 10;
 		res.quot++;
 	}
 	return res;
 }
 char * utoa_fast_div(uint32_t value, char * buffer) {	
- b22:	8f 92       	push	r8
- b24:	9f 92       	push	r9
- b26:	af 92       	push	r10
- b28:	bf 92       	push	r11
- b2a:	cf 92       	push	r12
- b2c:	df 92       	push	r13
- b2e:	ef 92       	push	r14
- b30:	ff 92       	push	r15
- b32:	0f 93       	push	r16
- b34:	1f 93       	push	r17
- b36:	6b 01       	movw	r12, r22
- b38:	7c 01       	movw	r14, r24
- b3a:	fa 01       	movw	r30, r20
+ b76:	8f 92       	push	r8
+ b78:	9f 92       	push	r9
+ b7a:	af 92       	push	r10
+ b7c:	bf 92       	push	r11
+ b7e:	cf 92       	push	r12
+ b80:	df 92       	push	r13
+ b82:	ef 92       	push	r14
+ b84:	ff 92       	push	r15
+ b86:	0f 93       	push	r16
+ b88:	1f 93       	push	r17
+ b8a:	6b 01       	movw	r12, r22
+ b8c:	7c 01       	movw	r14, r24
+ b8e:	fa 01       	movw	r30, r20
 
-00000b3c <.LVL16>:
+00000b90 <.LVL16>:
 	uint8_t i=0;
 	buffer += SCR_SIZE;
- b3c:	da 01       	movw	r26, r20
- b3e:	13 96       	adiw	r26, 0x03	; 3
+ b90:	da 01       	movw	r26, r20
+ b92:	13 96       	adiw	r26, 0x03	; 3
 
-00000b40 <.L9>:
+00000b94 <.L9>:
 	res.quot = n >> 1;
- b40:	a6 01       	movw	r20, r12
- b42:	b7 01       	movw	r22, r14
- b44:	76 95       	lsr	r23
- b46:	67 95       	ror	r22
- b48:	57 95       	ror	r21
- b4a:	47 95       	ror	r20
+ b94:	a6 01       	movw	r20, r12
+ b96:	b7 01       	movw	r22, r14
+ b98:	76 95       	lsr	r23
+ b9a:	67 95       	ror	r22
+ b9c:	57 95       	ror	r21
+ b9e:	47 95       	ror	r20
 
-00000b4c <.Loc.63>:
+00000ba0 <.Loc.63>:
 	res.quot += res.quot >> 1;
- b4c:	86 01       	movw	r16, r12
- b4e:	97 01       	movw	r18, r14
- b50:	0c 7f       	andi	r16, 0xFC	; 252
- b52:	02 60       	ori	r16, 0x02	; 2
+ ba0:	86 01       	movw	r16, r12
+ ba2:	97 01       	movw	r18, r14
+ ba4:	0c 7f       	andi	r16, 0xFC	; 252
+ ba6:	02 60       	ori	r16, 0x02	; 2
 
-00000b54 <.L1^B1>:
- b54:	36 95       	lsr	r19
- b56:	27 95       	ror	r18
- b58:	17 95       	ror	r17
- b5a:	07 95       	ror	r16
- b5c:	d8 f7       	brcc	.-10     	; 0xb54 <.L1^B1>
+00000ba8 <.L1^B1>:
+ ba8:	36 95       	lsr	r19
+ baa:	27 95       	ror	r18
+ bac:	17 95       	ror	r17
+ bae:	07 95       	ror	r16
+ bb0:	d8 f7       	brcc	.-10     	; 0xba8 <.L1^B1>
 
-00000b5e <.Loc.64>:
- b5e:	40 0f       	add	r20, r16
- b60:	51 1f       	adc	r21, r17
- b62:	62 1f       	adc	r22, r18
- b64:	73 1f       	adc	r23, r19
+00000bb2 <.Loc.64>:
+ bb2:	40 0f       	add	r20, r16
+ bb4:	51 1f       	adc	r21, r17
+ bb6:	62 1f       	adc	r22, r18
+ bb8:	73 1f       	adc	r23, r19
 
-00000b66 <.Loc.65>:
+00000bba <.Loc.65>:
 	res.quot += res.quot >> 4;
- b66:	8a 01       	movw	r16, r20
- b68:	9b 01       	movw	r18, r22
- b6a:	00 7f       	andi	r16, 0xF0	; 240
- b6c:	08 60       	ori	r16, 0x08	; 8
+ bba:	8a 01       	movw	r16, r20
+ bbc:	9b 01       	movw	r18, r22
+ bbe:	00 7f       	andi	r16, 0xF0	; 240
+ bc0:	08 60       	ori	r16, 0x08	; 8
 
-00000b6e <.L1^B2>:
- b6e:	36 95       	lsr	r19
- b70:	27 95       	ror	r18
- b72:	17 95       	ror	r17
- b74:	07 95       	ror	r16
- b76:	d8 f7       	brcc	.-10     	; 0xb6e <.L1^B2>
+00000bc2 <.L1^B2>:
+ bc2:	36 95       	lsr	r19
+ bc4:	27 95       	ror	r18
+ bc6:	17 95       	ror	r17
+ bc8:	07 95       	ror	r16
+ bca:	d8 f7       	brcc	.-10     	; 0xbc2 <.L1^B2>
 
-00000b78 <.Loc.67>:
- b78:	04 0f       	add	r16, r20
- b7a:	15 1f       	adc	r17, r21
- b7c:	26 1f       	adc	r18, r22
- b7e:	37 1f       	adc	r19, r23
+00000bcc <.Loc.67>:
+ bcc:	04 0f       	add	r16, r20
+ bce:	15 1f       	adc	r17, r21
+ bd0:	26 1f       	adc	r18, r22
+ bd2:	37 1f       	adc	r19, r23
 
-00000b80 <.Loc.68>:
+00000bd4 <.Loc.68>:
 	res.quot += res.quot >> 8;
- b80:	81 2e       	mov	r8, r17
- b82:	92 2e       	mov	r9, r18
- b84:	a3 2e       	mov	r10, r19
- b86:	b1 2c       	mov	r11, r1
+ bd4:	81 2e       	mov	r8, r17
+ bd6:	92 2e       	mov	r9, r18
+ bd8:	a3 2e       	mov	r10, r19
+ bda:	b1 2c       	mov	r11, r1
 
-00000b88 <.Loc.70>:
- b88:	80 0e       	add	r8, r16
- b8a:	91 1e       	adc	r9, r17
- b8c:	a2 1e       	adc	r10, r18
- b8e:	b3 1e       	adc	r11, r19
+00000bdc <.Loc.70>:
+ bdc:	80 0e       	add	r8, r16
+ bde:	91 1e       	adc	r9, r17
+ be0:	a2 1e       	adc	r10, r18
+ be2:	b3 1e       	adc	r11, r19
 
-00000b90 <.Loc.71>:
+00000be4 <.Loc.71>:
 	res.quot += res.quot >> 16;
- b90:	95 01       	movw	r18, r10
- b92:	40 e0       	ldi	r20, 0x00	; 0
- b94:	50 e0       	ldi	r21, 0x00	; 0
+ be4:	95 01       	movw	r18, r10
+ be6:	40 e0       	ldi	r20, 0x00	; 0
+ be8:	50 e0       	ldi	r21, 0x00	; 0
 
-00000b96 <.Loc.73>:
- b96:	28 0d       	add	r18, r8
- b98:	39 1d       	adc	r19, r9
- b9a:	4a 1d       	adc	r20, r10
- b9c:	5b 1d       	adc	r21, r11
+00000bea <.Loc.73>:
+ bea:	28 0d       	add	r18, r8
+ bec:	39 1d       	adc	r19, r9
+ bee:	4a 1d       	adc	r20, r10
+ bf0:	5b 1d       	adc	r21, r11
 
-00000b9e <.LVL21>:
+00000bf2 <.LVL21>:
 	res.quot >>= 3; // делим на 8
- b9e:	49 01       	movw	r8, r18
- ba0:	5a 01       	movw	r10, r20
- ba2:	73 e0       	ldi	r23, 0x03	; 3
+ bf2:	49 01       	movw	r8, r18
+ bf4:	5a 01       	movw	r10, r20
+ bf6:	73 e0       	ldi	r23, 0x03	; 3
 
-00000ba4 <.L1^B3>:
- ba4:	b6 94       	lsr	r11
- ba6:	a7 94       	ror	r10
- ba8:	97 94       	ror	r9
- baa:	87 94       	ror	r8
- bac:	7a 95       	dec	r23
- bae:	d1 f7       	brne	.-12     	; 0xba4 <.L1^B3>
+00000bf8 <.L1^B3>:
+ bf8:	b6 94       	lsr	r11
+ bfa:	a7 94       	ror	r10
+ bfc:	97 94       	ror	r9
+ bfe:	87 94       	ror	r8
+ c00:	7a 95       	dec	r23
+ c02:	d1 f7       	brne	.-12     	; 0xbf8 <.L1^B3>
 
-00000bb0 <.Loc.77>:
+00000c04 <.Loc.77>:
 	res.rem = (uint8_t)(n - ((res.quot << 1) + (qq & ~7ul))); // вычисляем остаток
- bb0:	28 7f       	andi	r18, 0xF8	; 248
+ c04:	28 7f       	andi	r18, 0xF8	; 248
 
-00000bb2 <.Loc.79>:
- bb2:	9c 2d       	mov	r25, r12
- bb4:	92 1b       	sub	r25, r18
+00000c06 <.Loc.79>:
+ c06:	9c 2d       	mov	r25, r12
+ c08:	92 1b       	sub	r25, r18
 
-00000bb6 <.Loc.80>:
- bb6:	88 2d       	mov	r24, r8
- bb8:	88 0f       	add	r24, r24
+00000c0a <.Loc.80>:
+ c0a:	88 2d       	mov	r24, r8
+ c0c:	88 0f       	add	r24, r24
 
-00000bba <.Loc.81>:
- bba:	98 1b       	sub	r25, r24
+00000c0e <.Loc.81>:
+ c0e:	98 1b       	sub	r25, r24
 
-00000bbc <.Loc.82>:
+00000c10 <.Loc.82>:
 	res.quot >>= 3; // делим на 8
- bbc:	64 01       	movw	r12, r8
+ c10:	64 01       	movw	r12, r8
 
-00000bbe <.Loc.84>:
- bbe:	75 01       	movw	r14, r10
+00000c12 <.Loc.84>:
+ c12:	75 01       	movw	r14, r10
 
-00000bc0 <.Loc.85>:
+00000c14 <.Loc.85>:
 	if(res.rem > 9) {
- bc0:	9a 30       	cpi	r25, 0x0A	; 10
- bc2:	30 f0       	brcs	.+12     	; 0xbd0 <.L8>
+ c14:	9a 30       	cpi	r25, 0x0A	; 10
+ c16:	30 f0       	brcs	.+12     	; 0xc24 <.L8>
 
-00000bc4 <.Loc.86>:
+00000c18 <.Loc.86>:
 		res.rem -= 10;
- bc4:	9a 50       	subi	r25, 0x0A	; 10
+ c18:	9a 50       	subi	r25, 0x0A	; 10
 
-00000bc6 <.Loc.88>:
+00000c1a <.Loc.88>:
 		res.quot++;
- bc6:	8f ef       	ldi	r24, 0xFF	; 255
- bc8:	c8 1a       	sub	r12, r24
- bca:	d8 0a       	sbc	r13, r24
- bcc:	e8 0a       	sbc	r14, r24
- bce:	f8 0a       	sbc	r15, r24
+ c1a:	8f ef       	ldi	r24, 0xFF	; 255
+ c1c:	c8 1a       	sub	r12, r24
+ c1e:	d8 0a       	sbc	r13, r24
+ c20:	e8 0a       	sbc	r14, r24
+ c22:	f8 0a       	sbc	r15, r24
 
-00000bd0 <.L8>:
+00000c24 <.L8>:
     // 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
     //*--buffer = 0; //Завершающий нуль не нужен
 	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
 	while (i < SCR_SIZE) {
 		struct divmod10_t res = divmodu10(value);
 		*--buffer = res.rem;
- bd0:	9e 93       	st	-X, r25
+ c24:	9e 93       	st	-X, r25
 
-00000bd2 <.LBE12>:
+00000c26 <.LBE12>:
 	while (i < SCR_SIZE) {
- bd2:	ea 17       	cp	r30, r26
- bd4:	fb 07       	cpc	r31, r27
- bd6:	09 f0       	breq	.+2      	; 0xbda <.Loc.98>
+ c26:	ea 17       	cp	r30, r26
+ c28:	fb 07       	cpc	r31, r27
+ c2a:	09 f0       	breq	.+2      	; 0xc2e <.Loc.98>
 
-00000bd8 <L0^A>:
- bd8:	b3 cf       	rjmp	.-154    	; 0xb40 <.L9>
+00000c2c <L0^A>:
+ c2c:	b3 cf       	rjmp	.-154    	; 0xb94 <.L9>
 
-00000bda <.Loc.98>:
+00000c2e <.Loc.98>:
 		value = res.quot;
 		i++;
 	}
 	return buffer;
- bda:	cf 01       	movw	r24, r30
- bdc:	1f 91       	pop	r17
- bde:	0f 91       	pop	r16
- be0:	ff 90       	pop	r15
- be2:	ef 90       	pop	r14
- be4:	df 90       	pop	r13
- be6:	cf 90       	pop	r12
+ c2e:	cf 01       	movw	r24, r30
+ c30:	1f 91       	pop	r17
+ c32:	0f 91       	pop	r16
+ c34:	ff 90       	pop	r15
+ c36:	ef 90       	pop	r14
+ c38:	df 90       	pop	r13
+ c3a:	cf 90       	pop	r12
 
-00000be8 <.Loc.100>:
- be8:	bf 90       	pop	r11
- bea:	af 90       	pop	r10
- bec:	9f 90       	pop	r9
- bee:	8f 90       	pop	r8
- bf0:	08 95       	ret
+00000c3c <.Loc.100>:
+ c3c:	bf 90       	pop	r11
+ c3e:	af 90       	pop	r10
+ c40:	9f 90       	pop	r9
+ c42:	8f 90       	pop	r8
+ c44:	08 95       	ret
 
-00000bf2 <__divmodhi4>:
- bf2:	97 fb       	bst	r25, 7
+00000c46 <__divmodhi4>:
+ c46:	97 fb       	bst	r25, 7
 
-00000bf4 <.Loc.1>:
- bf4:	07 2e       	mov	r0, r23
+00000c48 <.Loc.1>:
+ c48:	07 2e       	mov	r0, r23
 
-00000bf6 <.Loc.2>:
- bf6:	16 f4       	brtc	.+4      	; 0xbfc <.L0^B1>
+00000c4a <.Loc.2>:
+ c4a:	16 f4       	brtc	.+4      	; 0xc50 <.L0^B1>
 
-00000bf8 <.Loc.3>:
- bf8:	00 94       	com	r0
+00000c4c <.Loc.3>:
+ c4c:	00 94       	com	r0
 
-00000bfa <.Loc.4>:
- bfa:	06 d0       	rcall	.+12     	; 0xc08 <__divmodhi4_neg1>
+00000c4e <.Loc.4>:
+ c4e:	06 d0       	rcall	.+12     	; 0xc5c <__divmodhi4_neg1>
 
-00000bfc <.L0^B1>:
- bfc:	77 fd       	sbrc	r23, 7
+00000c50 <.L0^B1>:
+ c50:	77 fd       	sbrc	r23, 7
 
-00000bfe <.Loc.6>:
- bfe:	08 d0       	rcall	.+16     	; 0xc10 <__divmodhi4_neg2>
+00000c52 <.Loc.6>:
+ c52:	08 d0       	rcall	.+16     	; 0xc64 <__divmodhi4_neg2>
 
-00000c00 <.Loc.7>:
- c00:	2d d0       	rcall	.+90     	; 0xc5c <__udivmodhi4>
+00000c54 <.Loc.7>:
+ c54:	2d d0       	rcall	.+90     	; 0xcb0 <__udivmodhi4>
 
-00000c02 <.Loc.8>:
- c02:	07 fc       	sbrc	r0, 7
+00000c56 <.Loc.8>:
+ c56:	07 fc       	sbrc	r0, 7
 
-00000c04 <.Loc.9>:
- c04:	05 d0       	rcall	.+10     	; 0xc10 <__divmodhi4_neg2>
+00000c58 <.Loc.9>:
+ c58:	05 d0       	rcall	.+10     	; 0xc64 <__divmodhi4_neg2>
 
-00000c06 <.Loc.10>:
- c06:	3e f4       	brtc	.+14     	; 0xc16 <__divmodhi4_exit>
+00000c5a <.Loc.10>:
+ c5a:	3e f4       	brtc	.+14     	; 0xc6a <__divmodhi4_exit>
 
-00000c08 <__divmodhi4_neg1>:
- c08:	90 95       	com	r25
+00000c5c <__divmodhi4_neg1>:
+ c5c:	90 95       	com	r25
 
-00000c0a <.Loc.12>:
- c0a:	81 95       	neg	r24
+00000c5e <.Loc.12>:
+ c5e:	81 95       	neg	r24
 
-00000c0c <.Loc.13>:
- c0c:	9f 4f       	sbci	r25, 0xFF	; 255
+00000c60 <.Loc.13>:
+ c60:	9f 4f       	sbci	r25, 0xFF	; 255
 
-00000c0e <.Loc.14>:
- c0e:	08 95       	ret
+00000c62 <.Loc.14>:
+ c62:	08 95       	ret
 
-00000c10 <__divmodhi4_neg2>:
- c10:	70 95       	com	r23
+00000c64 <__divmodhi4_neg2>:
+ c64:	70 95       	com	r23
 
-00000c12 <.Loc.16>:
- c12:	61 95       	neg	r22
+00000c66 <.Loc.16>:
+ c66:	61 95       	neg	r22
 
-00000c14 <.Loc.17>:
- c14:	7f 4f       	sbci	r23, 0xFF	; 255
+00000c68 <.Loc.17>:
+ c68:	7f 4f       	sbci	r23, 0xFF	; 255
 
-00000c16 <__divmodhi4_exit>:
- c16:	08 95       	ret
+00000c6a <__divmodhi4_exit>:
+ c6a:	08 95       	ret
 
-00000c18 <__divmodsi4>:
- c18:	05 2e       	mov	r0, r21
+00000c6c <__divmodsi4>:
+ c6c:	05 2e       	mov	r0, r21
 
-00000c1a <.Loc.1>:
- c1a:	97 fb       	bst	r25, 7
+00000c6e <.Loc.1>:
+ c6e:	97 fb       	bst	r25, 7
 
-00000c1c <.Loc.2>:
- c1c:	16 f4       	brtc	.+4      	; 0xc22 <.L0^B1>
+00000c70 <.Loc.2>:
+ c70:	16 f4       	brtc	.+4      	; 0xc76 <.L0^B1>
 
-00000c1e <.Loc.3>:
- c1e:	00 94       	com	r0
+00000c72 <.Loc.3>:
+ c72:	00 94       	com	r0
 
-00000c20 <.Loc.4>:
- c20:	0f d0       	rcall	.+30     	; 0xc40 <__negsi2>
+00000c74 <.Loc.4>:
+ c74:	0f d0       	rcall	.+30     	; 0xc94 <__negsi2>
 
-00000c22 <.L0^B1>:
- c22:	57 fd       	sbrc	r21, 7
+00000c76 <.L0^B1>:
+ c76:	57 fd       	sbrc	r21, 7
 
-00000c24 <.Loc.6>:
- c24:	05 d0       	rcall	.+10     	; 0xc30 <__divmodsi4_neg2>
+00000c78 <.Loc.6>:
+ c78:	05 d0       	rcall	.+10     	; 0xc84 <__divmodsi4_neg2>
 
-00000c26 <.Loc.7>:
- c26:	2e d0       	rcall	.+92     	; 0xc84 <__udivmodsi4>
+00000c7a <.Loc.7>:
+ c7a:	2e d0       	rcall	.+92     	; 0xcd8 <__udivmodsi4>
 
-00000c28 <.Loc.8>:
- c28:	07 fc       	sbrc	r0, 7
+00000c7c <.Loc.8>:
+ c7c:	07 fc       	sbrc	r0, 7
 
-00000c2a <.Loc.9>:
- c2a:	02 d0       	rcall	.+4      	; 0xc30 <__divmodsi4_neg2>
+00000c7e <.Loc.9>:
+ c7e:	02 d0       	rcall	.+4      	; 0xc84 <__divmodsi4_neg2>
 
-00000c2c <.Loc.10>:
- c2c:	46 f4       	brtc	.+16     	; 0xc3e <__divmodsi4_exit>
+00000c80 <.Loc.10>:
+ c80:	46 f4       	brtc	.+16     	; 0xc92 <__divmodsi4_exit>
 
-00000c2e <.Loc.11>:
- c2e:	08 c0       	rjmp	.+16     	; 0xc40 <__negsi2>
+00000c82 <.Loc.11>:
+ c82:	08 c0       	rjmp	.+16     	; 0xc94 <__negsi2>
 
-00000c30 <__divmodsi4_neg2>:
- c30:	50 95       	com	r21
+00000c84 <__divmodsi4_neg2>:
+ c84:	50 95       	com	r21
 
-00000c32 <.Loc.13>:
- c32:	40 95       	com	r20
+00000c86 <.Loc.13>:
+ c86:	40 95       	com	r20
 
-00000c34 <.Loc.14>:
- c34:	30 95       	com	r19
+00000c88 <.Loc.14>:
+ c88:	30 95       	com	r19
 
-00000c36 <.Loc.15>:
- c36:	21 95       	neg	r18
+00000c8a <.Loc.15>:
+ c8a:	21 95       	neg	r18
 
-00000c38 <.Loc.16>:
- c38:	3f 4f       	sbci	r19, 0xFF	; 255
+00000c8c <.Loc.16>:
+ c8c:	3f 4f       	sbci	r19, 0xFF	; 255
 
-00000c3a <.Loc.17>:
- c3a:	4f 4f       	sbci	r20, 0xFF	; 255
+00000c8e <.Loc.17>:
+ c8e:	4f 4f       	sbci	r20, 0xFF	; 255
 
-00000c3c <.Loc.18>:
- c3c:	5f 4f       	sbci	r21, 0xFF	; 255
+00000c90 <.Loc.18>:
+ c90:	5f 4f       	sbci	r21, 0xFF	; 255
 
-00000c3e <__divmodsi4_exit>:
- c3e:	08 95       	ret
+00000c92 <__divmodsi4_exit>:
+ c92:	08 95       	ret
 
-00000c40 <__negsi2>:
- c40:	90 95       	com	r25
- c42:	80 95       	com	r24
- c44:	70 95       	com	r23
- c46:	61 95       	neg	r22
- c48:	7f 4f       	sbci	r23, 0xFF	; 255
- c4a:	8f 4f       	sbci	r24, 0xFF	; 255
- c4c:	9f 4f       	sbci	r25, 0xFF	; 255
+00000c94 <__negsi2>:
+ c94:	90 95       	com	r25
+ c96:	80 95       	com	r24
+ c98:	70 95       	com	r23
+ c9a:	61 95       	neg	r22
+ c9c:	7f 4f       	sbci	r23, 0xFF	; 255
+ c9e:	8f 4f       	sbci	r24, 0xFF	; 255
+ ca0:	9f 4f       	sbci	r25, 0xFF	; 255
 
-00000c4e <.Loc.1>:
- c4e:	08 95       	ret
+00000ca2 <.Loc.1>:
+ ca2:	08 95       	ret
 
-00000c50 <__mulshisi3>:
- c50:	b7 ff       	sbrs	r27, 7
+00000ca4 <__mulshisi3>:
+ ca4:	b7 ff       	sbrs	r27, 7
 
-00000c52 <.Loc.1>:
- c52:	3a c0       	rjmp	.+116    	; 0xcc8 <__muluhisi3>
+00000ca6 <.Loc.1>:
+ ca6:	3a c0       	rjmp	.+116    	; 0xd1c <__muluhisi3>
 
-00000c54 <__mulohisi3>:
- c54:	39 d0       	rcall	.+114    	; 0xcc8 <__muluhisi3>
+00000ca8 <__mulohisi3>:
+ ca8:	39 d0       	rcall	.+114    	; 0xd1c <__muluhisi3>
 
-00000c56 <.Loc.3>:
- c56:	82 1b       	sub	r24, r18
+00000caa <.Loc.3>:
+ caa:	82 1b       	sub	r24, r18
 
-00000c58 <.Loc.4>:
- c58:	93 0b       	sbc	r25, r19
+00000cac <.Loc.4>:
+ cac:	93 0b       	sbc	r25, r19
 
-00000c5a <.Loc.5>:
- c5a:	08 95       	ret
+00000cae <.Loc.5>:
+ cae:	08 95       	ret
 
-00000c5c <__udivmodhi4>:
- c5c:	aa 1b       	sub	r26, r26
+00000cb0 <__udivmodhi4>:
+ cb0:	aa 1b       	sub	r26, r26
 
-00000c5e <.Loc.1>:
- c5e:	bb 1b       	sub	r27, r27
+00000cb2 <.Loc.1>:
+ cb2:	bb 1b       	sub	r27, r27
 
-00000c60 <.Loc.2>:
- c60:	51 e1       	ldi	r21, 0x11	; 17
+00000cb4 <.Loc.2>:
+ cb4:	51 e1       	ldi	r21, 0x11	; 17
 
-00000c62 <.Loc.3>:
- c62:	07 c0       	rjmp	.+14     	; 0xc72 <__udivmodhi4_ep>
+00000cb6 <.Loc.3>:
+ cb6:	07 c0       	rjmp	.+14     	; 0xcc6 <__udivmodhi4_ep>
 
-00000c64 <__udivmodhi4_loop>:
- c64:	aa 1f       	adc	r26, r26
+00000cb8 <__udivmodhi4_loop>:
+ cb8:	aa 1f       	adc	r26, r26
 
-00000c66 <.Loc.5>:
- c66:	bb 1f       	adc	r27, r27
+00000cba <.Loc.5>:
+ cba:	bb 1f       	adc	r27, r27
 
-00000c68 <.Loc.6>:
- c68:	a6 17       	cp	r26, r22
+00000cbc <.Loc.6>:
+ cbc:	a6 17       	cp	r26, r22
 
-00000c6a <.Loc.7>:
- c6a:	b7 07       	cpc	r27, r23
+00000cbe <.Loc.7>:
+ cbe:	b7 07       	cpc	r27, r23
 
-00000c6c <.Loc.8>:
- c6c:	10 f0       	brcs	.+4      	; 0xc72 <__udivmodhi4_ep>
+00000cc0 <.Loc.8>:
+ cc0:	10 f0       	brcs	.+4      	; 0xcc6 <__udivmodhi4_ep>
 
-00000c6e <.Loc.9>:
- c6e:	a6 1b       	sub	r26, r22
+00000cc2 <.Loc.9>:
+ cc2:	a6 1b       	sub	r26, r22
 
-00000c70 <.Loc.10>:
- c70:	b7 0b       	sbc	r27, r23
+00000cc4 <.Loc.10>:
+ cc4:	b7 0b       	sbc	r27, r23
 
-00000c72 <__udivmodhi4_ep>:
- c72:	88 1f       	adc	r24, r24
+00000cc6 <__udivmodhi4_ep>:
+ cc6:	88 1f       	adc	r24, r24
 
-00000c74 <.Loc.12>:
- c74:	99 1f       	adc	r25, r25
+00000cc8 <.Loc.12>:
+ cc8:	99 1f       	adc	r25, r25
 
-00000c76 <.Loc.13>:
- c76:	5a 95       	dec	r21
+00000cca <.Loc.13>:
+ cca:	5a 95       	dec	r21
 
-00000c78 <.Loc.14>:
- c78:	a9 f7       	brne	.-22     	; 0xc64 <__udivmodhi4_loop>
+00000ccc <.Loc.14>:
+ ccc:	a9 f7       	brne	.-22     	; 0xcb8 <__udivmodhi4_loop>
 
-00000c7a <.Loc.15>:
- c7a:	80 95       	com	r24
+00000cce <.Loc.15>:
+ cce:	80 95       	com	r24
 
-00000c7c <.Loc.16>:
- c7c:	90 95       	com	r25
+00000cd0 <.Loc.16>:
+ cd0:	90 95       	com	r25
 
-00000c7e <.Loc.17>:
- c7e:	bc 01       	movw	r22, r24
+00000cd2 <.Loc.17>:
+ cd2:	bc 01       	movw	r22, r24
 
-00000c80 <.Loc.18>:
- c80:	cd 01       	movw	r24, r26
+00000cd4 <.Loc.18>:
+ cd4:	cd 01       	movw	r24, r26
 
-00000c82 <.Loc.19>:
- c82:	08 95       	ret
+00000cd6 <.Loc.19>:
+ cd6:	08 95       	ret
 
-00000c84 <__udivmodsi4>:
- c84:	a1 e2       	ldi	r26, 0x21	; 33
+00000cd8 <__udivmodsi4>:
+ cd8:	a1 e2       	ldi	r26, 0x21	; 33
 
-00000c86 <.Loc.1>:
- c86:	1a 2e       	mov	r1, r26
+00000cda <.Loc.1>:
+ cda:	1a 2e       	mov	r1, r26
 
-00000c88 <.Loc.2>:
- c88:	aa 1b       	sub	r26, r26
+00000cdc <.Loc.2>:
+ cdc:	aa 1b       	sub	r26, r26
 
-00000c8a <.Loc.3>:
- c8a:	bb 1b       	sub	r27, r27
+00000cde <.Loc.3>:
+ cde:	bb 1b       	sub	r27, r27
 
-00000c8c <.Loc.4>:
- c8c:	fd 01       	movw	r30, r26
+00000ce0 <.Loc.4>:
+ ce0:	fd 01       	movw	r30, r26
 
-00000c8e <.Loc.5>:
- c8e:	0d c0       	rjmp	.+26     	; 0xcaa <__udivmodsi4_ep>
+00000ce2 <.Loc.5>:
+ ce2:	0d c0       	rjmp	.+26     	; 0xcfe <__udivmodsi4_ep>
 
-00000c90 <__udivmodsi4_loop>:
- c90:	aa 1f       	adc	r26, r26
+00000ce4 <__udivmodsi4_loop>:
+ ce4:	aa 1f       	adc	r26, r26
 
-00000c92 <.Loc.7>:
- c92:	bb 1f       	adc	r27, r27
+00000ce6 <.Loc.7>:
+ ce6:	bb 1f       	adc	r27, r27
 
-00000c94 <.Loc.8>:
- c94:	ee 1f       	adc	r30, r30
+00000ce8 <.Loc.8>:
+ ce8:	ee 1f       	adc	r30, r30
 
-00000c96 <.Loc.9>:
- c96:	ff 1f       	adc	r31, r31
+00000cea <.Loc.9>:
+ cea:	ff 1f       	adc	r31, r31
 
-00000c98 <.Loc.10>:
- c98:	a2 17       	cp	r26, r18
+00000cec <.Loc.10>:
+ cec:	a2 17       	cp	r26, r18
 
-00000c9a <.Loc.11>:
- c9a:	b3 07       	cpc	r27, r19
+00000cee <.Loc.11>:
+ cee:	b3 07       	cpc	r27, r19
 
-00000c9c <.Loc.12>:
- c9c:	e4 07       	cpc	r30, r20
+00000cf0 <.Loc.12>:
+ cf0:	e4 07       	cpc	r30, r20
 
-00000c9e <.Loc.13>:
- c9e:	f5 07       	cpc	r31, r21
+00000cf2 <.Loc.13>:
+ cf2:	f5 07       	cpc	r31, r21
 
-00000ca0 <.Loc.14>:
- ca0:	20 f0       	brcs	.+8      	; 0xcaa <__udivmodsi4_ep>
+00000cf4 <.Loc.14>:
+ cf4:	20 f0       	brcs	.+8      	; 0xcfe <__udivmodsi4_ep>
 
-00000ca2 <.Loc.15>:
- ca2:	a2 1b       	sub	r26, r18
+00000cf6 <.Loc.15>:
+ cf6:	a2 1b       	sub	r26, r18
 
-00000ca4 <.Loc.16>:
- ca4:	b3 0b       	sbc	r27, r19
+00000cf8 <.Loc.16>:
+ cf8:	b3 0b       	sbc	r27, r19
 
-00000ca6 <.Loc.17>:
- ca6:	e4 0b       	sbc	r30, r20
+00000cfa <.Loc.17>:
+ cfa:	e4 0b       	sbc	r30, r20
 
-00000ca8 <.Loc.18>:
- ca8:	f5 0b       	sbc	r31, r21
+00000cfc <.Loc.18>:
+ cfc:	f5 0b       	sbc	r31, r21
 
-00000caa <__udivmodsi4_ep>:
- caa:	66 1f       	adc	r22, r22
+00000cfe <__udivmodsi4_ep>:
+ cfe:	66 1f       	adc	r22, r22
 
-00000cac <.Loc.20>:
- cac:	77 1f       	adc	r23, r23
+00000d00 <.Loc.20>:
+ d00:	77 1f       	adc	r23, r23
 
-00000cae <.Loc.21>:
- cae:	88 1f       	adc	r24, r24
+00000d02 <.Loc.21>:
+ d02:	88 1f       	adc	r24, r24
 
-00000cb0 <.Loc.22>:
- cb0:	99 1f       	adc	r25, r25
+00000d04 <.Loc.22>:
+ d04:	99 1f       	adc	r25, r25
 
-00000cb2 <.Loc.23>:
- cb2:	1a 94       	dec	r1
+00000d06 <.Loc.23>:
+ d06:	1a 94       	dec	r1
 
-00000cb4 <.Loc.24>:
- cb4:	69 f7       	brne	.-38     	; 0xc90 <__udivmodsi4_loop>
+00000d08 <.Loc.24>:
+ d08:	69 f7       	brne	.-38     	; 0xce4 <__udivmodsi4_loop>
 
-00000cb6 <.Loc.25>:
- cb6:	60 95       	com	r22
+00000d0a <.Loc.25>:
+ d0a:	60 95       	com	r22
 
-00000cb8 <.Loc.26>:
- cb8:	70 95       	com	r23
+00000d0c <.Loc.26>:
+ d0c:	70 95       	com	r23
 
-00000cba <.Loc.27>:
- cba:	80 95       	com	r24
+00000d0e <.Loc.27>:
+ d0e:	80 95       	com	r24
 
-00000cbc <.Loc.28>:
- cbc:	90 95       	com	r25
+00000d10 <.Loc.28>:
+ d10:	90 95       	com	r25
 
-00000cbe <.Loc.29>:
- cbe:	9b 01       	movw	r18, r22
+00000d12 <.Loc.29>:
+ d12:	9b 01       	movw	r18, r22
 
-00000cc0 <.Loc.30>:
- cc0:	ac 01       	movw	r20, r24
+00000d14 <.Loc.30>:
+ d14:	ac 01       	movw	r20, r24
 
-00000cc2 <.Loc.31>:
- cc2:	bd 01       	movw	r22, r26
+00000d16 <.Loc.31>:
+ d16:	bd 01       	movw	r22, r26
 
-00000cc4 <.Loc.32>:
- cc4:	cf 01       	movw	r24, r30
+00000d18 <.Loc.32>:
+ d18:	cf 01       	movw	r24, r30
 
-00000cc6 <.Loc.33>:
- cc6:	08 95       	ret
+00000d1a <.Loc.33>:
+ d1a:	08 95       	ret
 
-00000cc8 <__muluhisi3>:
- cc8:	09 d0       	rcall	.+18     	; 0xcdc <__umulhisi3>
+00000d1c <__muluhisi3>:
+ d1c:	09 d0       	rcall	.+18     	; 0xd30 <__umulhisi3>
 
-00000cca <.Loc.1>:
- cca:	a5 9f       	mul	r26, r21
+00000d1e <.Loc.1>:
+ d1e:	a5 9f       	mul	r26, r21
 
-00000ccc <.Loc.2>:
- ccc:	90 0d       	add	r25, r0
+00000d20 <.Loc.2>:
+ d20:	90 0d       	add	r25, r0
 
-00000cce <.Loc.3>:
- cce:	b4 9f       	mul	r27, r20
+00000d22 <.Loc.3>:
+ d22:	b4 9f       	mul	r27, r20
 
-00000cd0 <.Loc.4>:
- cd0:	90 0d       	add	r25, r0
+00000d24 <.Loc.4>:
+ d24:	90 0d       	add	r25, r0
 
-00000cd2 <.Loc.5>:
- cd2:	a4 9f       	mul	r26, r20
+00000d26 <.Loc.5>:
+ d26:	a4 9f       	mul	r26, r20
 
-00000cd4 <.Loc.6>:
- cd4:	80 0d       	add	r24, r0
+00000d28 <.Loc.6>:
+ d28:	80 0d       	add	r24, r0
 
-00000cd6 <.Loc.7>:
- cd6:	91 1d       	adc	r25, r1
+00000d2a <.Loc.7>:
+ d2a:	91 1d       	adc	r25, r1
 
-00000cd8 <.Loc.8>:
- cd8:	11 24       	eor	r1, r1
+00000d2c <.Loc.8>:
+ d2c:	11 24       	eor	r1, r1
 
-00000cda <.Loc.9>:
- cda:	08 95       	ret
+00000d2e <.Loc.9>:
+ d2e:	08 95       	ret
 
-00000cdc <__umulhisi3>:
- cdc:	a2 9f       	mul	r26, r18
+00000d30 <__umulhisi3>:
+ d30:	a2 9f       	mul	r26, r18
 
-00000cde <.Loc.1>:
- cde:	b0 01       	movw	r22, r0
+00000d32 <.Loc.1>:
+ d32:	b0 01       	movw	r22, r0
 
-00000ce0 <.Loc.2>:
- ce0:	b3 9f       	mul	r27, r19
+00000d34 <.Loc.2>:
+ d34:	b3 9f       	mul	r27, r19
 
-00000ce2 <.Loc.3>:
- ce2:	c0 01       	movw	r24, r0
+00000d36 <.Loc.3>:
+ d36:	c0 01       	movw	r24, r0
 
-00000ce4 <.Loc.4>:
- ce4:	a3 9f       	mul	r26, r19
+00000d38 <.Loc.4>:
+ d38:	a3 9f       	mul	r26, r19
 
-00000ce6 <.Loc.5>:
- ce6:	70 0d       	add	r23, r0
+00000d3a <.Loc.5>:
+ d3a:	70 0d       	add	r23, r0
 
-00000ce8 <.Loc.6>:
- ce8:	81 1d       	adc	r24, r1
+00000d3c <.Loc.6>:
+ d3c:	81 1d       	adc	r24, r1
 
-00000cea <.Loc.7>:
- cea:	11 24       	eor	r1, r1
+00000d3e <.Loc.7>:
+ d3e:	11 24       	eor	r1, r1
 
-00000cec <.Loc.8>:
- cec:	91 1d       	adc	r25, r1
+00000d40 <.Loc.8>:
+ d40:	91 1d       	adc	r25, r1
 
-00000cee <.Loc.9>:
- cee:	b2 9f       	mul	r27, r18
+00000d42 <.Loc.9>:
+ d42:	b2 9f       	mul	r27, r18
 
-00000cf0 <.Loc.10>:
- cf0:	70 0d       	add	r23, r0
+00000d44 <.Loc.10>:
+ d44:	70 0d       	add	r23, r0
 
-00000cf2 <.Loc.11>:
- cf2:	81 1d       	adc	r24, r1
+00000d46 <.Loc.11>:
+ d46:	81 1d       	adc	r24, r1
 
-00000cf4 <.Loc.12>:
- cf4:	11 24       	eor	r1, r1
+00000d48 <.Loc.12>:
+ d48:	11 24       	eor	r1, r1
 
-00000cf6 <.Loc.13>:
- cf6:	91 1d       	adc	r25, r1
+00000d4a <.Loc.13>:
+ d4a:	91 1d       	adc	r25, r1
 
-00000cf8 <.Loc.14>:
- cf8:	08 95       	ret
+00000d4c <.Loc.14>:
+ d4c:	08 95       	ret
 
-00000cfa <eeprom_read_byte>:
- cfa:	e1 99       	sbic	0x1c, 1	; 28
- cfc:	fe cf       	rjmp	.-4      	; 0xcfa <eeprom_read_byte>
- cfe:	9f bb       	out	0x1f, r25	; 31
- d00:	8e bb       	out	0x1e, r24	; 30
- d02:	e0 9a       	sbi	0x1c, 0	; 28
- d04:	99 27       	eor	r25, r25
- d06:	8d b3       	in	r24, 0x1d	; 29
- d08:	08 95       	ret
+00000d4e <eeprom_read_byte>:
+ d4e:	e1 99       	sbic	0x1c, 1	; 28
+ d50:	fe cf       	rjmp	.-4      	; 0xd4e <eeprom_read_byte>
+ d52:	9f bb       	out	0x1f, r25	; 31
+ d54:	8e bb       	out	0x1e, r24	; 30
+ d56:	e0 9a       	sbi	0x1c, 0	; 28
+ d58:	99 27       	eor	r25, r25
+ d5a:	8d b3       	in	r24, 0x1d	; 29
+ d5c:	08 95       	ret
 
-00000d0a <eeprom_update_byte>:
- d0a:	26 2f       	mov	r18, r22
+00000d5e <eeprom_update_byte>:
+ d5e:	26 2f       	mov	r18, r22
 
-00000d0c <eeprom_update_r18>:
- d0c:	e1 99       	sbic	0x1c, 1	; 28
- d0e:	fe cf       	rjmp	.-4      	; 0xd0c <eeprom_update_r18>
- d10:	9f bb       	out	0x1f, r25	; 31
- d12:	8e bb       	out	0x1e, r24	; 30
- d14:	e0 9a       	sbi	0x1c, 0	; 28
- d16:	01 97       	sbiw	r24, 0x01	; 1
- d18:	0d b2       	in	r0, 0x1d	; 29
- d1a:	02 16       	cp	r0, r18
- d1c:	31 f0       	breq	.+12     	; 0xd2a <.L2^B1>
- d1e:	2d bb       	out	0x1d, r18	; 29
- d20:	0f b6       	in	r0, 0x3f	; 63
- d22:	f8 94       	cli
- d24:	e2 9a       	sbi	0x1c, 2	; 28
- d26:	e1 9a       	sbi	0x1c, 1	; 28
- d28:	0f be       	out	0x3f, r0	; 63
+00000d60 <eeprom_update_r18>:
+ d60:	e1 99       	sbic	0x1c, 1	; 28
+ d62:	fe cf       	rjmp	.-4      	; 0xd60 <eeprom_update_r18>
+ d64:	9f bb       	out	0x1f, r25	; 31
+ d66:	8e bb       	out	0x1e, r24	; 30
+ d68:	e0 9a       	sbi	0x1c, 0	; 28
+ d6a:	01 97       	sbiw	r24, 0x01	; 1
+ d6c:	0d b2       	in	r0, 0x1d	; 29
+ d6e:	02 16       	cp	r0, r18
+ d70:	31 f0       	breq	.+12     	; 0xd7e <.L2^B1>
+ d72:	2d bb       	out	0x1d, r18	; 29
+ d74:	0f b6       	in	r0, 0x3f	; 63
+ d76:	f8 94       	cli
+ d78:	e2 9a       	sbi	0x1c, 2	; 28
+ d7a:	e1 9a       	sbi	0x1c, 1	; 28
+ d7c:	0f be       	out	0x3f, r0	; 63
 
-00000d2a <.L2^B1>:
- d2a:	08 95       	ret
+00000d7e <.L2^B1>:
+ d7e:	08 95       	ret
 
-00000d2c <_exit>:
- d2c:	f8 94       	cli
+00000d80 <_exit>:
+ d80:	f8 94       	cli
 
-00000d2e <__stop_program>:
- d2e:	ff cf       	rjmp	.-2      	; 0xd2e <__stop_program>
+00000d82 <__stop_program>:
+ d82:	ff cf       	rjmp	.-2      	; 0xd82 <__stop_program>

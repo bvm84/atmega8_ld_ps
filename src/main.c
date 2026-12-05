@@ -14,6 +14,11 @@ static device_cb deviceCb = {
  * изменению: мультиплекс держит кадр из прерывания). */
 static uint16_t shownValue;
 static uint8_t shownValid;
+/* Софт-старт: текущая цель ПИД. Стартует с 0 и каждый контроль-тик (точнее,
+ * раз в LD_SETPOINT_RAMP_TICK_DIV тиков) подтягивается к deviceCb.setLdI,
+ * поэтому ШИМ не прыгает на всю ступень энкодера. */
+static uint16_t rampedSetLdI;
+static uint8_t rampTickCount;
 /* Неблокирующие SET_MAX_*: момент входа (timeout) и база для энкодера. */
 static uint32_t stateEnteredMs;
 static uint8_t maxEditBaseEnc;
@@ -41,7 +46,22 @@ void display_out(uint16_t value) {
 	shownValid = 1;
 }
 void display(void) {
-	display_out(deviceCb.setLdI);
+	/* Индикация следует рампе: пользователь видит текущую цель ПИД, а не
+	 * мгновенное положение энкодера (как у реального CC-драйвера). */
+	display_out(rampedSetLdI);
+}
+/* Наивный slew-rate: движемся к уставке энкодера с ограниченной скоростью.
+ * Границы — сама уставка (setLdI уже заклемплен 1..254 декодером). */
+static void ramp_setpoint(void) {
+	if (++rampTickCount < LD_SETPOINT_RAMP_TICK_DIV) return;
+	rampTickCount = 0;
+	if (rampedSetLdI < deviceCb.setLdI) {
+		rampedSetLdI = (uint16_t)(rampedSetLdI + LD_SETPOINT_RAMP_MA_PER_TICK);
+		if (rampedSetLdI > deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
+	} else if (rampedSetLdI > deviceCb.setLdI) {
+		rampedSetLdI = (uint16_t)(rampedSetLdI - LD_SETPOINT_RAMP_MA_PER_TICK);
+		if (rampedSetLdI < deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
+	}
 }
 void pwm_output(uint8_t duty) {
 	OCR1AH = 0;
@@ -144,6 +164,7 @@ int main(void)
 		switch (deviceCb.deviceState) {
 			case CONTROL_LD_CURRENT: {
 				deviceCb.setLdI = encValue; // encValue is the setpoint in mA
+				ramp_setpoint(); // софт-старт: rampedSetLdI -> setLdI
 				/* Interlocks in mA / mV (LD_MA / LD_MV). */
 				if (deviceCb.currentLdI >= deviceCb.maxLdI) {
 					pwm_output(0);
@@ -155,11 +176,11 @@ int main(void)
 					enter_state(LD_OVERVOLTAGE_ERROR);
 					break;
 				}
-				int16_t pidOut = pid_Controller((int16_t)deviceCb.setLdI, (int16_t)deviceCb.currentLdI, &pidData);
+				int16_t pidOut = pid_Controller((int16_t)rampedSetLdI, (int16_t)deviceCb.currentLdI, &pidData);
 				if (pidOut < 0) pidOut = 0;
 				if (pidOut > 255) pidOut = 255;
 				pwm_output((uint8_t)pidOut);
-				if (!shownValid || shownValue != deviceCb.setLdI) display();
+				if (!shownValid || shownValue != rampedSetLdI) display();
 				break;
 			}
 			case SET_MAX_CURENT: {

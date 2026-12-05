@@ -24,6 +24,12 @@
 #define P_FACTOR 2
 #define I_FACTOR 0
 #define D_FACTOR 0
+/* Setpoint soft-start ramp. The control branch runs on the Timer0 1 kHz tick
+ * (src/timers.c: the tick flag is raised every 1 ms), so the ramp is applied
+ * on every LD_SETPOINT_RAMP_TICK_DIV-th control tick:
+ * 1 mA / 4 ms = 250 mA/s, i.e. the full 254 mA travel takes ~1.02 s. */
+#define LD_SETPOINT_RAMP_MA_PER_TICK 1u
+#define LD_SETPOINT_RAMP_TICK_DIV    4u
 //Macros definitions
 #define B(bit_no)         (1 << (bit_no))
 #define CB(reg, bit_no)   (reg) &= ~B(bit_no)
