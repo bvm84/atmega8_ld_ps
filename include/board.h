@@ -17,7 +17,7 @@
  * clk/8 -> 250 kHz, overflow every 256 ticks; preloading TCNT0 with 6 gives
  * 250 ticks per interrupt ~= 1 kHz. One digit is multiplexed per tick (full
  * frame ~3 ms); the same tick drives st_millis() and the control tick. */
-#define ST_CTC_HANDMADE ((uint8_t) 6) // TImer0 preload: 256-6 = 250 ticks @ clk/8
+#define ST_CTC_HANDMADE ((uint8_t)6) // TImer0 preload: 256-6 = 250 ticks @ clk/8
 /* SET_MAX_* edit timeouts (non-blocking). */
 #define SET_MAX_TIMEOUT_MS 10000u
 //PID parameters
@@ -59,12 +59,12 @@
  * on every LD_SETPOINT_RAMP_TICK_DIV-th control tick:
  * 1 mA / 4 ms = 250 mA/s, i.e. the full 254 mA travel takes ~1.02 s. */
 #define LD_SETPOINT_RAMP_MA_PER_TICK 1u
-#define LD_SETPOINT_RAMP_TICK_DIV    4u
+#define LD_SETPOINT_RAMP_TICK_DIV 4u
 /* TEC setpoint soft-start (task 29): 1 C every 500 control ticks = 2 C/s, so a
  * full 5..60 C excursion takes ~27 s. Applied to rampedTecSetpoint; the encoder
  * writes the target g_cfg.tecSetpoint directly. */
 #define TEC_SETPOINT_RAMP_C_PER_TICK 1
-#define TEC_SETPOINT_RAMP_TICK_DIV   500u
+#define TEC_SETPOINT_RAMP_TICK_DIV 500u
 /* Fan (task 41): PC3 (former NTC2 input) is now a software-PWM output.
  * The Timer0 ISR runs 32 phases at 1 kHz -> ~31 Hz, so fanDuty/32 is the high
  * fraction. PORTC is read-modify-written with FAN_PWM_MASK only: PC4/PC5
@@ -103,11 +103,11 @@
 #define ENC_FILTER_MS 1u
 #define ENC_FILTER_SAMPLES 2u
 //Macros definitions
-#define B(bit_no)         (1 << (bit_no))
-#define CB(reg, bit_no)   (reg) &= ~B(bit_no)
-#define SB(reg, bit_no)   (reg) |= B(bit_no)
-#define VB(reg, bit_no)   ( (reg) & B(bit_no) )
-#define TB(reg, bit_no)   (reg) ^= B(bit_no)
+#define B(bit_no) (1 << (bit_no))
+#define CB(reg, bit_no) (reg) &= ~B(bit_no)
+#define SB(reg, bit_no) (reg) |= B(bit_no)
+#define VB(reg, bit_no) ((reg) & B(bit_no))
+#define TB(reg, bit_no) (reg) ^= B(bit_no)
 
 //LD definitions
 /* LD_CURRENT_MAX/MIN, LD_VOLTAGE_MAX/MIN removed in the flash task 35: they
@@ -174,25 +174,25 @@
 #define TEC_TEMP_LIMIT_MIN_C 30
 #define TEC_TEMP_LIMIT_MAX_C 80
 
-#define CONTROL_LD_CURRENT      10
-#define SET_MAX_CURENT          11
-#define SET_MAX_VOLTAGE         12
-#define LD_OVERCURRENT_ERROR    13
-#define LD_OVERVOLTAGE_ERROR    14
-#define LD_OPEN_ERROR           15
-#define TEC_SENSOR_ERROR        16
-#define TEC_OVERTEMP_ERROR      17
+#define CONTROL_LD_CURRENT 10
+#define SET_MAX_CURENT 11
+#define SET_MAX_VOLTAGE 12
+#define LD_OVERCURRENT_ERROR 13
+#define LD_OVERVOLTAGE_ERROR 14
+#define LD_OPEN_ERROR 15
+#define TEC_SENSOR_ERROR 16
+#define TEC_OVERTEMP_ERROR 17
 /* Boot after an abnormal reset (MCUCSR.WDRF or BORF): LD current stays off
  * until the operator acknowledges with a button press (then re-ramp from 0). */
-#define ABNORMAL_BOOT_ERROR     18
+#define ABNORMAL_BOOT_ERROR 18
 
 typedef struct device_cb {
-    uint8_t deviceState;
-    uint16_t setLdI;
-    uint16_t currentLdI;
+	uint8_t deviceState;
+	uint16_t setLdI;
+	uint16_t currentLdI;
 	uint16_t currentLdV;
-    uint16_t maxLdI;
-    uint16_t maxLdV;
+	uint16_t maxLdI;
+	uint16_t maxLdV;
 } device_cb;
 
 uint32_t st_millis(void);

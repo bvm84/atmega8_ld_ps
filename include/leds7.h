@@ -36,42 +36,42 @@
 /// символ "минус"
 #define _minus _pref((_g))
 /// символ "квадратик"
-#define _square_lo _pref((_c)|(_d)|(_e)|(_g))
+#define _square_lo _pref((_c) | (_d) | (_e) | (_g))
 /// символ "градус"
-#define _square_hi _pref((_a)|(_b)|(_f)|(_g))
+#define _square_hi _pref((_a) | (_b) | (_f) | (_g))
 
 /// символ "1"
-#define d_1 _pref((_b)|(_c))
+#define d_1 _pref((_b) | (_c))
 /// символ "2"
-#define d_2 _pref((_a)|(_b)|(_g)|(_e)|(_d))
+#define d_2 _pref((_a) | (_b) | (_g) | (_e) | (_d))
 /// символ "3"
-#define d_3 _pref((_a)|(_b)|(_c)|(_d)|(_g))
+#define d_3 _pref((_a) | (_b) | (_c) | (_d) | (_g))
 /// символ "4"
-#define d_4 _pref((_b)|(_c)|(_f)|(_g))
+#define d_4 _pref((_b) | (_c) | (_f) | (_g))
 /// символ "5"
-#define d_5 _pref((_a)|(_c)|(_d)|(_f)|(_g))
+#define d_5 _pref((_a) | (_c) | (_d) | (_f) | (_g))
 /// символ "6"
-#define d_6 _pref((_a)|(_c)|(_d)|(_e)|(_f)|(_g))
+#define d_6 _pref((_a) | (_c) | (_d) | (_e) | (_f) | (_g))
 /// символ "7"
-#define d_7 _pref((_a)|(_b)|(_c))
+#define d_7 _pref((_a) | (_b) | (_c))
 /// символ "8"
-#define d_8 _pref((_a)|(_b)|(_c)|(_d)|(_e)|(_f)|(_g))
+#define d_8 _pref((_a) | (_b) | (_c) | (_d) | (_e) | (_f) | (_g))
 /// символ "9"
-#define d_9 _pref((_a)|(_b)|(_c)|(_d)|(_f)|(_g))
+#define d_9 _pref((_a) | (_b) | (_c) | (_d) | (_f) | (_g))
 /// символ "0"
-#define d_0 _pref((_a)|(_b)|(_c)|(_d)|(_e)|(_f))
+#define d_0 _pref((_a) | (_b) | (_c) | (_d) | (_e) | (_f))
 /// символ "A"
-#define d_A _pref((_a)|(_b)|(_c)|(_e)|(_f)|(_g))
+#define d_A _pref((_a) | (_b) | (_c) | (_e) | (_f) | (_g))
 /// символ "B"
-#define d_B _pref((_c)|(_d)|(_e)|(_f)|(_g))
+#define d_B _pref((_c) | (_d) | (_e) | (_f) | (_g))
 /// символ "C"
-#define d_C _pref((_a)|(_d)|(_e)|(_f))
+#define d_C _pref((_a) | (_d) | (_e) | (_f))
 /// символ "D"
-#define d_D _pref((_b)|(_c)|(_d)|(_e)|(_g))
+#define d_D _pref((_b) | (_c) | (_d) | (_e) | (_g))
 /// символ "E"
-#define d_E _pref((_a)|(_d)|(_e)|(_f)|(_g))
+#define d_E _pref((_a) | (_d) | (_e) | (_f) | (_g))
 /// символ "F"
-#define d_F _pref((_a)|(_e)|(_f)|(_g))
+#define d_F _pref((_a) | (_e) | (_f) | (_g))
 
 #define c_a (d_8 ^ _d)
 #define c_A (d_A)
@@ -93,7 +93,7 @@
 #define c_I (d_1)
 #define c_j (d_0 ^ _a ^ _f)
 #define c_J (c_j)
-#define c_l _pref((_d)|(_e)|(_f))
+#define c_l _pref((_d) | (_e) | (_f))
 #define c_L (c_l)
 #define c_n (_square_lo ^ _d)
 #define c_N (c_n)
@@ -110,7 +110,7 @@
 #define c_u (_square_lo ^ _g)
 #define c_U (d_0 ^ _a)
 /// символ "V" (нижние сегменты c,d,e; заглавная и строчная совпадают)
-#define c_V _pref((_c)|(_d)|(_e))
+#define c_V _pref((_c) | (_d) | (_e))
 #define c_v (c_V)
 /// символ "-" (только сегмент g; полярность через _pref, как у c_V)
 #define c_dash _pref(_g)

@@ -82,9 +82,9 @@ typedef struct eeprom_cfg_data {
 	int8_t tecI;
 	int8_t tecD;
 	uint16_t fanSetpoint; /* v4: fan PID setpoint, deg C */
-	uint8_t fanMinDuty;   /* v4: start floor, percent of the 32-step PWM */
-	uint8_t encStepMa;    /* v5: LD encoder step, mA per detent */
-	uint8_t valid;        /* 1 = values came from a CRC/magic-valid record */
+	uint8_t fanMinDuty; /* v4: start floor, percent of the 32-step PWM */
+	uint8_t encStepMa; /* v5: LD encoder step, mA per detent */
+	uint8_t valid; /* 1 = values came from a CRC/magic-valid record */
 } EepromCfgData;
 
 extern EepromCfgData g_cfg;

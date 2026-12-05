@@ -7,8 +7,8 @@
 #define ENCBUT_PORT B
 #define ENCBUT_PIN 5
 
-#define PIN_(port)  PIN  ## port
-#define PIN(port)  PIN_(port)
+#define PIN_(port) PIN##port
+#define PIN(port) PIN_(port)
 
 #define BUTTON_ADC 0
 #define BUTTON_ENC 1
@@ -26,7 +26,6 @@
 uint8_t encoder_scan(void);
 void encoder_set(uint8_t p_value);
 uint8_t encoder_button(void);
-
 
 
 #endif /* ENCPOLL_H_ */

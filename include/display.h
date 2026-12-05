@@ -34,7 +34,7 @@ enum {
 };
 /* One multiplex step, called from the Timer0 overflow ISR (1 kHz per digit). */
 void seg_isr(void);
-char * utoa_fast_div(uint32_t value, char *buffer);
+char *utoa_fast_div(uint32_t value, char *buffer);
 /* Error mnemonics on the 3-digit indicator: Eoc / Evo / Eop / Etn / Eot.
  * Writes SCR_D directly (bypasses utoa): the ISR multiplexes the frame as-is. */
 void display_error_code(uint8_t deviceState);

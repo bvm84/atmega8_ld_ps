@@ -160,153 +160,155 @@ void CliPoll(void) {
 	if (cmd == '\0') return; /* пустая строка: тишина */
 
 	switch (cmd) {
-	case '?':
-		if (arg[0] == '\0') {
-			UartSendP(cli_help);
-			return;
-		}
-		break;
-	case 'V':
-		if (arg[0] == '\0') {
-			UartSendP(cli_ver);
-			return;
-		}
-		break;
-	case 'R':
-		if (arg[0] == '\0') {
-			CliReport();
-			return;
-		}
-		break;
-	case 'S':
-		if (AsciiToU16(arg, &value) &&
-		    cli_in_range(value, 1u, LD_ENC_MAX_MA)) {
-			deviceCb.setLdI = value; /* рампа смягчит ступень */
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'M':
-		if (AsciiToU16(arg, &value) &&
-		    cli_in_range(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
-			deviceCb.maxLdI = value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'N':
-		if (AsciiToU16(arg, &value) &&
-		    cli_in_range(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
-			deviceCb.maxLdV = value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'T':
-		if (AsciiToU16(arg, &value) && cli_in_range(value, 0u, 254u)) {
-			g_cfg.ldThreshold = value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'G':
-		/* Явная команда пользователя: в отличие от live-правки энкодером
+		case '?':
+			if (arg[0] == '\0') {
+				UartSendP(cli_help);
+				return;
+			}
+			break;
+		case 'V':
+			if (arg[0] == '\0') {
+				UartSendP(cli_ver);
+				return;
+			}
+			break;
+		case 'R':
+			if (arg[0] == '\0') {
+				CliReport();
+				return;
+			}
+			break;
+		case 'S':
+			if (AsciiToU16(arg, &value) &&
+			    cli_in_range(value, 1u, LD_ENC_MAX_MA)) {
+				deviceCb.setLdI = value; /* рампа смягчит ступень */
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'M':
+			if (AsciiToU16(arg, &value) &&
+			    cli_in_range(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
+				deviceCb.maxLdI = value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'N':
+			if (AsciiToU16(arg, &value) &&
+			    cli_in_range(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
+				deviceCb.maxLdV = value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'T':
+			if (AsciiToU16(arg, &value) && cli_in_range(value, 0u, 254u)) {
+				g_cfg.ldThreshold = value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'G':
+			/* Явная команда пользователя: в отличие от live-правки энкодером
 		 * (без CfgSave), G сразу сохраняет уставку, чтобы она пережила
 		 * reset. editMode не меняется — TEC-петля читает g_cfg каждый тик
 		 * (slew в main.c). */
-		if (AsciiToU16(arg, &value) &&
-		    cli_in_range(value, TEC_SETPOINT_LIMIT_MIN_C,
-				 TEC_SETPOINT_LIMIT_MAX_C)) {
-			g_cfg.tecSetpoint = value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'O':
-		if (arg[0] == '\0') {
-			EditModeToggle();
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'K':
-		if (AsciiToU16(arg, &value) &&
-		    cli_in_range(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
-			g_cfg.tecMaxDuty = value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'J':
-		if (AsciiToU16(arg, &value) &&
-		    cli_in_range(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
-			g_cfg.tecMaxTemp = value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'F':
-	case 'H': {
-		/* Вентилятор (задача 41): F = уставка (C), H = полка старта (%).
+			if (AsciiToU16(arg, &value) &&
+			    cli_in_range(value, TEC_SETPOINT_LIMIT_MIN_C,
+					 TEC_SETPOINT_LIMIT_MAX_C)) {
+				g_cfg.tecSetpoint = value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'O':
+			if (arg[0] == '\0') {
+				EditModeToggle();
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'K':
+			if (AsciiToU16(arg, &value) &&
+			    cli_in_range(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
+				g_cfg.tecMaxDuty = value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'J':
+			if (AsciiToU16(arg, &value) &&
+			    cli_in_range(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
+				g_cfg.tecMaxTemp = value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'F':
+		case 'H': {
+			/* Вентилятор (задача 41): F = уставка (C), H = полка старта (%).
 		 * Общий приём с CfgSave, границы выбираются по букве. */
-		const uint16_t lo = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MIN_C
-						 : FAN_DUTY_LIMIT_MIN;
-		const uint16_t hi = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MAX_C
-						 : FAN_DUTY_LIMIT_MAX;
-		if (AsciiToU16(arg, &value) && cli_in_range(value, lo, hi)) {
-			if (cmd == 'F') g_cfg.fanSetpoint = value;
-			else g_cfg.fanMinDuty = (uint8_t)value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			UartSendP(cli_ok);
-			return;
+			const uint16_t lo = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MIN_C
+							 : FAN_DUTY_LIMIT_MIN;
+			const uint16_t hi = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MAX_C
+							 : FAN_DUTY_LIMIT_MAX;
+			if (AsciiToU16(arg, &value) && cli_in_range(value, lo, hi)) {
+				if (cmd == 'F')
+					g_cfg.fanSetpoint = value;
+				else
+					g_cfg.fanMinDuty = (uint8_t)value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
 		}
-		break;
-	}
-	case 'E':
-		/* Encoder step (task 44): mA per LD detent, persisted + applied
+		case 'E':
+			/* Encoder step (task 44): mA per LD detent, persisted + applied
 		 * on the next click (no live-state reset needed). */
-		if (AsciiToU16(arg, &value) &&
-		    cli_in_range(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
-			g_cfg.encStepMa = (uint8_t)value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			UartSendP(cli_ok);
-			return;
-		}
-		break;
-	case 'A':
-	case 'B':
-	case 'C':
-	case 'U':
-	case 'W':
-	case 'Y': {
-		/* PID gains (task 36), 0..PID_LIMIT: persisted and applied to both
+			if (AsciiToU16(arg, &value) &&
+			    cli_in_range(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
+				g_cfg.encStepMa = (uint8_t)value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
+		case 'A':
+		case 'B':
+		case 'C':
+		case 'U':
+		case 'W':
+		case 'Y': {
+			/* PID gains (task 36), 0..PID_LIMIT: persisted and applied to both
 		 * live loops immediately (pid_Init also resets the integrator).
 		 * The fields are contiguous int8 in g_cfg and in EEPROM (static
 		 * asserts below), so A/B/C -> 0/1/2 and U/W/Y -> 3/4/5: the ASCII
 		 * distance maps straight onto the field index. */
-		uint8_t idx;
+			uint8_t idx;
 
-		if (cmd <= 'C')
-			idx = (uint8_t)(cmd - 'A');
-		else
-			idx = (uint8_t)(3u + ((cmd - 'U') >> 1));
-		if (AsciiToU16(arg, &value) && value <= PID_LIMIT) {
-			*(&g_cfg.ldP + idx) = (int8_t)value;
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-			PidApply();
-			UartSendP(cli_ok);
-			return;
+			if (cmd <= 'C')
+				idx = (uint8_t)(cmd - 'A');
+			else
+				idx = (uint8_t)(3u + ((cmd - 'U') >> 1));
+			if (AsciiToU16(arg, &value) && value <= PID_LIMIT) {
+				*(&g_cfg.ldP + idx) = (int8_t)value;
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				PidApply();
+				UartSendP(cli_ok);
+				return;
+			}
+			break;
 		}
-		break;
-	}
-	default:
-		break;
+		default:
+			break;
 	}
 	UartSendP(cli_err);
 }

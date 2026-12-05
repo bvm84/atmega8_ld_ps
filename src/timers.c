@@ -34,8 +34,7 @@ ISR(TIMER0_OVF_vect) {
 /* Wrap-safe: callers must use only unsigned differences (now - before). */
 uint32_t st_millis(void) {
 	uint32_t m;
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-	{
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
 		m = st_timer0_millis;
 	}
 	return m;
@@ -43,8 +42,7 @@ uint32_t st_millis(void) {
 /* Raised in the Timer0 ISR only, cleared here only: no lost tick. */
 uint8_t st_tick(void) {
 	uint8_t tick;
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-	{
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
 		tick = st_controlTick;
 		st_controlTick = 0;
 	}

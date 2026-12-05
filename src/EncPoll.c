@@ -9,7 +9,7 @@
  Иначе при вращении вправо значения уменьшались, а надо чтобы увеличивались.
  Также  EncoderButton теперь переключает режим отображения
 
- */ 
+ */
 #include "board.h"
 /* The agree-mask implementation below is the N=2 case only; keep the board.h
  * knob and the code in sync (add per-pin counters if this ever needs >2). */
@@ -23,8 +23,7 @@ static uint8_t EncoderValue = 1;
 
 //void inline button_change_state(void);
 
-const int8_t EncState[] PROGMEM =
-{
+const int8_t EncState[] PROGMEM = {
 	0, 1, -1, 0,
 	-1, 0, 0, 1,
 	1, 0, 0, -1,
@@ -65,7 +64,8 @@ uint8_t encoder_scan(void) {
 	static uint8_t stableLevel;
 	static uint8_t rawPrev;
 	const uint8_t raw = (uint8_t)((PIN(ENCPOLL_PORT) &
-		((1<<ENCPOLL_A_PIN)|(1<<ENCPOLL_B_PIN)))>>3);
+				       ((1 << ENCPOLL_A_PIN) | (1 << ENCPOLL_B_PIN))) >>
+				      3);
 
 	/* N=2 per-pin persistence: a bit is accepted only when the last two raw
 	 * samples agree; a bit that just changed keeps its old stable value.

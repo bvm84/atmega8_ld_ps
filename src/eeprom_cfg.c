@@ -18,8 +18,7 @@
 
 EepromCfgData g_cfg;
 
-static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len)
-{
+static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len) {
 	uint8_t crc = 0;
 
 	while (p_len--) {
@@ -33,8 +32,7 @@ static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len)
 
 /* Read the packed record byte by byte: the struct is packed, but reading
  * through avr-libc keeps this valid even if the linker ever misaligns it. */
-static void cfg_read_raw(EepromCfg *p_raw)
-{
+static void cfg_read_raw(EepromCfg *p_raw) {
 	uint8_t *p = (uint8_t *)p_raw;
 
 	for (uint8_t i = 0; i < sizeof(*p_raw); i++)
@@ -44,8 +42,7 @@ static void cfg_read_raw(EepromCfg *p_raw)
 /* Per-unit load-time clamp: a stale record must not disable an interlock
  * (0) and must not exceed the physical range. The defaults already sit
  * inside these bands, so CfgLoad() can clamp uniformly. */
-static uint16_t cfg_clamp(uint16_t p_value, uint16_t p_min, uint16_t p_max)
-{
+static uint16_t cfg_clamp(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
 	if (p_value < p_min) return p_min;
 	if (p_value > p_max) return p_max;
 	return p_value;
@@ -53,15 +50,13 @@ static uint16_t cfg_clamp(uint16_t p_value, uint16_t p_min, uint16_t p_max)
 
 /* PID gains are int8 in EEPROM: a negative or oversized value must not reach
  * pid_Init() (P+1 / I+1 are the divisors). */
-static int8_t cfg_clamp_pid(int8_t p_value)
-{
+static int8_t cfg_clamp_pid(int8_t p_value) {
 	if (p_value < 0) return 0;
 	if (p_value > PID_LIMIT) return PID_LIMIT;
 	return p_value;
 }
 
-static void cfg_defaults(void)
-{
+static void cfg_defaults(void) {
 	g_cfg.maxLdI = LD_MAX_CURRENT_MA;
 	g_cfg.maxLdV = LD_MAX_VOLTAGE_MV;
 	g_cfg.ldThreshold = 0;
@@ -80,8 +75,7 @@ static void cfg_defaults(void)
 	g_cfg.valid = 0;
 }
 
-void CfgLoad(void)
-{
+void CfgLoad(void) {
 	EepromCfg raw;
 
 	cfg_read_raw(&raw);
@@ -112,19 +106,22 @@ void CfgLoad(void)
 				      FAN_SETPOINT_LIMIT_MAX_C);
 	/* fanMinDuty is 8-bit: clamp it in 8-bit arithmetic (cfg_clamp is 16-bit). */
 	uint8_t minDuty = raw.fanMinDuty;
-	if (minDuty < FAN_DUTY_LIMIT_MIN) minDuty = FAN_DUTY_LIMIT_MIN;
-	else if (minDuty > FAN_DUTY_LIMIT_MAX) minDuty = FAN_DUTY_LIMIT_MAX;
+	if (minDuty < FAN_DUTY_LIMIT_MIN)
+		minDuty = FAN_DUTY_LIMIT_MIN;
+	else if (minDuty > FAN_DUTY_LIMIT_MAX)
+		minDuty = FAN_DUTY_LIMIT_MAX;
 	g_cfg.fanMinDuty = minDuty;
 	/* Encoder step (v5) is 8-bit: clamp it in 8-bit arithmetic too. */
 	uint8_t encStep = raw.encStepMa;
-	if (encStep < LD_ENC_STEP_MA_MIN) encStep = LD_ENC_STEP_MA_MIN;
-	else if (encStep > LD_ENC_STEP_MA_MAX) encStep = LD_ENC_STEP_MA_MAX;
+	if (encStep < LD_ENC_STEP_MA_MIN)
+		encStep = LD_ENC_STEP_MA_MIN;
+	else if (encStep > LD_ENC_STEP_MA_MAX)
+		encStep = LD_ENC_STEP_MA_MAX;
 	g_cfg.encStepMa = encStep;
 	g_cfg.valid = 1;
 }
 
-void CfgSave(uint16_t maxLdI, uint16_t maxLdV)
-{
+void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
 	EepromCfg raw;
 	const uint8_t *p = (const uint8_t *)&raw;
 

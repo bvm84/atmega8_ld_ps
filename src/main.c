@@ -6,8 +6,8 @@
 #include <avr/interrupt.h>
 extern uint8_t SCR_D[SCR_SIZE];
 static struct PID_DATA pidData; //структура ПИД
-static struct PID_DATA pidTec;  //ПИД петли TEC (пельтье), свои коэффициенты
-static struct PID_DATA pidFan;  //ПИД вентилятора (задача 41), NTC1, PC3 ШИМ
+static struct PID_DATA pidTec; //ПИД петли TEC (пельтье), свои коэффициенты
+static struct PID_DATA pidFan; //ПИД вентилятора (задача 41), NTC1, PC3 ШИМ
 /* Task 36: both loops take their gains from the loaded g_cfg (EEPROM v3),
  * never from the static board.h constants. Called after every CLI gain
  * change too: pid_Init() also recomputes maxError/maxSumError and resets the
@@ -108,8 +108,7 @@ void display_out(uint16_t value) {
 		if (tmp[1] == 0) tmp[1] = DISP_GLYPH_BLANK;
 	}
 	/* Мультиплекс читает SCR_D из ISR: меняем кадр целиком, без разрывов. */
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-	{
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
 		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = tmp[i];
 	}
 	shownValue = value;
@@ -159,10 +158,11 @@ static void ramp_tec_setpoint(void) {
  * не трогается мультиплексом (seg_isr маскирует PB6/PB7), поэтому достаточно
  * PORTB-latch. ATOMIC: ISR тоже read-modify-write-ит PORTB (катоды/ШИМ). */
 static void dp_set(uint8_t p_on) {
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-	{
-		if (p_on) SB(PORTB, PB0);
-		else CB(PORTB, PB0);
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+		if (p_on)
+			SB(PORTB, PB0);
+		else
+			CB(PORTB, PB0);
 	}
 }
 /* LONG в CONTROL: LD <-> TEC. При возврате в LD абсолютная шкала энкодера
@@ -204,7 +204,9 @@ static void tec_pwm(uint8_t duty) {
 			CB(TCCR1A, COM1B1);
 			/* The latch itself is forced to 0 (atomically: the segment
 			 * ISR read-modify-writes PORTB for the CA2/CA3 cathodes). */
-			ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { CB(PORTB, PB2); }
+			ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
+				CB(PORTB, PB2);
+			}
 		}
 		OCR1BH = 0;
 		OCR1BL = 0;
@@ -328,22 +330,21 @@ static void apply_set_max(uint8_t state, uint8_t enc) {
 	}
 	display_out((uint16_t)value);
 }
-int main(void)
-{
+int main(void) {
 	uint8_t encValue = 1;
 	uint8_t btnEvent = BUTTON_NO_PRESS;
-	adc_cb adcCurrentValues = {0, 0, 0, 0};
+	adc_cb adcCurrentValues = { 0, 0, 0, 0 };
 	//initiate ports
-	DDRD=0xFC; //PD2..PD6 сегменты + PD7 CA1; PD0/PD1 = UART (входы, без pull-up)
-	DDRB=0b11000111;
+	DDRD = 0xFC; //PD2..PD6 сегменты + PD7 CA1; PD0/PD1 = UART (входы, без pull-up)
+	DDRB = 0b11000111;
 	SB(DDRB, PB2); /* PB2 = OC1B (TEC PWM): выход, как и было в DDRB=0b11000111 */
 	//PB0 - dp (7-seg ), PB1 - PWM LD (OC1A), PB2 - TEC PWM (OC1B), PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
-	DDRC=0b11111000;//PC4/PC5 = сегменты d,e; PC3 = Fan PWM (бывш. NTC2); PC0-PC2 - ADC входы
+	DDRC = 0b11111000; //PC4/PC5 = сегменты d,e; PC3 = Fan PWM (бывш. NTC2); PC0-PC2 - ADC входы
 	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2 (свободен), PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
 	//AREF - 5v, or internal 2.56V
-	PORTD=0; // Ставим нули на семисегментнике; PD0/PD1 без pull-up
-	PORTB=0b00111000;// Ставим нули на семисегментнике
-	PORTC=0;
+	PORTD = 0; // Ставим нули на семисегментнике; PD0/PD1 без pull-up
+	PORTB = 0b00111000; // Ставим нули на семисегментнике
+	PORTC = 0;
 
 	/* WDT-гигиена и классификация ресета: прочитать и сбросить MCUCSR до
 	 * разрешения собаки. После WDT-ресета флаг WDRF остаётся взведённым, а
@@ -382,12 +383,12 @@ int main(void)
 	SB(TIMSK, TOIE0); // Enable timer0 overflow interrupt
 
 	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A LD PWM (COM1A1) only on a normal boot; WGM10=1, 8 бит. COM1B1 включается только внутри tec_pwm при duty>0 */
-	TCCR1B=0b00001001; //clocked from CLK=8MHZ WGM12=1
-	OCR1AH=0;
+	TCCR1B = 0b00001001; //clocked from CLK=8MHZ WGM12=1
+	OCR1AH = 0;
 	OCR1AL = abnormalBoot ? 0 : 127; /* abnormal: ЛД выключен до кнопки */
-	OCR1BH=0;
-	OCR1BL=0; /* TEC off: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
-	TCNT1=0;
+	OCR1BH = 0;
+	OCR1BL = 0; /* TEC off: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
+	TCNT1 = 0;
 	/* OCIE1A не нужен: ШИМ OC1A идёт от COM1A без ISR (иначе пустой ISR жёг ~25% CPU). */
 	TIMSK |= _BV(TOIE0);
 
@@ -423,8 +424,7 @@ int main(void)
 	 * поэтому дребезг контактов не может годами алиаситься в одну и ту же
 	 * фазу 1 мс-сэмплера (иначе пара разных 0.15 мс всплесков читалась
 	 * как устойчивый уровень). */
-	while(1)
-	{
+	while (1) {
 		if (adc_poll(&adcCurrentValues)) {
 			deviceCb.currentLdI = LD_MA(adcCurrentValues.adcLdI);
 			deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
@@ -433,7 +433,9 @@ int main(void)
 			 * внутри исправного диапазона термистора. */
 			const uint16_t ntcCounts = adcCurrentValues.adcTecTemp;
 			ntcOkLast = (uint8_t)((ntcCounts >= NTC_CNT_MIN &&
-					       ntcCounts <= NTC_CNT_MAX) ? 1u : 0u);
+					       ntcCounts <= NTC_CNT_MAX)
+						      ? 1u
+						      : 0u);
 			tecTempC = TEC_C(ntcCounts);
 			tecSampleSeen = 1; /* первый усреднённый пакет NTC получен */
 		}
@@ -485,7 +487,8 @@ int main(void)
 						int16_t s = (int16_t)deviceCb.setLdI +
 							    (int16_t)(d * (int16_t)g_cfg.encStepMa);
 
-						if (s < 1) s = 1;
+						if (s < 1)
+							s = 1;
 						else if (s > (int16_t)LD_ENC_MAX_MA)
 							s = (int16_t)LD_ENC_MAX_MA;
 						deviceCb.setLdI = (uint16_t)s;

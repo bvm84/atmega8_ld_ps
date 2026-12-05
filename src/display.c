@@ -9,11 +9,28 @@ inline static struct divmod10_t divmodu10(uint32_t n);
  * from leds7.h, so they follow the indicator polarity (common_anode) and the
  * harness decodes the very same values. */
 const uint8_t digits[] PROGMEM = {
-	d_0,d_1,d_2,d_3,d_4,d_5,d_6,d_7,d_8,d_9,
-	c_E, c_o, c_c, c_V, c_P, c_t, c_n, d_blank, c_dash,
+	d_0,
+	d_1,
+	d_2,
+	d_3,
+	d_4,
+	d_5,
+	d_6,
+	d_7,
+	d_8,
+	d_9,
+	c_E,
+	c_o,
+	c_c,
+	c_V,
+	c_P,
+	c_t,
+	c_n,
+	d_blank,
+	c_dash,
 };
 static uint8_t digit(uint8_t d) {
-	return pgm_read_byte(&digits[d]);	
+	return pgm_read_byte(&digits[d]);
 }
 static uint8_t segDigit;
 
@@ -36,8 +53,10 @@ void seg_isr(void) {
 	LCD_PORT_C = (uint8_t)((LCD_PORT_C & (uint8_t)~SEG_LOW_MASK) |
 			       (uint8_t)((segments & 0x03u) << 4));
 	LCD_PORT_1 = (uint8_t)((segments & 0xFCu) | (d == 0 ? _BV(7) : 0)); /* PD7 = CA1 */
-	if (d == 1) LCD_PORT_2 = (uint8_t)(pb | _BV(6)); /* PB6 = CA2 */
-	else if (d == 2) LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
+	if (d == 1)
+		LCD_PORT_2 = (uint8_t)(pb | _BV(6)); /* PB6 = CA2 */
+	else if (d == 2)
+		LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
 
 	d++;
 	if (d >= SCR_SIZE) d = 0;
@@ -63,17 +82,17 @@ inline static struct divmod10_t divmodu10(uint32_t n) {
 	res.quot >>= 3; // делим на 8
 	res.rem = (uint8_t)(n - ((res.quot << 1) + (qq & ~7ul))); // вычисляем остаток
 	// корректируем остаток и частное
-	if(res.rem > 9) {
+	if (res.rem > 9) {
 		res.rem -= 10;
 		res.quot++;
 	}
 	return res;
 }
-char * utoa_fast_div(uint32_t value, char * buffer) {	
-	uint8_t i=0;
+char *utoa_fast_div(uint32_t value, char *buffer) {
+	uint8_t i = 0;
 	buffer += SCR_SIZE;
-    // 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
-    //*--buffer = 0; //Завершающий нуль не нужен
+	// 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
+	//*--buffer = 0; //Завершающий нуль не нужен
 	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
 	while (i < SCR_SIZE) {
 		struct divmod10_t res = divmodu10(value);
@@ -118,8 +137,7 @@ void display_error_code(uint8_t deviceState) {
 			glyph[2] = DISP_GLYPH_C;
 			break;
 	}
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-	{
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
 		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = glyph[i];
 	}
 }

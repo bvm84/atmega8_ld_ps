@@ -7,9 +7,9 @@
 
 typedef struct adc_cb {
 	uint16_t adcLdI;
-    uint16_t adcLdV;
+	uint16_t adcLdV;
 	uint16_t adcTecTemp;
-    uint16_t adcTecI;
+	uint16_t adcTecI;
 } adc_cb;
 
 /* Start the free-running 4-channel chain (ADC ISR re-arms ADSC). */

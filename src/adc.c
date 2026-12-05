@@ -15,8 +15,8 @@
 static volatile uint32_t adcSums[N_CHANNELS];
 static volatile uint32_t adcBatch[N_CHANNELS];
 static volatile uint8_t AdcCounter; /* channel being converted now */
-static volatile uint8_t AdcPass;    /* completed 4-channel passes, 0..31 */
-static volatile uint8_t adcReady;   /* 32-pass average batch published */
+static volatile uint8_t AdcPass; /* completed 4-channel passes, 0..31 */
+static volatile uint8_t adcReady; /* 32-pass average batch published */
 
 void adc_init(void) {
 	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), ADC0
@@ -59,8 +59,7 @@ uint8_t adc_pending(void) {
 uint8_t adc_poll(adc_cb *out) {
 	uint32_t sums[N_CHANNELS];
 	uint8_t ready;
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
-	{
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
 		ready = adcReady;
 		if (ready) {
 			for (uint8_t i = 0; i < N_CHANNELS; i++) sums[i] = adcBatch[i];
