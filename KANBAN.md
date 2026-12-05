@@ -27,6 +27,13 @@
 - [x] 46. [FEAT][sleep] Главный цикл → событийный: sleep (ADC Noise Reduction через avr/sleep.h) между событиями; пробуждения: ADC-ISR (каждое преобразование, цепочка непрерывная — сон всегда корректно завершается), Timer0 (тик 1 кГц), RX-ISR. Классическая защита от гонки cli/sei/sleep_cpu (avrlibc-паттерн: cli; if (!events_pending) { sleep_enable; sei; sleep_cpu; sleep_disable } else sei). WDT кормится при каждом пробуждении (ADC-ISR ~4.6 кГц — запас огромный). Энкодер опрашивается на каждом пробуждении (≥4 кГц — лучше текущих 893 Гц). Харнесс: scenario_sleep (луп жив, тики 1 кГц идут, энкодер/CLI при «спящем» цикле работают, WDRF=0, сходимости целы) + все 28 зелёные. coder→reviewer.
 - [x] 47. [ФИНАЛ] Валидация 29/29, Readme/HARDWARE раздел «Сон» (метод-паттерн, пробуждения, анти-гонка, шум-мотивация), цифры. coder→reviewer.
 
+## TODO — спринт 9 «единообразие кода» (2026-12-06)
+- [x] 48. [TOOLING] cppcheck + clang-format (WSL): .clang-format под фактический стиль; Makefile таргеты lint/format; чистый базлайн (suppression с обоснованием). coder→reviewer.
+- [ ] 49. [STYLE] clang-format -i по src/include; .text байт-идентичен; .git-blame-ignore-revs. coder→reviewer.
+- [ ] 50. [DOXYGEN] Единые Doxygen-комментарии (рус., @file/@brief/@param/@return); шум убрать, недостающее добавить; Doxyfile + make doc. coder→reviewer.
+- [ ] 51. [NAMING] Имена к TODO-стилю; синхрон ELF-символов харнесса. coder→reviewer.
+- [ ] 52. [ФИНАЛ] Валидация 29/29, доки, коммит. coder→reviewer.
+
 ## BACKLOG (не блокирует)
 - Настройка TEC-ПИД по железу (P=8/I=2/D=0 — стартовые); калибровки NTC/тока/напряжения по реальному стенду (теперь — через CLI A/B/C/U/W/Y без перепрошивки).
 - Реверс пелтье (нагрев) — потребуется доп. пин (кандидат PB0/dp, задокументировано в HARDWARE.md).

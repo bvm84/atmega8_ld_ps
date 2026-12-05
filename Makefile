@@ -96,6 +96,27 @@ size: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 sim-test: $(OBJ_DIR)/$(TARG).elf
 	wsl -d Ubuntu -e bash -lc "cd /mnt/c/code/atmega8_ld_ps && gcc -O2 -Wall -Wextra test/sim/harness.c -I/usr/local/include/simavr -o test/sim/harness $$HOME/simavr/simavr/obj-x86_64-linux-gnu/libsimavr.a -lelf -lm -lpthread && ./test/sim/harness output/main.elf"
 
+# Единообразие кода (задача 48): инструменты стоят в WSL Ubuntu, поэтому
+# таргеты идут через `wsl -d Ubuntu -e bash -lc`. Путь проекта переводится
+# wslpath-ом из $(CURDIR) — без второго хардкода /mnt/c/....
+# lint — cppcheck, конфигурация под AVR:
+#   * реальные заголовки avr-gcc (иначе ADMUX/ISR/PROGMEM — «unknown»);
+#   * missingIncludeSystem — системные include-ы анализу не нужны;
+#   * syntaxError:pgmspace.h — cppcheck не разбирает named-register asm
+#     (`register const char *__r24 __asm("24")`) в avr-libc; это не наш код.
+# check-level=exhaustive — полный поток значений (код маленький, спешить некуда).
+# Базлайн задачи 48 — 0 находок. Новые находки = регресс, чинить по месту
+# (или inline-suppr в коде с обоснованием, Makefile-only suppress — только
+# для доказанных ложных срабатываний на AVR).
+LINT_AVR_INC = /mnt/c/code/avr-gcc-16.1.0-x64-windows/avr/include
+lint:
+	wsl -d Ubuntu -e bash -lc "cd $$(wslpath '$(CURDIR)') && cppcheck --enable=warning,style,performance,portability --check-level=exhaustive --std=c99 --language=c --inline-suppr --error-exitcode=1 --suppress=missingIncludeSystem --suppress=syntaxError:pgmspace.h -D__AVR_ATmega8__ -DF_CPU=$(F_CPU) -DFW_VERSION='\"$(FW_VERSION)\"' -I $(LINT_AVR_INC) -I include src/"
+
+# format — clang-format по .clang-format в корне (стиль = фактический стиль
+# проекта, задача 48). ВНИМАНИЕ: правит файлы на месте; задача 49.
+format:
+	wsl -d Ubuntu -e bash -lc "cd $$(wslpath '$(CURDIR)') && clang-format -i src/*.c include/*.h"
+
 flash: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 #	$(DUDE) -c $(PROG) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe1:m -U hfuse:w:0xd9:m
 # lfuse = 0x82 = 1000 0010 (ATmega8, fuse запрограммирован = 0):
@@ -110,4 +131,4 @@ flash: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 #	$(DUDE) -c $(PROG) -P $(PORT) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 #avrdude -c ft232r -B0.666 -p atmega8 - -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 
-.PHONY: all test clean flash sim-test size gccversion
+.PHONY: all test clean flash sim-test size gccversion lint format

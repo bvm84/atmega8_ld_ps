@@ -1,0 +1,70 @@
+# ---------------------------------------------------------------------------
+# clang-format для прошивки ATmega8 (C99, AVR).
+# Конфиг описывает УЖЕ СЛОЖИВШИЙСЯ стиль проекта (табы, K&R, выравнивание
+# указателей вправо) — задача 48. Цель: `make format` (задача 49) даёт
+# минимальный дифф и байт-идентичный .text.
+# ---------------------------------------------------------------------------
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++03
+
+# Отступы: один уровень = одна табуляция шириной 8 (как в src/*.c).
+IndentWidth: 8
+TabWidth: 8
+UseTab: ForContinuationAndIndentation
+ContinuationIndentWidth: 8
+IndentCaseLabels: true
+IndentPPDirectives: None
+
+# Скобки: K&R / Attach — `void f(void) {`, `if (...) {`, `} else {`.
+BreakBeforeBraces: Attach
+BraceWrapping:
+  AfterFunction: false
+  AfterControlStatement: false
+  AfterClass: false
+  AfterStruct: false
+  AfterEnum: false
+  AfterUnion: false
+  BeforeElse: false
+  BeforeCatch: false
+  SplitEmptyFunction: false
+
+# Указатели: `char *p`, `const uint8_t *p_data` (пробел перед `*`).
+PointerAlignment: Right
+ReferenceAlignment: Right
+
+# Пробелы и короткие конструкции как в коде.
+SpaceBeforeParens: ControlStatements
+SpaceAfterCStyleCast: false
+SpaceBeforeSquareBrackets: false
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortCaseLabelsOnASingleLine: false
+
+# Переносы: сохраняем существующие длинные строки/комментарии без реформата.
+ColumnLimit: 0
+ReflowComments: false
+AlignAfterOpenBracket: Align
+AlignOperands: Align
+BreakBeforeBinaryOperators: None
+BinPackArguments: true
+BinPackParameters: true
+
+# includes: порядок в проекте осмысленный (сначала "board.h"), не сортируем.
+SortIncludes: Never
+IncludeBlocks: Preserve
+
+# Выравнивание #define-групп по столбцу не навязываем (в коде оно местами
+# есть, местами нет — единый вид даст задача 49).
+AlignConsecutiveMacros: None
+AlignTrailingComments: false
+Cpp11BracedListStyle: false
+
+# Мелочи: не трогаем пустые строки, не добавляем/не убираем пробелы в макросах.
+MaxEmptyLinesToKeep: 2
+KeepEmptyLinesAtTheStartOfBlocks: false
+SpaceInEmptyBlock: false
+InsertBraces: false
+RemoveParentheses: Leave
