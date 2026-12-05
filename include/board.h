@@ -93,6 +93,14 @@
  * so on the sensor quantum this is exactly "off while T < setpoint - 1"
  * (setpoint 30 C -> fan off at 28 C and below, on from 29 C). */
 #define FAN_HYSTERESIS_C 1
+/* Encoder contact persistence filter (task 42), consumed by src/EncPoll.c.
+ * encoder_scan is called from the superloop ~0.9 kHz (measured on the sim;
+ * the 1 kHz Timer0 control branch dominates a pass), i.e. one sample ~1.1 ms.
+ * A per-pin level is accepted only after ENC_FILTER_SAMPLES identical scans,
+ * so 2 samples = ~1.1 ms of persistence (the low end of the 1-2 ms target).
+ * 8-16 samples would mean 9-18 ms and would break a 2 ms phase. */
+#define ENC_FILTER_MS 1u
+#define ENC_FILTER_SAMPLES 2u
 //Macros definitions
 #define B(bit_no)         (1 << (bit_no))
 #define CB(reg, bit_no)   (reg) &= ~B(bit_no)

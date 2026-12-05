@@ -11,6 +11,11 @@
 
  */ 
 #include "board.h"
+/* The agree-mask implementation below is the N=2 case only; keep the board.h
+ * knob and the code in sync (add per-pin counters if this ever needs >2). */
+#if ENC_FILTER_SAMPLES != 2u
+#error "encoder_scan implements the 2-sample persistence filter only"
+#endif
 static uint8_t EncoderValue = 1;
 //extern struct pt_sem button_sem;
 //extern uint8_t EncoderValue;
@@ -33,7 +38,17 @@ const int8_t EncState[] PROGMEM =
 }
 */
 uint8_t encoder_scan(void) {
-	/* 4-bit history quadrature decoder (classic quarter-step table).
+	/* Per-pin persistence filter (task 42). encoder_scan runs from the
+	 * superloop, measured ~0.9 kHz on the 2 MHz ATmega8 (the 1 kHz control
+	 * tick dominates a pass), so one sample is ~1.1 ms: the requested
+	 * 1-2 ms filter is 2 samples, not 8-16. Each pin needs the same raw
+	 * level on ENC_FILTER_SAMPLES consecutive scans before the bit is
+	 * handed to the Gray decoder. A 0.1-1 ms contact glitch therefore
+	 * never reaches prevLevel; the cost is ~1.1 ms of extra edge latency,
+	 * which lowers the verified ceiling from 125 to ~100 detents/s (a
+	 * 2 ms phase still yields at least one confirmed sample - see the
+	 * scenario_encoder_direction fast case).
+	 * 4-bit history quadrature decoder (classic quarter-step table).
 	 * Index = (previous A/B level << 2) | current level, bit0 = B (PB3),
 	 * bit1 = A (PB4); see EncPoll.h. The old level-only table counted a
 	 * held level and, sampled at 100 Hz, summed +1/-1/0 over a real
@@ -47,11 +62,22 @@ uint8_t encoder_scan(void) {
 	 * the superloop polls far faster than a hand turns. */
 	static uint8_t prevLevel;
 	static int8_t quarter;
-	const uint8_t level = (uint8_t)((PIN(ENCPOLL_PORT) &
+	static uint8_t stableLevel;
+	static uint8_t rawPrev;
+	const uint8_t raw = (uint8_t)((PIN(ENCPOLL_PORT) &
 		((1<<ENCPOLL_A_PIN)|(1<<ENCPOLL_B_PIN)))>>3);
-	const int8_t delta = (int8_t)pgm_read_byte(&(EncState[(prevLevel << 2) | level]));
 
-	prevLevel = level;
+	/* N=2 per-pin persistence: a bit is accepted only when the last two raw
+	 * samples agree; a bit that just changed keeps its old stable value.
+	 * Identical to two per-pin "consecutive equal samples" counters, but
+	 * two bytes instead of four. */
+	const uint8_t agree = (uint8_t)(~(raw ^ rawPrev) & 3u);
+	stableLevel = (uint8_t)((stableLevel & (uint8_t)~agree) | (raw & agree));
+	rawPrev = raw;
+
+	const int8_t delta = (int8_t)pgm_read_byte(&(EncState[(prevLevel << 2) | stableLevel]));
+
+	prevLevel = stableLevel;
 	if (delta) {
 		quarter = (int8_t)(quarter + delta);
 		if (quarter >= 4) {

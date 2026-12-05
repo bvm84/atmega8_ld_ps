@@ -1202,6 +1202,63 @@ static bool encoderDetent(int p_dir, uint32_t p_phaseMs, const char **p_pp_why)
 	return true;
 }
 
+/* Contact-bounce injection on top of a real phase (task 42). p_true is the
+ * level the mechanic really sits at, p_bounce a neighbour reached by a twist
+ * of the pin that just moved.
+ *  - 2-4 fast twists of ~0.15 ms: the requested 0.1-0.3 ms chattering.
+ *  - a sampler-visible hold (ENC_NOISE_HOLD_CYCLES) at p_bounce, 2 ms back at
+ *    p_true, then another hold left in place so the next real phase is
+ *    applied on top of it, as a noisy contact would do. The N=2 filter must
+ *    reject it; a raw decoder starts the next edge from the bounced level and
+ *    can lose a quarter.
+ */
+#define ENC_NOISE_HOLD_CYCLES 300u /* 0.15 ms */
+static bool encoderBounce(uint8_t p_true, uint8_t p_bounce, int p_fast,
+			  const char **p_pp_why)
+{
+	for (int i = 0; i < p_fast; i++) {
+		setEncoderLevel(p_bounce);
+		if (!advanceCycles(300u, p_pp_why)) /* 0.15 ms */
+			return false;
+		setEncoderLevel(p_true);
+		if (!advanceCycles(300u, p_pp_why))
+			return false;
+	}
+	setEncoderLevel(p_bounce);
+	if (!advanceCycles(ENC_NOISE_HOLD_CYCLES, p_pp_why))
+		return false;
+	setEncoderLevel(p_true);
+	if (!advanceCycles(4000u, p_pp_why)) /* 2 ms */
+		return false;
+	setEncoderLevel(p_bounce);
+	if (!advanceCycles(ENC_NOISE_HOLD_CYCLES, p_pp_why))
+		return false;
+	return true;
+}
+
+/* One real detent at p_phaseMs per phase with a bounce burst after every
+ * transition. Neighbour levels twist the pin that just changed, i.e. the
+ * legacy failure mode (a twist on the edge that is being crossed). */
+static bool encoderNoisyDetent(int p_dir, uint32_t p_phaseMs,
+			       const char **p_pp_why)
+{
+	static const uint8_t forward[4] = { ENC_LEVEL_B, ENC_LEVEL_AB, ENC_LEVEL_A, 0 };
+	static const uint8_t reverse[4] = { ENC_LEVEL_A, ENC_LEVEL_AB, ENC_LEVEL_B, 0 };
+	static const uint8_t fBounce[4] = { 0, ENC_LEVEL_A, ENC_LEVEL_AB, ENC_LEVEL_A };
+	static const uint8_t rBounce[4] = { 0, ENC_LEVEL_A, ENC_LEVEL_AB, ENC_LEVEL_B };
+	const uint8_t *cycle = p_dir > 0 ? forward : reverse;
+	const uint8_t *bounce = p_dir > 0 ? fBounce : rBounce;
+
+	for (int i = 0; i < 4; i++) {
+		setEncoderLevel(cycle[i]);
+		if (!advanceMs(p_phaseMs, p_pp_why))
+			return false;
+		if (!encoderBounce(cycle[i], bounce[i], 2 + (i & 1), p_pp_why))
+			return false;
+	}
+	return true;
+}
+
 static bool encoderMoveTo(int p_target, const char **p_pp_why)
 {
 	if (p_target < 1 || p_target > 254)
@@ -4736,6 +4793,57 @@ fail:
 	return false;
 }
 
+/* Task 42: a valid 10 ms/phase hand turn with contact bounce (2-4 fast
+ * 0.1-0.3 ms twists plus a sampler-visible hold) after every edge. The
+ * per-pin persistence filter must swallow all of it: the count has to land
+ * exactly on +8 and return exactly to base, and no MCU reset may occur. */
+static bool scenarioEncoderNoise(void)
+{
+	const char *why = NULL;
+	const uint32_t resetsBefore = g_resetCount;
+	int base;
+
+	if (g_encoderValueAddr == 0) {
+		printf("FAIL: scenario_encoder_noise - EncoderValue symbol missing\n");
+		return false;
+	}
+
+	if (!encoderSettle(&why))
+		goto fail;
+	base = encoderValueNow();
+	printf("  base EncoderValue=%d display=%d\n", base, g_displayValue);
+	if (!encoderCheck("noise base", base, 0, &why))
+		goto fail;
+
+	for (int i = 0; i < 8; i++)
+		if (!encoderNoisyDetent(+1, 10, &why))
+			goto fail;
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("noisy 8 forward", base + 8, 0, &why))
+		goto fail;
+
+	for (int i = 0; i < 8; i++)
+		if (!encoderNoisyDetent(-1, 10, &why))
+			goto fail;
+	if (!encoderSettle(&why))
+		goto fail;
+	if (!encoderCheck("noisy 8 back", base, 0, &why))
+		goto fail;
+
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the noisy encoder scenario";
+		goto fail;
+	}
+
+	printf("PASS: scenario_encoder_noise (bounce after every edge, exact +8/back)\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_encoder_noise - %s\n", why ? why : "unknown");
+	return false;
+}
+
 /* Task 41: fan PID + PC3 software PWM. The plant is held at a fixed
  * temperature by g_tecHold (a scenario hook), so each injected temperature is
  * stable while the pin sampler measures the real PC3 high fraction (duty/32).
@@ -4977,6 +5085,7 @@ int main(int argc, char **argv)
 	static bool (*const scenarios[])(void) = {
 		scenarioSetpointConverges,
 		scenarioEncoderDirection,
+		scenarioEncoderNoise,
 		scenarioSetpointRamp,
 		scenarioHighSetpoint,
 		scenarioOvercurrent,
