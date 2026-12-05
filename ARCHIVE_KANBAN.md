@@ -1,5 +1,14 @@
 # ARCHIVE_KANBAN
 
+## Спринт 5 «TEC-контур пелтье» (2026-12-05/06 — закрыт)
+Пайплайн: coder→reviewer, 5/5 PASSED (задача 28 — после REJECTED: инверсия битов TCCR1A убила аппаратный ШИМ ЛД (PB1 намертво 0, доказано сэмплами пина) — починено + добавлены пин-уровневые PWM-проверки харнесса, теперь регресс ловится автоматически).
+- [x] 27. [NTC] TEC_C=(cnt−262)/10 (512→25°C), диапазон валидности 100..900; интерлоки Etn (отказ датчика, гейт первого ADC-батча) и Eot (перегрев ЛД); глифы Etn/Eot; порядок OC→OPEN→OV→EOT→ETN.
+- [x] 28. [TEC PID] Второй PID (10 Гц, P8/I2/D0, integral separation ±1°C, анти-windup, сброс по фронту датчика) → OC1B (контур всегда активен, жив при ошибках ЛД; «выкл»=снятие COM1B без спайков); модель пелтье 1-го порядка в харнессе; сходимость 35→25°C.
+- [x] 29. [modes+EEPROM v2] magic 0xA6, 14Б: +tecSetpoint@7/tecMaxDuty@9/tecMaxTemp@11 (клампы 5..60/1..255/30..80), v1→дефолты; toggle LONG-кнопкой/CLI O, dp=индикатор TEC, TEC-slew 2°C/с, энкодер-дельта; LD-уставка не прыгает при возврате.
+- [x] 30. [CLI ext] G<5..60> (EEPROM сразу), K<1..255>/J<30..80>, O; R-хвост X<set>H<duty>B<temp> (B знаковая, минус end-to-end); асимметрия live-энкодер vs G-сохранение задокументирована.
+- [x] 31. [финал] Readme/HARDWARE синхронизированы (TEC «реализовано», полная справка CLI, 19 сценариев); make clean+B: 0/0.
+- Итог проекта: **19/19 сценариев PASS** (setpoint_converges/ramp/high, overcurrent, wdt_alive, button_setmax, ld_open, tec_sensor_fault, ld_overtemp, overvoltage, wdrf_clear, uart_transport, cli_commands, cli_tec, eeprom_defaults, eeprom_v2, tec_converges, tec_antireset, mode_toggle); **flash 5924/8192 (72%), RAM 264Б**; 0 ошибок/0 предупреждений.
+
 ## Спринт 4 «UART CLI + пин-ремап» (2026-12-05 — закрыт)
 Решение по пинам (пользователь): ERROR_IN не нужен → PB2/OC1B под ШИМ пелтье; PC4/PC5 свободны → туда переброшены 2 сегмента (e/d), PD0/PD1 → UART. Дисплей+энкодер+UART одновременно.
 Пайплайн: coder→reviewer, 6/6 PASSED (задача 26 — после REJECTED: 3 фактические ошибки доков, исправлены).
