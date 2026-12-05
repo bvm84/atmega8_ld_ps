@@ -53,7 +53,9 @@ static const char cli_err[] PROGMEM = "ER\n";
  * поэтому 5+ цифр отвергаем без риска переполнения uint16_t. */
 #define CLI_DIGITS_MAX 4u
 
-static char cliOut[56];
+/* 64 B: longest R-report is ~55 chars, headroom for future fields.
+ * cli_putc() clamps at sizeof(cliOut), so overlong builds truncate safely. */
+static char cliOut[64];
 static uint8_t cliLen;
 
 static void cli_putc(char p_c) {

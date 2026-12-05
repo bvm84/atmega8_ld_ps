@@ -7,7 +7,7 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, ALLOC, LOAD, READONLY, CODE
   1 .data         0000000c  00800060  0000197e  00001a12  2**0
                   CONTENTS, ALLOC, LOAD, DATA
-  2 .bss          00000119  0080006c  0080006c  00001a1e  2**0
+  2 .bss          00000121  0080006c  0080006c  00001a1e  2**0
                   ALLOC
   3 .comment      00000012  00000000  00000000  00001a1e  2**0
                   CONTENTS, READONLY
@@ -15,21 +15,21 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, READONLY, OCTETS
   5 .debug_aranges 00000348  00000000  00000000  00001a70  2**3
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  6 .debug_info   00003c82  00000000  00000000  00001db8  2**0
+  6 .debug_info   00003c83  00000000  00000000  00001db8  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  7 .debug_abbrev 0000190c  00000000  00000000  00005a3a  2**0
+  7 .debug_abbrev 0000190c  00000000  00000000  00005a3b  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  8 .debug_line   0000495a  00000000  00000000  00007346  2**0
+  8 .debug_line   0000495b  00000000  00000000  00007347  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  9 .debug_frame  00000578  00000000  00000000  0000bca0  2**2
+  9 .debug_frame  00000578  00000000  00000000  0000bca4  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 10 .debug_str    00000ba8  00000000  00000000  0000c218  2**0
+ 10 .debug_str    00000ba8  00000000  00000000  0000c21c  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 11 .debug_line_str 000001dd  00000000  00000000  0000cdc0  2**0
+ 11 .debug_line_str 000001dd  00000000  00000000  0000cdc4  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 12 .debug_loclists 00001ad7  00000000  00000000  0000cf9d  2**0
+ 12 .debug_loclists 00001ad7  00000000  00000000  0000cfa1  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 13 .debug_rnglists 00000377  00000000  00000000  0000ea74  2**0
+ 13 .debug_rnglists 00000377  00000000  00000000  0000ea78  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
 
 Disassembly of section .text:
@@ -135,7 +135,7 @@ Disassembly of section .text:
       a8:	1d 92       	st	X+, r1
 
 000000aa <.Loc.5>:
-      aa:	a5 38       	cpi	r26, 0x85	; 133
+      aa:	ad 38       	cpi	r26, 0x8D	; 141
 
 000000ac <.Loc.6>:
       ac:	b2 07       	cpc	r27, r18
@@ -1397,15 +1397,15 @@ void display_out(uint16_t value) {
 000005ec <.LBB110>:
 		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = tmp[i];
      5ec:	99 81       	ldd	r25, Y+1	; 0x01
-     5ee:	90 93 82 01 	sts	0x0182, r25	; 0x800182 <SCR_D>
+     5ee:	90 93 8a 01 	sts	0x018A, r25	; 0x80018a <SCR_D>
 
 000005f2 <.Loc.139>:
      5f2:	9a 81       	ldd	r25, Y+2	; 0x02
-     5f4:	90 93 83 01 	sts	0x0183, r25	; 0x800183 <SCR_D+0x1>
+     5f4:	90 93 8b 01 	sts	0x018B, r25	; 0x80018b <SCR_D+0x1>
 
 000005f8 <.Loc.143>:
      5f8:	9b 81       	ldd	r25, Y+3	; 0x03
-     5fa:	90 93 84 01 	sts	0x0184, r25	; 0x800184 <SCR_D+0x2>
+     5fa:	90 93 8c 01 	sts	0x018C, r25	; 0x80018c <SCR_D+0x2>
 
 000005fe <.LBB111>:
     SREG = *__s;
@@ -3816,8 +3816,8 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV)
     100c:	08 95       	ret
 
 0000100e <cli_putc>:
-
-static char cliOut[56];
+ * cli_putc() clamps at sizeof(cliOut), so overlong builds truncate safely. */
+static char cliOut[64];
 static uint8_t cliLen;
 
 static void cli_putc(char p_c) {
@@ -3825,7 +3825,7 @@ static void cli_putc(char p_c) {
     100e:	e0 91 0a 01 	lds	r30, 0x010A	; 0x80010a <cliLen>
 
 00001012 <.Loc.3>:
-    1012:	e8 33       	cpi	r30, 0x38	; 56
+    1012:	e0 34       	cpi	r30, 0x40	; 64
     1014:	40 f4       	brcc	.+16     	; 0x1026 <.L1>
 
 00001016 <.Loc.4>:
@@ -4915,7 +4915,7 @@ ISR(USART_RXC_vect) {
 
 00001454 <.LVL1>:
 	const uint8_t next = (uint8_t)((uartHead + 1u) & UART_RX_RING_MASK);
-    1454:	80 91 60 01 	lds	r24, 0x0160	; 0x800160 <uartHead>
+    1454:	80 91 68 01 	lds	r24, 0x0168	; 0x800168 <uartHead>
     1458:	8f 5f       	subi	r24, 0xFF	; 255
 
 0000145a <.Loc.21>:
@@ -4923,7 +4923,7 @@ ISR(USART_RXC_vect) {
 
 0000145c <.LVL2>:
 	if (next == uartTail) return; /* full: младший байт отбрасываем */
-    145c:	20 91 5f 01 	lds	r18, 0x015F	; 0x80015f <uartTail>
+    145c:	20 91 67 01 	lds	r18, 0x0167	; 0x800167 <uartTail>
 
 00001460 <.Loc.24>:
     1460:	28 17       	cp	r18, r24
@@ -4931,17 +4931,17 @@ ISR(USART_RXC_vect) {
 
 00001464 <.Loc.25>:
 	uartRing[uartHead] = c;
-    1464:	e0 91 60 01 	lds	r30, 0x0160	; 0x800160 <uartHead>
+    1464:	e0 91 68 01 	lds	r30, 0x0168	; 0x800168 <uartHead>
     1468:	f0 e0       	ldi	r31, 0x00	; 0
 
 0000146a <.Loc.27>:
-    146a:	ef 59       	subi	r30, 0x9F	; 159
+    146a:	e7 59       	subi	r30, 0x97	; 151
     146c:	fe 4f       	sbci	r31, 0xFE	; 254
     146e:	90 83       	st	Z, r25
 
 00001470 <.Loc.28>:
 	uartHead = next;
-    1470:	80 93 60 01 	sts	0x0160, r24	; 0x800160 <uartHead>
+    1470:	80 93 68 01 	sts	0x0168, r24	; 0x800168 <uartHead>
 
 00001474 <.L6>:
 }
@@ -4960,16 +4960,16 @@ ISR(USART_RXC_vect) {
 
 00001484 <UartPollLine>:
 	while (uart_pop(&c)) {
-    1484:	e0 91 45 01 	lds	r30, 0x0145	; 0x800145 <uartLineLen>
-    1488:	90 91 44 01 	lds	r25, 0x0144	; 0x800144 <uartLineOverflow>
+    1484:	e0 91 4d 01 	lds	r30, 0x014D	; 0x80014d <uartLineLen>
+    1488:	90 91 4c 01 	lds	r25, 0x014C	; 0x80014c <uartLineOverflow>
 
 0000148c <.L9>:
 	const uint8_t tail = uartTail;
-    148c:	80 91 5f 01 	lds	r24, 0x015F	; 0x80015f <uartTail>
+    148c:	80 91 67 01 	lds	r24, 0x0167	; 0x800167 <uartTail>
 
 00001490 <.LVL6>:
 	if (tail == uartHead) return 0;
-    1490:	20 91 60 01 	lds	r18, 0x0160	; 0x800160 <uartHead>
+    1490:	20 91 68 01 	lds	r18, 0x0168	; 0x800168 <uartHead>
 
 00001494 <.Loc.42>:
     1494:	82 17       	cp	r24, r18
@@ -4979,7 +4979,7 @@ ISR(USART_RXC_vect) {
 	*p_byte = uartRing[tail];
     1498:	a8 2f       	mov	r26, r24
     149a:	b0 e0       	ldi	r27, 0x00	; 0
-    149c:	af 59       	subi	r26, 0x9F	; 159
+    149c:	a7 59       	subi	r26, 0x97	; 151
     149e:	be 4f       	sbci	r27, 0xFE	; 254
     14a0:	2c 91       	ld	r18, X
 
@@ -4991,7 +4991,7 @@ ISR(USART_RXC_vect) {
     14a4:	8f 71       	andi	r24, 0x1F	; 31
 
 000014a6 <.Loc.48>:
-    14a6:	80 93 5f 01 	sts	0x015F, r24	; 0x80015f <uartTail>
+    14a6:	80 93 67 01 	sts	0x0167, r24	; 0x800167 <uartTail>
 
 000014aa <.LBE4>:
 		if (c == '\r') continue; /* CRLF от терминала: CR игнорируем */
@@ -5008,21 +5008,21 @@ ISR(USART_RXC_vect) {
     14b2:	f0 e0       	ldi	r31, 0x00	; 0
 
 000014b4 <.Loc.57>:
-    14b4:	ea 5b       	subi	r30, 0xBA	; 186
+    14b4:	e2 5b       	subi	r30, 0xB2	; 178
     14b6:	fe 4f       	sbci	r31, 0xFE	; 254
     14b8:	10 82       	st	Z, r1
 
 000014ba <.Loc.58>:
 			uartLastOverflow = uartLineOverflow;
-    14ba:	90 93 43 01 	sts	0x0143, r25	; 0x800143 <uartLastOverflow>
+    14ba:	90 93 4b 01 	sts	0x014B, r25	; 0x80014b <uartLastOverflow>
 
 000014be <.Loc.60>:
 			uartLineLen = 0;
-    14be:	10 92 45 01 	sts	0x0145, r1	; 0x800145 <uartLineLen>
+    14be:	10 92 4d 01 	sts	0x014D, r1	; 0x80014d <uartLineLen>
 
 000014c2 <.Loc.62>:
 			uartLineOverflow = 0;
-    14c2:	10 92 44 01 	sts	0x0144, r1	; 0x800144 <uartLineOverflow>
+    14c2:	10 92 4c 01 	sts	0x014C, r1	; 0x80014c <uartLineOverflow>
 
 000014c6 <.Loc.64>:
 			return 1;
@@ -5040,7 +5040,7 @@ ISR(USART_RXC_vect) {
     14d0:	b0 e0       	ldi	r27, 0x00	; 0
 
 000014d2 <.Loc.70>:
-    14d2:	aa 5b       	subi	r26, 0xBA	; 186
+    14d2:	a2 5b       	subi	r26, 0xB2	; 178
     14d4:	be 4f       	sbci	r27, 0xFE	; 254
     14d6:	2c 93       	st	X, r18
 
@@ -5054,8 +5054,8 @@ ISR(USART_RXC_vect) {
     14de:	d6 cf       	rjmp	.-84     	; 0x148c <.L9>
 
 000014e0 <.L13>:
-    14e0:	90 93 44 01 	sts	0x0144, r25	; 0x800144 <uartLineOverflow>
-    14e4:	e0 93 45 01 	sts	0x0145, r30	; 0x800145 <uartLineLen>
+    14e0:	90 93 4c 01 	sts	0x014C, r25	; 0x80014c <uartLineOverflow>
+    14e4:	e0 93 4d 01 	sts	0x014D, r30	; 0x80014d <uartLineLen>
 
 000014e8 <.Loc.74>:
 	return 0;
@@ -5067,13 +5067,13 @@ ISR(USART_RXC_vect) {
 
 000014ec <UartLine>:
 }
-    14ec:	86 e4       	ldi	r24, 0x46	; 70
+    14ec:	8e e4       	ldi	r24, 0x4E	; 78
     14ee:	91 e0       	ldi	r25, 0x01	; 1
     14f0:	08 95       	ret
 
 000014f2 <UartLineOverflow>:
 }
-    14f2:	80 91 43 01 	lds	r24, 0x0143	; 0x800143 <uartLastOverflow>
+    14f2:	80 91 4b 01 	lds	r24, 0x014B	; 0x80014b <uartLastOverflow>
     14f6:	08 95       	ret
 
 000014f8 <UartSendP>:
@@ -5567,7 +5567,7 @@ void pid_Reset_Integrator(pidData_t *pid_st)
  * with ~SEG_LOW_MASK so the ADC inputs PC0..PC3 are never touched. */
 void seg_isr(void) {
 	uint8_t d = segDigit;
-    16d0:	80 91 81 01 	lds	r24, 0x0181	; 0x800181 <segDigit>
+    16d0:	80 91 89 01 	lds	r24, 0x0189	; 0x800189 <segDigit>
 
 000016d4 <.LVL0>:
 	uint8_t pb = (uint8_t)(LCD_PORT_2 & (uint8_t)~CC2_CC3_MASK); /* cathodes off */
@@ -5598,7 +5598,7 @@ void seg_isr(void) {
 	uint8_t segments = digit(SCR_D[d]);
     16e2:	e8 2f       	mov	r30, r24
     16e4:	f0 e0       	ldi	r31, 0x00	; 0
-    16e6:	ee 57       	subi	r30, 0x7E	; 126
+    16e6:	e6 57       	subi	r30, 0x76	; 118
     16e8:	fe 4f       	sbci	r31, 0xFE	; 254
 
 000016ea <.Loc.20>:
@@ -5665,7 +5665,7 @@ void seg_isr(void) {
 0000171a <.L4>:
 	if (d >= SCR_SIZE) d = 0;
 	segDigit = d;
-    171a:	80 93 81 01 	sts	0x0181, r24	; 0x800181 <segDigit>
+    171a:	80 93 89 01 	sts	0x0189, r24	; 0x800189 <segDigit>
 
 0000171e <.Loc.44>:
 }
@@ -5965,13 +5965,13 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
 	{
 		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = glyph[i];
     1830:	3a e0       	ldi	r19, 0x0A	; 10
-    1832:	30 93 82 01 	sts	0x0182, r19	; 0x800182 <SCR_D>
+    1832:	30 93 8a 01 	sts	0x018A, r19	; 0x80018a <SCR_D>
 
 00001836 <.Loc.133>:
-    1836:	90 93 83 01 	sts	0x0183, r25	; 0x800183 <SCR_D+0x1>
+    1836:	90 93 8b 01 	sts	0x018B, r25	; 0x80018b <SCR_D+0x1>
 
 0000183a <.Loc.137>:
-    183a:	80 93 84 01 	sts	0x0184, r24	; 0x800184 <SCR_D+0x2>
+    183a:	80 93 8c 01 	sts	0x018C, r24	; 0x80018c <SCR_D+0x2>
 
 0000183e <.LBB25>:
     SREG = *__s;

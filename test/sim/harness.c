@@ -269,7 +269,8 @@ static avr_irq_t *gp_portBRegIrq;
 static uint8_t g_portBInputs = 0x38; /* PB3/PB4/PB5 released (internal pull-ups) */
 static uint32_t g_adcTriggers;
 static uint32_t g_loopCounter;
-static uint32_t g_displayFrames;
+static uint32_t g_fullDisplayFrames; /* complete 0->1->2 display scans */
+static int g_displayPhaseLast = -1;
 static int g_displayValue = -1;
 static char g_displayText[4];
 static uint8_t g_displayMask[3];
@@ -757,6 +758,15 @@ static int digitFromChar(char c)
 static void recordDisplayDigit(int p_pos, uint8_t p_mask)
 {
 	g_displayMask[p_pos] = p_mask;
+
+	/* seg_isr() always scans 0 -> 1 -> 2, so a 2 -> 0 transition closes one
+	 * complete frame. Repeated samples of the same digit (PortD write then
+	 * the cathode switch) are ignored, and frames are counted even when the
+	 * glyphs are blank/letters. */
+	if (p_pos == 0 && g_displayPhaseLast == 2)
+		g_fullDisplayFrames++;
+	g_displayPhaseLast = p_pos;
+
 	if (p_pos != 2)
 		return;
 
@@ -780,7 +790,6 @@ static void recordDisplayDigit(int p_pos, uint8_t p_mask)
 		g_displayValue = h * 100 + t * 10 + o;
 	else
 		g_displayValue = -1; /* letters: not a numeric frame any more */
-	g_displayFrames++;
 }
 
 /*
@@ -1491,7 +1500,7 @@ static bool scenarioHighSetpoint(void)
 	const int setpoint = 150;
 	const int expected = expectedDuty(setpoint);
 	const uint32_t resetsBefore = g_resetCount;
-	const uint32_t framesBefore = g_displayFrames;
+	const uint32_t framesBefore = g_fullDisplayFrames;
 	const char *why = NULL;
 
 	if (!encoderMoveTo(setpoint, &why))
@@ -1510,7 +1519,7 @@ static bool scenarioHighSetpoint(void)
 		why = "MCU reset while regulating a 3-digit setpoint";
 		goto fail;
 	}
-	if (g_displayFrames <= framesBefore) {
+	if (g_fullDisplayFrames <= framesBefore) {
 		why = "display stopped refreshing after a 3-digit value";
 		goto fail;
 	}
@@ -1694,7 +1703,7 @@ static bool scenarioButtonSetmax(void)
 	 * ignored. Toggle to TEC and back, leaving the firmware in LD mode so
 	 * every following scenario sees the old behaviour. The LD loop must keep
 	 * regulating in TEC mode (the TEC loop is independent). */
-	framesBefore = g_displayFrames;
+	framesBefore = g_fullDisplayFrames;
 	if (!buttonHold(80000u, &why)) /* 40 ms -> SHORT */
 		goto fail;
 	if (!runLoops(2, &why))
@@ -1729,7 +1738,7 @@ static bool scenarioButtonSetmax(void)
 	}
 	if (!waitDutyNear(expected, 3, 3, &why))
 		goto fail;
-	if (g_displayFrames == framesBefore) {
+	if (g_fullDisplayFrames == framesBefore) {
 		why = "display stopped after long button press";
 		goto fail;
 	}
@@ -1762,7 +1771,7 @@ static bool scenarioWdtAlive(void)
 	if (!waitDutyNear(expected, 3, 5, &why))
 		goto fail;
 
-	framesBefore = g_displayFrames;
+	framesBefore = g_fullDisplayFrames;
 	loopsBefore = g_loopCounter;
 
 	/* > 3 s simulated at 2 MHz; the firmware's 2 s WDT must be reset by the
@@ -1773,7 +1782,7 @@ static bool scenarioWdtAlive(void)
 		why = "MCUCSR.WDRF set (watchdog reset)";
 		goto fail;
 	}
-	if (g_displayFrames - framesBefore < 5) {
+	if (g_fullDisplayFrames - framesBefore < 5) {
 		why = "7-segment display stopped refreshing";
 		goto fail;
 	}
@@ -1787,7 +1796,7 @@ static bool scenarioWdtAlive(void)
 	}
 
 	printf("  %u display frames, %u control loops, WDRF=0, OCR1A=%u\n",
-	       (unsigned)(g_displayFrames - framesBefore),
+	       (unsigned)(g_fullDisplayFrames - framesBefore),
 	       (unsigned)(g_loopCounter - loopsBefore), (unsigned)readOcr1a());
 	printf("PASS: scenario_wdt_alive\n");
 	return true;
@@ -2116,7 +2125,7 @@ static bool scenarioWdrfClear(void)
 	}
 
 	resetsBaseline = g_resetCount;
-	framesBefore = g_displayFrames;
+	framesBefore = g_fullDisplayFrames;
 	/* 3 s (> the 2 s WDT): no boot loop, display alive, and the LD pin is a
 	 * clean zero for the whole window before the operator acknowledges. */
 	if (!pinSampleWindow(6000000u, &pins, &why))
@@ -2137,7 +2146,7 @@ static bool scenarioWdrfClear(void)
 		why = "MCUCSR.WDRF set again while running";
 		goto fail;
 	}
-	if (g_displayFrames - framesBefore < 5) {
+	if (g_fullDisplayFrames - framesBefore < 5) {
 		why = "display stopped refreshing after the WDT reset";
 		goto fail;
 	}
@@ -2163,7 +2172,7 @@ static bool scenarioWdrfClear(void)
 
 	printf("  forced WDT reset -> E--, LD pin 0 before ack, WDRF cleared, "
 	       "CONTROL after ack, 0 further resets, %u display frames\n",
-	       (unsigned)(g_displayFrames - framesBefore));
+	       (unsigned)(g_fullDisplayFrames - framesBefore));
 	printf("PASS: scenario_wdrf_clear\n");
 	return true;
 
@@ -2502,7 +2511,7 @@ static bool scenarioUartTransport(void)
 		goto fail;
 	if (!waitDutyNear(expected, 3, 5, &why))
 		goto fail;
-	framesBefore = g_displayFrames;
+	framesBefore = g_fullDisplayFrames;
 
 	/* Empty line: CLI stays silent, loop stays alive. */
 	uartTxClear();
@@ -2547,7 +2556,7 @@ static bool scenarioUartTransport(void)
 		why = "main loop stopped while receiving UART traffic";
 		goto fail;
 	}
-	if (g_displayFrames - framesBefore < 5) {
+	if (g_fullDisplayFrames - framesBefore < 5) {
 		why = "7-segment display stopped after UART traffic";
 		goto fail;
 	}
@@ -2611,7 +2620,7 @@ static bool scenarioCliCommands(void)
 	const int expected = expectedDuty(target);
 	const uint32_t resetsBefore = g_resetCount;
 	const uint32_t loopsBefore = g_loopCounter;
-	const uint32_t framesBefore = g_displayFrames;
+	const uint32_t framesBefore = g_fullDisplayFrames;
 	const char *why = NULL;
 	char text[UART_TX_CAPTURE_MAX + 1];
 	char overlong[41];
@@ -2804,7 +2813,7 @@ static bool scenarioCliCommands(void)
 		why = "main loop stopped during CLI traffic";
 		goto fail;
 	}
-	if (g_displayFrames - framesBefore < 5) {
+	if (g_fullDisplayFrames - framesBefore < 5) {
 		why = "7-segment display stopped during CLI traffic";
 		goto fail;
 	}
@@ -3986,7 +3995,7 @@ static bool scenarioMillisWrap(void)
 	 * must still classify as LONG (>= 500 ms), proving both the debounce
 	 * window and the held-time difference are wrap-safe. */
 	writeMillisCounter(0xFFFFF000u);
-	framesBefore = g_displayFrames;
+	framesBefore = g_fullDisplayFrames;
 	if (!buttonHold(9000000u, &why)) /* 4.5 s @ 2 MHz */
 		goto fail;
 	if (readMillisCounter() >= 0xFFFFF000u) {
@@ -4001,7 +4010,7 @@ static bool scenarioMillisWrap(void)
 		why = "LONG press across the wrap was lost (debounce/hold broken)";
 		goto fail;
 	}
-	if (g_displayFrames == framesBefore) {
+	if (g_fullDisplayFrames == framesBefore) {
 		why = "display stopped refreshing across the wrap";
 		goto fail;
 	}
