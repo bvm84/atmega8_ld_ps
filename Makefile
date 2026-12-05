@@ -88,7 +88,14 @@ sim-test: $(OBJ_DIR)/$(TARG).elf
 
 flash: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 #	$(DUDE) -c $(PROG) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe1:m -U hfuse:w:0xd9:m
-	$(DUDE) -c $(PROG) -P $(PORT) -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xc2:m -U hfuse:w:0xd9:m
+# lfuse = 0x82 = 1000 0010 (ATmega8, fuse запрограммирован = 0):
+#   bit7 BODLEVEL = 1  -> порог BOD 2.7 В (0 = 4.0 В)
+#   bit6 BODEN    = 0  -> BOD ВКЛЮЧЁН (safety: при просадке питания MCU
+#                        удерживается в сбросе, ШИМ ЛД не дёргается)
+#   bit5..4 SUT   = 00 -> прежнее значение (start-up delay)
+#   bit3..0 CKSEL = 0010 -> внутренний RC 2 МГц (без изменений)
+# (0xC2 = BOD выкл.; 0xE2 = BODLEVEL 4.0 В, тоже выкл. — не использовать)
+	$(DUDE) -c $(PROG) -P $(PORT) -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0x82:m -U hfuse:w:0xd9:m
 #   $(DUDE) -c $(PROG) -P $(PORT) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 #	$(DUDE) -c $(PROG) -P $(PORT) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 #avrdude -c ft232r -B0.666 -p atmega8 - -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
