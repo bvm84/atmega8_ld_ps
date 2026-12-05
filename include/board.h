@@ -21,9 +21,13 @@
 /* SET_MAX_* edit timeouts (non-blocking). */
 #define SET_MAX_TIMEOUT_MS 10000u
 //PID parameters
+/* Board defaults only (EEPROM v3 / task 36): the active gains live in g_cfg
+ * and are passed to pid_Init() after CfgLoad(). The practical tuning range is
+ * 0..PID_LIMIT; 0 is legal for every term (pid_Init divides by factor + 1). */
 #define P_FACTOR 2
 #define I_FACTOR 0
 #define D_FACTOR 0
+#define PID_LIMIT 99
 /* TEC (Peltier) loop, separate from the LD loop (task 28). Slow thermal
  * plant, integer degrees from TEC_C(): P = 8 duty counts per 1 C of error,
  * I trims the steady-state offset (PID update is slowed down to 10 Hz by

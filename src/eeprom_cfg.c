@@ -1,8 +1,9 @@
 /*
  * eeprom_cfg.c
  *
- * Persistent configuration (maxLdI / maxLdV / ldThreshold and the TEC fields
- * tecSetpoint / tecMaxDuty / tecMaxTemp) with an integrity check.
+ * Persistent configuration (maxLdI / maxLdV / ldThreshold, the TEC fields
+ * tecSetpoint / tecMaxDuty / tecMaxTemp and the six PID gains of the LD and
+ * TEC loops, EEPROM v3) with an integrity check.
  * One packed record at EEPROM_CFG_ADDR; see eeprom_cfg.h for the byte layout.
  *
  * CRC is CRC-8/MAXIM (Dallas/Maxim): reflected polynomial 0x8C, init 0,
@@ -49,6 +50,15 @@ static uint16_t cfg_clamp(uint16_t p_value, uint16_t p_min, uint16_t p_max)
 	return p_value;
 }
 
+/* PID gains are int8 in EEPROM: a negative or oversized value must not reach
+ * pid_Init() (P+1 / I+1 are the divisors). */
+static int8_t cfg_clamp_pid(int8_t p_value)
+{
+	if (p_value < 0) return 0;
+	if (p_value > PID_LIMIT) return PID_LIMIT;
+	return p_value;
+}
+
 static void cfg_defaults(void)
 {
 	g_cfg.maxLdI = LD_MAX_CURRENT_MA;
@@ -57,6 +67,12 @@ static void cfg_defaults(void)
 	g_cfg.tecSetpoint = TEC_DEFAULT_SETPOINT_C;
 	g_cfg.tecMaxDuty = TEC_DEFAULT_MAX_DUTY;
 	g_cfg.tecMaxTemp = TEC_DEFAULT_MAX_TEMP_C;
+	g_cfg.ldP = P_FACTOR;
+	g_cfg.ldI = I_FACTOR;
+	g_cfg.ldD = D_FACTOR;
+	g_cfg.tecP = TEC_P_FACTOR;
+	g_cfg.tecI = TEC_I_FACTOR;
+	g_cfg.tecD = TEC_D_FACTOR;
 	g_cfg.valid = 0;
 }
 
@@ -82,6 +98,10 @@ void CfgLoad(void)
 				     TEC_DUTY_LIMIT_MAX);
 	g_cfg.tecMaxTemp = cfg_clamp(raw.tecMaxTemp, TEC_TEMP_LIMIT_MIN_C,
 				     TEC_TEMP_LIMIT_MAX_C);
+	/* PID gains are int8 in EEPROM: clamp all six in one pass (loop keeps the
+	 * code smaller than six unrolled min/max sequences). */
+	for (uint8_t i = 0; i < 6; i++)
+		(&g_cfg.ldP)[i] = cfg_clamp_pid((&raw.ldP)[i]);
 	g_cfg.valid = 1;
 }
 
@@ -97,6 +117,9 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV)
 	raw.tecSetpoint = g_cfg.tecSetpoint;
 	raw.tecMaxDuty = g_cfg.tecMaxDuty;
 	raw.tecMaxTemp = g_cfg.tecMaxTemp;
+	raw.reserved = 0;
+	for (uint8_t i = 0; i < 6; i++)
+		(&raw.ldP)[i] = (&g_cfg.ldP)[i];
 	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
 
 	for (uint8_t i = 0; i < sizeof(raw); i++)

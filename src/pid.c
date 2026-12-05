@@ -42,9 +42,12 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
   pid->P_Factor = p_factor;
   pid->I_Factor = i_factor;
   pid->D_Factor = d_factor;
-  // Limits to avoid overflow
-  pid->maxError = MAX_INT / (pid->P_Factor + 1);
-  pid->maxSumError = MAX_I_TERM / (pid->I_Factor + 1);
+  // Limits to avoid overflow. The 32-bit division is deliberate: P_Factor is
+  // now a runtime value (EEPROM v3), and the ATmega already links
+  // __divmodsi4 for the TEC_C() division; keeping this in 32 bits avoids
+  // pulling in the separate 16-bit signed divide helper (~40 B of flash).
+  pid->maxError = (int16_t)(MAX_INT / ((int32_t)pid->P_Factor + 1));
+  pid->maxSumError = MAX_I_TERM / ((int32_t)pid->I_Factor + 1);
 }
 
 

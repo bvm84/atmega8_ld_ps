@@ -5,6 +5,14 @@
 extern uint8_t SCR_D[SCR_SIZE];
 static struct PID_DATA pidData; //структура ПИД
 static struct PID_DATA pidTec;  //ПИД петли TEC (пельтье), свои коэффициенты
+/* Task 36: both loops take their gains from the loaded g_cfg (EEPROM v3),
+ * never from the static board.h constants. Called after every CLI gain
+ * change too: pid_Init() also recomputes maxError/maxSumError and resets the
+ * integrator, which is the right behaviour when the tuning changes. */
+void PidApply(void) {
+	pid_Init(g_cfg.ldP, g_cfg.ldI, g_cfg.ldD, &pidData);
+	pid_Init(g_cfg.tecP, g_cfg.tecI, g_cfg.tecD, &pidTec);
+}
 /* Не static: CLI (src/cli.c) читает уставку/лимиты и пишет setLdI/maxLd*. */
 device_cb deviceCb = {
 	.deviceState = CONTROL_LD_CURRENT,
@@ -323,8 +331,7 @@ int main(void)
 	TIMSK |= _BV(TOIE0);
 
 	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
-	pid_Init(P_FACTOR, I_FACTOR, D_FACTOR, &pidData);
-	pid_Init(TEC_P_FACTOR, TEC_I_FACTOR, TEC_D_FACTOR, &pidTec);
+	PidApply(); //коэффициенты из g_cfg (EEPROM v3), board.h — только дефолты
 	UartInit(); //9600 8N1, RX-прерывание; после остальных init
 	wdt_reset(); //сбрасываем собаку на всякий пожарный
 	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с

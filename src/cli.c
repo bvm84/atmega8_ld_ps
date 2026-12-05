@@ -2,7 +2,7 @@
  * cli.c — UART-команды поверх UartPollLine() (задача 24).
  *
  * Формат: одна буква + число без пробелов ("S100"), лишнее -> ER.
- *   ?        справка (одна строка R:S:M:N:T:G:O:K:J:?)
+ *   ?        справка (одна строка A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?)
  *   R        CSV-статус: I<set> C<cur> V<mV> D<duty> S<state> L<maxI> <maxV>
  *            T<thr> X<tecSet> H<tecDuty> B<tecTemp>
  *   S<mA>    уставка ЛД 1..254 (в deviceCb.setLdI, смягчается рампой)
@@ -14,6 +14,9 @@
  *   O        toggle editMode LD/TEC (эквивалент LONG-нажатия)
  *   K<duty>  кламп TEC PWM 1..255 + CfgSave
  *   J<C>     порог перегрева ЛД 30..80 + CfgSave
+ *   A/B/C    PID ЛД: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
+ *   U/W/Y    PID TEC: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
+ *            (0 допустим для всех: pid_Init делит на factor+1)
  *
  * Числа: свой AsciiToU16 / десятичный вывод (без printf и без strtol —
  * flash дорог). Деление на 10 — константа, GCC сворачивает его в
@@ -32,11 +35,13 @@ extern device_cb deviceCb;
  * отрицательной) и toggle режима правки (общая реализация с LONG-кнопкой). */
 extern int16_t tecTempC;
 extern void EditModeToggle(void);
+/* main.c: re-run pid_Init() for both loops from g_cfg (task 36). */
+extern void PidApply(void);
 
 /* Единственные "настоящие" строки — в PROGMEM (UartSendP читает байты
  * через pgm_read_byte). CSV-отчёт собирается из одиночных символов-констант
  * и чисел, поэтому отдельных строк там нет. */
-static const char cli_help[] PROGMEM = "R:S:M:N:T:G:O:K:J:?\n";
+static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?\n";
 static const char cli_ok[] PROGMEM = "OK\n";
 static const char cli_err[] PROGMEM = "ER\n";
 
@@ -56,8 +61,12 @@ static void cli_putu16(uint16_t p_value) {
 	uint8_t n = 0;
 
 	do {
-		digits[n++] = (char)('0' + (p_value % 10u));
-		p_value /= 10u;
+		/* /10 by reciprocal (52429/2^19): avoids pulling in the generic
+		 * __udivmodhi4 helper (~40 B) just for the ASCII formatter. The
+		 * 16x16->32 multiply helper is already linked by the PID code. */
+		const uint16_t q = (uint16_t)(((uint32_t)p_value * 52429u) >> 19);
+		digits[n++] = (char)('0' + (p_value - q * 10u));
+		p_value = q;
 	} while (p_value != 0u);
 	while (n != 0u) cli_putc(digits[--n]);
 }
@@ -228,6 +237,32 @@ void CliPoll(void) {
 			return;
 		}
 		break;
+	case 'A':
+	case 'B':
+	case 'C':
+	case 'U':
+	case 'W':
+	case 'Y': {
+		/* PID gains (task 36), 0..PID_LIMIT: persisted and applied to both
+		 * live loops immediately (pid_Init also resets the integrator).
+		 * The fields are contiguous int8 in g_cfg and in EEPROM (static
+		 * asserts below), so A/B/C -> 0/1/2 and U/W/Y -> 3/4/5: the ASCII
+		 * distance maps straight onto the field index. */
+		uint8_t idx;
+
+		if (cmd <= 'C')
+			idx = (uint8_t)(cmd - 'A');
+		else
+			idx = (uint8_t)(3u + ((cmd - 'U') >> 1));
+		if (AsciiToU16(arg, &value) && value <= PID_LIMIT) {
+			*(&g_cfg.ldP + idx) = (int8_t)value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			PidApply();
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	}
 	default:
 		break;
 	}

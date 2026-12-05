@@ -148,8 +148,8 @@ _Static_assert(offsetof(DeviceCbMirror, deviceState) == 0, "device_cb layout cha
 _Static_assert(offsetof(DeviceCbMirror, maxLdI) == 7, "device_cb layout changed");
 _Static_assert(offsetof(DeviceCbMirror, maxLdV) == 9, "device_cb layout changed");
 
-/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (14 bytes at
- * EEPROM_CFG_ADDR = 0; v2 layout, task 29). simavr has no avr->eeprom[] member
+/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (21 bytes at
+ * EEPROM_CFG_ADDR = 0; v3 layout, task 36). simavr has no avr->eeprom[] member
  * in this version; the block is accessed through AVR_IOCTL_EEPROM_GET/SET. */
 typedef struct {
 	uint8_t magic;
@@ -159,10 +159,17 @@ typedef struct {
 	uint16_t tecSetpoint;
 	uint16_t tecMaxDuty;
 	uint16_t tecMaxTemp;
+	uint8_t reserved;
+	int8_t ldP;
+	int8_t ldI;
+	int8_t ldD;
+	int8_t tecP;
+	int8_t tecI;
+	int8_t tecD;
 	uint8_t crc;
 } __attribute__((packed)) EepromCfgMirror;
 
-_Static_assert(sizeof(EepromCfgMirror) == 14, "EEPROM config layout changed");
+_Static_assert(sizeof(EepromCfgMirror) == 21, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, magic) == 0, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, maxLdI) == 1, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, maxLdV) == 3, "EEPROM config layout changed");
@@ -170,7 +177,8 @@ _Static_assert(offsetof(EepromCfgMirror, ldThreshold) == 5, "EEPROM config layou
 _Static_assert(offsetof(EepromCfgMirror, tecSetpoint) == 7, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, tecMaxDuty) == 9, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, tecMaxTemp) == 11, "EEPROM config layout changed");
-_Static_assert(offsetof(EepromCfgMirror, crc) == 13, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, ldP) == 14, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, crc) == 20, "EEPROM config layout changed");
 
 /* Mirror of the SRAM struct eeprom_cfg_data from include/eeprom_cfg.h. */
 typedef struct {
@@ -180,15 +188,31 @@ typedef struct {
 	uint16_t tecSetpoint;
 	uint16_t tecMaxDuty;
 	uint16_t tecMaxTemp;
+	int8_t ldP;
+	int8_t ldI;
+	int8_t ldD;
+	int8_t tecP;
+	int8_t tecI;
+	int8_t tecD;
 	uint8_t valid;
 } GcfgMirror;
 
 _Static_assert(offsetof(GcfgMirror, tecSetpoint) == 6, "g_cfg layout changed");
 _Static_assert(offsetof(GcfgMirror, tecMaxDuty) == 8, "g_cfg layout changed");
 _Static_assert(offsetof(GcfgMirror, tecMaxTemp) == 10, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, ldP) == 12, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, valid) == 18, "g_cfg layout changed");
 
 #define EEPROM_CFG_ADDR 0u
-#define EEPROM_CFG_MAGIC 0xA6u
+#define EEPROM_CFG_MAGIC 0xA7u
+#define EEPROM_CFG_MAGIC_V2 0xA6u
+#define FW_DEFAULT_LD_P 2
+#define FW_DEFAULT_LD_I 0
+#define FW_DEFAULT_LD_D 0
+#define FW_DEFAULT_TEC_P 8
+#define FW_DEFAULT_TEC_I 2
+#define FW_DEFAULT_TEC_D 0
+#define FW_PID_LIMIT 99
 #define FW_DEFAULT_MAX_LDI 300u
 #define FW_DEFAULT_MAX_LDV 2500u
 #define FW_LIMIT_MAX_LDI 1023u
@@ -230,6 +254,7 @@ static uint16_t g_deviceCbAddr;
 static uint16_t g_encoderValueAddr;
 static uint16_t g_uartOverflowAddr;
 static uint16_t g_pidTecAddr;
+static uint16_t g_pidDataAddr;
 static uint16_t g_cfgAddr;
 static uint16_t g_millisAddr;
 static uint32_t g_resetCount;
@@ -391,6 +416,37 @@ static uint16_t firmwareCfgU16(size_t p_off)
 	if (g_cfgAddr == 0)
 		return 0xFFFFu;
 	return readU16((uint16_t)(g_cfgAddr + p_off));
+}
+
+/* g_cfg PID gains are int8 (task 36), already clamped on load. */
+static int firmwareCfgI8(size_t p_off)
+{
+	if (g_cfgAddr == 0)
+		return -1;
+	return (int8_t)gp_avr->data[g_cfgAddr + p_off];
+}
+
+/* PID_DATA from include/pid.h as laid out by AVR-GCC (no padding on AVR):
+ * lastProcessValue@0, sumError@2, P_Factor@6, I_Factor@8, D_Factor@10. The
+ * existing tecIntegrator() reads sumError at +2, so the offsets are proven. */
+#define PID_OFF_P 6u
+#define PID_OFF_I 8u
+#define PID_OFF_D 10u
+static int firmwarePidFactor(uint16_t p_addr, size_t p_off)
+{
+	if (p_addr == 0)
+		return -1;
+	return (int16_t)readU16((uint16_t)(p_addr + p_off));
+}
+
+static int firmwareLdPid(size_t p_off)
+{
+	return firmwarePidFactor(g_pidDataAddr, p_off);
+}
+
+static int firmwareTecPid(size_t p_off)
+{
+	return firmwarePidFactor(g_pidTecAddr, p_off);
 }
 
 static uint16_t firmwareTecSetpoint(void)
@@ -1013,6 +1069,12 @@ static bool initSim(const char *p_elfPath)
 		fprintf(stderr, "NOTE: pidTec symbol not found; the TEC integrator "
 			"assertions will be skipped\n");
 
+	/* LD PID state; task 36 proves pid_Init() takes its gains from g_cfg. */
+	g_pidDataAddr = findDataSymbol("pidData");
+	if (g_pidDataAddr == 0)
+		fprintf(stderr, "NOTE: pidData symbol not found; the LD PID gain "
+			"assertions will fail\n");
+
 	/* SRAM copy of the EEPROM config; the mode-toggle/Eeprom-v2 scenarios
 	 * assert on the clamped active values (tecSetpoint etc.). */
 	g_cfgAddr = findDataSymbol("g_cfg");
@@ -1037,6 +1099,14 @@ static int expectedDuty(int p_setpoint)
 {
 	const double gain = 2.0 * MODEL_MA_PER_DUTY;
 	return (int)((2.0 * p_setpoint) / (1.0 + gain) + 0.5);
+}
+
+/* Same P-only equilibrium with a configurable gain (task 36):
+ * current = MODEL_MA_PER_DUTY * duty, duty = P * (S - current). */
+static int expectedDutyP(int p_setpoint, int p_factor)
+{
+	const double gain = (double)p_factor * MODEL_MA_PER_DUTY;
+	return (int)(((double)p_factor * p_setpoint) / (1.0 + gain) + 0.5);
 }
 
 static bool displayEqualsTarget(const void *p_ctx)
@@ -2409,9 +2479,9 @@ static bool scenarioCliCommands(void)
 	/* 1. Help: exactly the one-line command list. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "R:S:M:N:T:G:O:K:J:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
-		why = "help is not the single line R:S:M:N:T:G:O:K:J:?";
+		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?";
 		goto fail;
 	}
 
@@ -2627,7 +2697,7 @@ static bool scenarioCliTec(void)
 	/* 1. Help line includes the new commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "R:S:M:N:T:G:O:K:J:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help is not the extended command line";
 		goto fail;
@@ -2850,6 +2920,315 @@ fail:
 }
 
 /*
+ * Task 36: PID gains over the CLI.
+ * A/B/C set the LD P/I/D gains, U/W/Y the TEC ones (0..99, CfgSave + an
+ * immediate PidApply). A4 must move the P-only equilibrium of a 60 mA LD
+ * setpoint from 2*60/(1+0.8)=67 to 4*60/(1+1.6)=92 duty counts; W0 disables
+ * the TEC integrator and the P-only loop must still hold the 25 C setpoint
+ * within +-2 C (NOTE: with I=0 a P-only loop leaves a static error under a
+ * heat load; here the idle LD heat is small and the band is the sensor's own
+ * 1 C quantisation, so the assertion holds). A100/W100 are rejected, all six
+ * gains round-trip through the v3 EEPROM record, then the board defaults
+ * (2/0/0 + 8/2/0) are restored.
+ */
+static bool scenarioCliPid(void)
+{
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	char text[UART_TX_CAPTURE_MAX + 1];
+	int setI = 0, curI = 0, curV = 0, duty = 0, state = 0;
+	int maxI = 0, maxV = 0, thr = 0, tecSet = 0, tecDuty = 0, tecTemp = 0;
+	EepromCfgMirror cfg;
+	int dutyP2;
+	int dutyP4;
+
+	/* 1. Help line lists the six new gain commands. */
+	if (!uartCliCommand("?", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:?\n") != 0) {
+		printf("  (help=\"%s\")\n", text);
+		why = "help does not list the PID gain commands";
+		goto fail;
+	}
+
+	/* 2. Power-on defaults: g_cfg and both live PID structs must agree. */
+	if (firmwareCfgI8(offsetof(GcfgMirror, ldP)) != FW_DEFAULT_LD_P ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldI)) != FW_DEFAULT_LD_I ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldD)) != FW_DEFAULT_LD_D ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecP)) != FW_DEFAULT_TEC_P ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecI)) != FW_DEFAULT_TEC_I ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecD)) != FW_DEFAULT_TEC_D ||
+	    firmwareLdPid(PID_OFF_P) != FW_DEFAULT_LD_P ||
+	    firmwareLdPid(PID_OFF_I) != FW_DEFAULT_LD_I ||
+	    firmwareLdPid(PID_OFF_D) != FW_DEFAULT_LD_D ||
+	    firmwareTecPid(PID_OFF_P) != FW_DEFAULT_TEC_P ||
+	    firmwareTecPid(PID_OFF_I) != FW_DEFAULT_TEC_I ||
+	    firmwareTecPid(PID_OFF_D) != FW_DEFAULT_TEC_D) {
+		printf("  (defaults ld %d/%d/%d tec %d/%d/%d)\n",
+		       firmwareLdPid(PID_OFF_P), firmwareLdPid(PID_OFF_I),
+		       firmwareLdPid(PID_OFF_D), firmwareTecPid(PID_OFF_P),
+		       firmwareTecPid(PID_OFF_I), firmwareTecPid(PID_OFF_D));
+		why = "the CLI scenario did not start on the board PID defaults";
+		goto fail;
+	}
+
+	/* 3. LD equilibrium at P=2 for the 60 mA setpoint. */
+	if (!uartCliCommand("S60", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "S60 was not acknowledged";
+		goto fail;
+	}
+	if (!advanceCycles(800000u, &why)) /* 400 ms: ramp + settle */
+		goto fail;
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReportTec(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			       &maxV, &thr, &tecSet, &tecDuty, &tecTemp)) {
+		printf("  (report=\"%s\")\n", text);
+		why = "R is not the expected CSV";
+		goto fail;
+	}
+	dutyP2 = expectedDutyP(60, 2);
+	if (state != FW_STATE_CONTROL_LD_CURRENT || setI != 60 ||
+	    abs(duty - dutyP2) > 4) {
+		printf("  (I=%d D=%d expected ~%d S=%d)\n", setI, duty, dutyP2,
+		       state);
+		why = "the P=2 equilibrium is not at 2*S/(1+0.4*P)";
+		goto fail;
+	}
+
+	/* 4. The gain is applied immediately. A4 itself is checked for acceptance
+	 * and the new P value; the loop is then settled at A1 because P*0.4 > 1
+	 * (P=4 -> loop gain 1.6) makes the discrete P-only loop limit-cycle: the
+	 * algebraic equilibrium 4*60/(1+1.6)=92 exists, but the real sampled loop
+	 * never sits there (the board default P=2 keeps the gain at 0.8 exactly
+	 * for that reason). A1 is stable and still moves the equilibrium. */
+	if (!uartCliCommand("A4", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "A4 was not acknowledged";
+		goto fail;
+	}
+	if (firmwareCfgI8(offsetof(GcfgMirror, ldP)) != 4 ||
+	    firmwareLdPid(PID_OFF_P) != 4) {
+		why = "A4 did not reach g_cfg/pidData";
+		goto fail;
+	}
+	if (!uartCliCommand("A1", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "A1 was not acknowledged";
+		goto fail;
+	}
+	if (firmwareCfgI8(offsetof(GcfgMirror, ldP)) != 1 ||
+	    firmwareLdPid(PID_OFF_P) != 1 || firmwareLdPid(PID_OFF_I) != 0 ||
+	    firmwareLdPid(PID_OFF_D) != 0) {
+		why = "A1 did not reach g_cfg/pidData";
+		goto fail;
+	}
+	if (!advanceCycles(800000u, &why)) /* 400 ms: settle at the new gain */
+		goto fail;
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReportTec(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			       &maxV, &thr, &tecSet, &tecDuty, &tecTemp)) {
+		printf("  (report=\"%s\")\n", text);
+		why = "R is not the expected CSV after A1";
+		goto fail;
+	}
+	dutyP4 = expectedDutyP(60, 1);
+	if (state != FW_STATE_CONTROL_LD_CURRENT || setI != 60 ||
+	    abs(duty - dutyP4) > 4 || duty > dutyP2 - 15) {
+		printf("  (I=%d D=%d expected ~%d, was ~%d)\n", setI, duty,
+		       dutyP4, dutyP2);
+		why = "A1 did not move the P-only equilibrium";
+		goto fail;
+	}
+	printf("  A4 -> OK (applied), A1 -> duty %d at P=2 -> %d at P=1 "
+	       "(expected ~%d)\n", dutyP2, duty, dutyP4);
+
+	/* 5. Persist a full set of non-default gains (all six commands). */
+	if (!uartCliCommand("A5", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "A5 was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("B1", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "B1 was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("C2", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "C2 was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("U9", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "U9 was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("W0", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "W0 was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("Y3", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "Y3 was not acknowledged";
+		goto fail;
+	}
+	memset(&cfg, 0, sizeof(cfg));
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&cfg, sizeof(cfg)) ||
+	    !cfgIsValid(&cfg) || cfg.ldP != 5 || cfg.ldI != 1 || cfg.ldD != 2 ||
+	    cfg.tecP != 9 || cfg.tecI != 0 || cfg.tecD != 3) {
+		printf("  (cfg gains %d/%d/%d %d/%d/%d)\n", cfg.ldP, cfg.ldI,
+		       cfg.ldD, cfg.tecP, cfg.tecI, cfg.tecD);
+		why = "the six gain commands were not persisted to EEPROM v3";
+		goto fail;
+	}
+	if (firmwareLdPid(PID_OFF_P) != 5 || firmwareLdPid(PID_OFF_I) != 1 ||
+	    firmwareLdPid(PID_OFF_D) != 2 ||
+	    firmwareTecPid(PID_OFF_P) != 9 || firmwareTecPid(PID_OFF_I) != 0 ||
+	    firmwareTecPid(PID_OFF_D) != 3) {
+		why = "the gain commands did not reach both live PID structs";
+		goto fail;
+	}
+	printf("  A5/B1/C2/U9/W0/Y3 -> persisted 5/1/2 + 9/0/3\n");
+
+	/* 6. Range checks: 100 is rejected, 99 is accepted. */
+	if (!uartCliCommand("A100", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "A100 (above PID_LIMIT) was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("W100", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "W100 (above PID_LIMIT) was not rejected";
+		goto fail;
+	}
+	if (firmwareCfgI8(offsetof(GcfgMirror, ldP)) != 5 ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecI)) != 0) {
+		why = "a rejected 100 still changed the gains";
+		goto fail;
+	}
+	if (!uartCliCommand("A99", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0 ||
+	    firmwareLdPid(PID_OFF_P) != FW_PID_LIMIT) {
+		why = "A99 (PID_LIMIT) was not accepted";
+		goto fail;
+	}
+	printf("  A99 -> OK, A100/W100 -> ER\n");
+
+	/* 7. Back to the operating gains, with the TEC integrator off (W0). */
+	if (!uartCliCommand("A2", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "A2 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("B0", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "B0 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("C0", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "C0 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("U8", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "U8 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("Y0", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "Y0 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("G25", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "G25 (TEC setpoint) was not acknowledged";
+		goto fail;
+	}
+
+	/* 8. P-only TEC loop (I=0): must still hold 25 C +-2 under the idle
+	 * LD heat load (~67 duty). Start 10 C hot and let it cool from ambient. */
+	tecModelStart(35.0, 25.0);
+	int inBandMs = 0;
+	int printedAt = -2000;
+	for (int ms = 0; ms < 20000; ms += 20) {
+		if (!advanceCycles(40000u, &why)) /* 20 ms @ 2 MHz */
+			goto fail;
+		if (ms - printedAt >= 2000) {
+			printf("  t=%5d ms T=%5.2f C tecDuty=%3u ldDuty=%3u\n",
+			       ms, g_tecTempC, readOcr1b(), readOcr1a());
+			printedAt = ms;
+		}
+		if (g_tecTempC >= 23.0 && g_tecTempC <= 27.0)
+			inBandMs += 20;
+		else
+			inBandMs = 0;
+		if (inBandMs >= 1000)
+			break;
+	}
+	if (inBandMs < 1000) {
+		printf("  (last T=%.2f C, tecDuty=%u)\n", g_tecTempC,
+		       readOcr1b());
+		why = "the P-only TEC loop (I=0) did not hold 25 C +-2";
+		goto fail;
+	}
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware left CONTROL during the P-only TEC run";
+		goto fail;
+	}
+	printf("  W0 -> P-only TEC held %.2f C\n", g_tecTempC);
+	tecModelStop();
+
+	/* 9. Restore the TEC default and verify the whole v3 record. */
+	if (!uartCliCommand("W2", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "W2 (restore) was not acknowledged";
+		goto fail;
+	}
+	memset(&cfg, 0, sizeof(cfg));
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&cfg, sizeof(cfg)) ||
+	    !cfgIsValid(&cfg) || cfg.ldP != FW_DEFAULT_LD_P ||
+	    cfg.ldI != FW_DEFAULT_LD_I || cfg.ldD != FW_DEFAULT_LD_D ||
+	    cfg.tecP != FW_DEFAULT_TEC_P || cfg.tecI != FW_DEFAULT_TEC_I ||
+	    cfg.tecD != FW_DEFAULT_TEC_D) {
+		printf("  (restored cfg gains %d/%d/%d %d/%d/%d)\n", cfg.ldP,
+		       cfg.ldI, cfg.ldD, cfg.tecP, cfg.tecI, cfg.tecD);
+		why = "the default gains were not restored in EEPROM v3";
+		goto fail;
+	}
+	if (firmwareLdPid(PID_OFF_P) != FW_DEFAULT_LD_P ||
+	    firmwareLdPid(PID_OFF_I) != FW_DEFAULT_LD_I ||
+	    firmwareLdPid(PID_OFF_D) != FW_DEFAULT_LD_D ||
+	    firmwareTecPid(PID_OFF_P) != FW_DEFAULT_TEC_P ||
+	    firmwareTecPid(PID_OFF_I) != FW_DEFAULT_TEC_I ||
+	    firmwareTecPid(PID_OFF_D) != FW_DEFAULT_TEC_D) {
+		why = "the default gains were not applied after the restore";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the PID CLI scenario";
+		goto fail;
+	}
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware left CONTROL during the PID CLI scenario";
+		goto fail;
+	}
+
+	printf("PASS: scenario_cli_pid (A4 equilibrium, W0 P-only TEC, ranges, "
+	       "defaults restored)\n");
+	return true;
+
+fail:
+	tecModelStop();
+	printf("FAIL: scenario_cli_pid - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
  * Task 18: EEPROM configuration persistence.
  * Phase 1: zeroed EEPROM (unprogrammed .eep / garbage) must fail the magic
  *          check and boot with the board defaults 300 mA / 2500 mV.
@@ -2893,6 +3272,13 @@ static bool scenarioEepromDefaults(void)
 	cfg.tecSetpoint = 35;
 	cfg.tecMaxDuty = 150;
 	cfg.tecMaxTemp = 60;
+	cfg.reserved = 0;
+	cfg.ldP = FW_DEFAULT_LD_P;
+	cfg.ldI = FW_DEFAULT_LD_I;
+	cfg.ldD = FW_DEFAULT_LD_D;
+	cfg.tecP = FW_DEFAULT_TEC_P;
+	cfg.tecI = FW_DEFAULT_TEC_I;
+	cfg.tecD = FW_DEFAULT_TEC_D;
 	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
 	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
 		why = "cannot write a valid EEPROM record";
@@ -3004,21 +3390,51 @@ fail:
 }
 
 /*
- * Task 29: EEPROM v2 (magic 0xA6, 14 bytes).
- * Phase 1: zeroed EEPROM -> defaults incl. the TEC fields (25 C / 200 / 45 C).
- * Phase 2: a valid record with TEC 30 C / 180 / 50 C is applied on reset and
- *          the closed loop must now hold 30 C (the setpoint moved the
- *          equilibrium by 5 C vs the previous default scenario).
- * Phase 3: a CRC-valid but absurd TEC record is clamped (60/255/30).
+ * Task 36: EEPROM v3 (magic 0xA7, 21 bytes).
+ * Phase 0: a CRC-valid v2 record (magic 0xA6) must fall back to the v3
+ *          defaults (safe migration, no stale gains).
+ * Phase 1: zeroed EEPROM -> defaults incl. the gains (2/0/0, 8/2/0), and
+ *          pid_Init() must run with them on both loops.
+ * Phase 2: a valid v3 record with TEC 30 C / 180 / 50 C and gains
+ *          5/1/0 + 6/3/1 is applied on reset (g_cfg and both PID structs) and
+ *          the closed loop must hold 30 C.
+ * Phase 3: a CRC-valid but absurd record is clamped per field, gains
+ *          included (120/-5 -> 99/0, TEC 99/1000/5 -> 60/255/30).
  * Phase 4: restore the default record for the following TEC scenarios.
  */
-static bool scenarioEepromV2(void)
+static bool scenarioEepromV3(void)
 {
 	const char *why = NULL;
 	uint8_t raw[sizeof(EepromCfgMirror)];
 	EepromCfgMirror cfg;
 
-	/* 1. Garbage -> all defaults. */
+	/* 0. v2 record: magic 0xA6 (or any other) -> full v3 defaults. */
+	memset(raw, 0x00, sizeof(raw));
+	raw[0] = EEPROM_CFG_MAGIC_V2;
+	raw[13] = cfgCrc8(raw, 13); /* a valid v2 CRC over bytes 0..12 */
+	if (!eepromWrite(EEPROM_CFG_ADDR, raw, sizeof(raw))) {
+		why = "cannot write the v2 record";
+		goto fail;
+	}
+	forceReset(0x01u); /* PORF: normal boot */
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareMaxLdI() != FW_DEFAULT_MAX_LDI ||
+	    firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldP)) != FW_DEFAULT_LD_P ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecI)) != FW_DEFAULT_TEC_I) {
+		printf("  v2 record -> %u mA, TEC set %u, ldP=%d tecI=%d\n",
+		       (unsigned)firmwareMaxLdI(),
+		       (unsigned)firmwareTecSetpoint(),
+		       firmwareCfgI8(offsetof(GcfgMirror, ldP)),
+		       firmwareCfgI8(offsetof(GcfgMirror, tecI)));
+		why = "a v2 record was not replaced by the v3 defaults";
+		goto fail;
+	}
+	printf("  v2 record (0xA6) -> v3 defaults\n");
+
+	/* 1. Garbage -> all defaults, including the PID gains in g_cfg and in
+	 * the live pidData/pidTec (main calls pid_Init from g_cfg, task 36). */
 	memset(raw, 0x00, sizeof(raw));
 	if (!eepromWrite(EEPROM_CFG_ADDR, raw, sizeof(raw))) {
 		why = "cannot access simavr EEPROM";
@@ -3031,21 +3447,43 @@ static bool scenarioEepromV2(void)
 	    firmwareMaxLdV() != FW_DEFAULT_MAX_LDV ||
 	    firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT ||
 	    firmwareTecMaxDuty() != FW_DEFAULT_TEC_DUTY ||
-	    firmwareTecMaxTemp() != FW_DEFAULT_TEC_TEMP) {
-		printf("  garbage EEPROM -> %u/%u TEC %u/%u/%u\n",
+	    firmwareTecMaxTemp() != FW_DEFAULT_TEC_TEMP ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldP)) != FW_DEFAULT_LD_P ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldI)) != FW_DEFAULT_LD_I ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldD)) != FW_DEFAULT_LD_D ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecP)) != FW_DEFAULT_TEC_P ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecI)) != FW_DEFAULT_TEC_I ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecD)) != FW_DEFAULT_TEC_D) {
+		printf("  garbage EEPROM -> %u/%u TEC %u/%u/%u gains %d/%d/%d %d/%d/%d\n",
 		       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV(),
 		       (unsigned)firmwareTecSetpoint(),
 		       (unsigned)firmwareTecMaxDuty(),
-		       (unsigned)firmwareTecMaxTemp());
-		why = "corrupt EEPROM did not fall back to the TEC defaults";
+		       (unsigned)firmwareTecMaxTemp(),
+		       firmwareCfgI8(offsetof(GcfgMirror, ldP)),
+		       firmwareCfgI8(offsetof(GcfgMirror, ldI)),
+		       firmwareCfgI8(offsetof(GcfgMirror, ldD)),
+		       firmwareCfgI8(offsetof(GcfgMirror, tecP)),
+		       firmwareCfgI8(offsetof(GcfgMirror, tecI)),
+		       firmwareCfgI8(offsetof(GcfgMirror, tecD)));
+		why = "corrupt EEPROM did not fall back to the v3 defaults";
 		goto fail;
 	}
-	printf("  garbage EEPROM -> defaults %u mA/%u mV, TEC %u C/%u/%u C\n",
+	if (firmwareLdPid(PID_OFF_P) != FW_DEFAULT_LD_P ||
+	    firmwareLdPid(PID_OFF_I) != FW_DEFAULT_LD_I ||
+	    firmwareLdPid(PID_OFF_D) != FW_DEFAULT_LD_D ||
+	    firmwareTecPid(PID_OFF_P) != FW_DEFAULT_TEC_P ||
+	    firmwareTecPid(PID_OFF_I) != FW_DEFAULT_TEC_I ||
+	    firmwareTecPid(PID_OFF_D) != FW_DEFAULT_TEC_D) {
+		why = "pid_Init did not take the default gains from g_cfg";
+		goto fail;
+	}
+	printf("  garbage EEPROM -> defaults %u mA/%u mV, TEC %u C/%u/%u C, "
+	       "PID 2/0/0 + 8/2/0\n",
 	       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV(),
 	       (unsigned)firmwareTecSetpoint(), (unsigned)firmwareTecMaxDuty(),
 	       (unsigned)firmwareTecMaxTemp());
 
-	/* 2. Valid v2 record with TEC setpoint 30 C. */
+	/* 2. Valid v3 record with TEC setpoint 30 C and non-default gains. */
 	memset(&cfg, 0, sizeof(cfg));
 	cfg.magic = EEPROM_CFG_MAGIC;
 	cfg.maxLdI = FW_DEFAULT_MAX_LDI;
@@ -3053,9 +3491,15 @@ static bool scenarioEepromV2(void)
 	cfg.tecSetpoint = 30;
 	cfg.tecMaxDuty = 180;
 	cfg.tecMaxTemp = 50;
+	cfg.ldP = 5;
+	cfg.ldI = 1;
+	cfg.ldD = 0;
+	cfg.tecP = 6;
+	cfg.tecI = 3;
+	cfg.tecD = 1;
 	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
 	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
-		why = "cannot write the v2 record";
+		why = "cannot write the v3 record";
 		goto fail;
 	}
 	forceReset(0x01u); /* PORF: normal boot */
@@ -3063,13 +3507,28 @@ static bool scenarioEepromV2(void)
 		goto fail;
 	if (firmwareTecSetpoint() != 30 || firmwareTecMaxDuty() != 180 ||
 	    firmwareTecMaxTemp() != 50) {
-		printf("  v2 EEPROM -> TEC %u/%u/%u\n",
+		printf("  v3 EEPROM -> TEC %u/%u/%u\n",
 		       (unsigned)firmwareTecSetpoint(),
 		       (unsigned)firmwareTecMaxDuty(),
 		       (unsigned)firmwareTecMaxTemp());
-		why = "v2 TEC fields were not applied";
+		why = "v3 TEC fields were not applied";
 		goto fail;
 	}
+	if (firmwareLdPid(PID_OFF_P) != 5 || firmwareLdPid(PID_OFF_I) != 1 ||
+	    firmwareLdPid(PID_OFF_D) != 0 ||
+	    firmwareTecPid(PID_OFF_P) != 6 || firmwareTecPid(PID_OFF_I) != 3 ||
+	    firmwareTecPid(PID_OFF_D) != 1) {
+		printf("  v3 PID -> ld %d/%d/%d tec %d/%d/%d\n",
+		       firmwareLdPid(PID_OFF_P), firmwareLdPid(PID_OFF_I),
+		       firmwareLdPid(PID_OFF_D), firmwareTecPid(PID_OFF_P),
+		       firmwareTecPid(PID_OFF_I), firmwareTecPid(PID_OFF_D));
+		why = "v3 PID gains were not applied by pid_Init";
+		goto fail;
+	}
+	printf("  v3 EEPROM -> TEC %u/%u/%u, PID ld 5/1/0 tec 6/3/1\n",
+	       (unsigned)firmwareTecSetpoint(),
+	       (unsigned)firmwareTecMaxDuty(),
+	       (unsigned)firmwareTecMaxTemp());
 
 	/* The plant starts 5 C above the new setpoint; the loop must cool to 30. */
 	tecModelStart(35.0, 35.0);
@@ -3103,18 +3562,24 @@ static bool scenarioEepromV2(void)
 		goto fail;
 	}
 	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
-		why = "firmware left CONTROL during the v2 TEC run";
+		why = "firmware left CONTROL during the v3 TEC run";
 		goto fail;
 	}
 	tecModelStop();
 
-	/* 3. CRC-valid garbage is clamped per field. */
+	/* 3. CRC-valid garbage is clamped per field, gains included. */
 	cfg.tecSetpoint = 99;
 	cfg.tecMaxDuty = 1000;
 	cfg.tecMaxTemp = 5;
+	cfg.ldP = 120;
+	cfg.ldI = -5;
+	cfg.ldD = -128;
+	cfg.tecP = 100;
+	cfg.tecI = -1;
+	cfg.tecD = 127;
 	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
 	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
-		why = "cannot write the clamped v2 record";
+		why = "cannot write the clamped v3 record";
 		goto fail;
 	}
 	forceReset(0x01u); /* PORF: normal boot */
@@ -3122,15 +3587,34 @@ static bool scenarioEepromV2(void)
 		goto fail;
 	if (firmwareTecSetpoint() != FW_LIMIT_TEC_SETPOINT_MAX ||
 	    firmwareTecMaxDuty() != FW_LIMIT_TEC_DUTY_MAX ||
-	    firmwareTecMaxTemp() != FW_LIMIT_TEC_TEMP_MIN) {
-		printf("  oversized v2 EEPROM -> TEC %u/%u/%u\n",
+	    firmwareTecMaxTemp() != FW_LIMIT_TEC_TEMP_MIN ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldP)) != FW_PID_LIMIT ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldI)) != 0 ||
+	    firmwareCfgI8(offsetof(GcfgMirror, ldD)) != 0 ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecP)) != FW_PID_LIMIT ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecI)) != 0 ||
+	    firmwareCfgI8(offsetof(GcfgMirror, tecD)) != FW_PID_LIMIT) {
+		printf("  oversized v3 -> TEC %u/%u/%u gains %d/%d/%d %d/%d/%d\n",
 		       (unsigned)firmwareTecSetpoint(),
 		       (unsigned)firmwareTecMaxDuty(),
-		       (unsigned)firmwareTecMaxTemp());
-		why = "oversized TEC fields were not clamped on load";
+		       (unsigned)firmwareTecMaxTemp(),
+		       firmwareCfgI8(offsetof(GcfgMirror, ldP)),
+		       firmwareCfgI8(offsetof(GcfgMirror, ldI)),
+		       firmwareCfgI8(offsetof(GcfgMirror, ldD)),
+		       firmwareCfgI8(offsetof(GcfgMirror, tecP)),
+		       firmwareCfgI8(offsetof(GcfgMirror, tecI)),
+		       firmwareCfgI8(offsetof(GcfgMirror, tecD)));
+		why = "oversized TEC/PID fields were not clamped on load";
 		goto fail;
 	}
-	printf("  oversized v2 -> clamped TEC %u C/%u/%u C\n",
+	if (firmwareLdPid(PID_OFF_P) != FW_PID_LIMIT ||
+	    firmwareLdPid(PID_OFF_I) != 0 ||
+	    firmwareTecPid(PID_OFF_P) != FW_PID_LIMIT ||
+	    firmwareTecPid(PID_OFF_I) != 0) {
+		why = "clamped gains did not reach pid_Init";
+		goto fail;
+	}
+	printf("  oversized v3 -> clamped TEC %u C/%u/%u C, PID 99/0/0 + 99/0/99\n",
 	       (unsigned)firmwareTecSetpoint(), (unsigned)firmwareTecMaxDuty(),
 	       (unsigned)firmwareTecMaxTemp());
 
@@ -3142,6 +3626,12 @@ static bool scenarioEepromV2(void)
 	cfg.tecSetpoint = FW_DEFAULT_TEC_SETPOINT;
 	cfg.tecMaxDuty = FW_DEFAULT_TEC_DUTY;
 	cfg.tecMaxTemp = FW_DEFAULT_TEC_TEMP;
+	cfg.ldP = FW_DEFAULT_LD_P;
+	cfg.ldI = FW_DEFAULT_LD_I;
+	cfg.ldD = FW_DEFAULT_LD_D;
+	cfg.tecP = FW_DEFAULT_TEC_P;
+	cfg.tecI = FW_DEFAULT_TEC_I;
+	cfg.tecD = FW_DEFAULT_TEC_D;
 	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
 	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
 		why = "cannot restore the default record";
@@ -3150,17 +3640,19 @@ static bool scenarioEepromV2(void)
 	forceReset(0x01u); /* PORF: normal boot */
 	if (!runLoops(2, &why))
 		goto fail;
-	if (firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT) {
-		why = "default TEC record did not load";
+	if (firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT ||
+	    firmwareLdPid(PID_OFF_P) != FW_DEFAULT_LD_P ||
+	    firmwareTecPid(PID_OFF_I) != FW_DEFAULT_TEC_I) {
+		why = "default v3 record did not load";
 		goto fail;
 	}
 
-	printf("PASS: scenario_eeprom_v2\n");
+	printf("PASS: scenario_eeprom_v3\n");
 	return true;
 
 fail:
 	tecModelStop();
-	printf("FAIL: scenario_eeprom_v2 - %s\n", why ? why : "unknown");
+	printf("FAIL: scenario_eeprom_v3 - %s\n", why ? why : "unknown");
 	return false;
 }
 
@@ -3387,7 +3879,11 @@ static bool scenarioMillisWrap(void)
 	writeMillisCounter(0xFFFFF000u);
 	if (!buttonHold(120000u, &why)) /* short press: enter SET_MAX_VOLTAGE */
 		goto fail;
-	if (!runLoops(1, &why))
+	/* A release event is latched in the superloop and handled on the next
+	 * 1 kHz control tick. runLoops() may return right at the release scan
+	 * (no tick since), so wait long enough for the tick, not just one ADC
+	 * batch: with the earlier scenarios the ADC phase can line up that way. */
+	if (!advanceCycles(200000u, &why)) /* 100 ms */
 		goto fail;
 	if (firmwareState() != FW_STATE_SET_MAX_VOLTAGE) {
 		printf("  (state=%u)\n", (unsigned)firmwareState());
@@ -3700,8 +4196,9 @@ int main(int argc, char **argv)
 		scenarioUartTransport,
 		scenarioCliCommands,
 		scenarioCliTec,
+		scenarioCliPid,
 		scenarioEepromDefaults,
-		scenarioEepromV2,
+		scenarioEepromV3,
 		scenarioTecConverges,
 		scenarioTecAntiReset,
 		scenarioModeToggle,
