@@ -21,7 +21,9 @@ static volatile uint8_t adcReady;   /* 32-pass average batch published */
 void adc_init(void) {
 	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), ADC0
 	ADCSRA = 0b10001111; //ADEN, прерывание от АЦП, делитель 128
-	MCUCR |= 0b00010000; //ADC_noise canceling mode
+	/* MCUCR.SE (ADC noise canceler) намеренно не взводится: он работает
+	 * только в ADC Noise Reduction sleep, а прошивка sleep не использует —
+	 * выигрыша по шуму нет, только мёртвый бит (HARDWARE.md, ADC). */
 	AdcCounter = 0;
 	AdcPass = 0;
 	adcReady = 0;

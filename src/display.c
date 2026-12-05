@@ -43,6 +43,14 @@ void seg_isr(void) {
 	if (d >= SCR_SIZE) d = 0;
 	segDigit = d;
 }
+/* DELIBERATE DUPLICATE (flash task 35): two "to decimal" paths exist and both
+ * stay. This one (divmodu10 + utoa_fast_div) produces GLYPH INDICES 0..9 for
+ * the multiplexer, exactly SCR_SIZE digits, no ASCII, no terminator — the
+ * blanking of leading digits lives in main.c (display_out). cli.c has its own
+ * cli_putu16 (uint16, `% 10` -> ASCII, no fixed width). Sharing one routine
+ * would need a mode flag/ASCII offset and would cost more than the ~40 B it
+ * saves; the two are semantically different outputs, not copies of one
+ * algorithm. divmodu10 has no other callers (grep: display.c only). */
 inline static struct divmod10_t divmodu10(uint32_t n) {
 	struct divmod10_t res;
 	// умножаем на 0.8

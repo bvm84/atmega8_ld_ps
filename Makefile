@@ -32,7 +32,14 @@ CFLAGS = -mmcu=$(MCU) -DF_CPU=$(F_CPU) -g -Os -Wall -Wno-multichar -Wno-switch-o
 # CFLAGS += $(patsubst %,-I%,$(EXTRAINCDIRS))
 CFLAGS += $(CSTANDARD)
 #Pass options to linker
-CFLAGS += -Wl,--gc-sections
+# --gc-sections: drop unused functions/data (built with -ffunction-sections).
+# --relax: CALL/JMP -> RCALL/RJMP where in range (also -mrelax was tried).
+# Measured on this build: 0 B (ATmega8 = 8 KB, avr-gcc already emits rcall for
+# every intra-flash call; objdump shows 0 `call`). Kept as a no-op guard for
+# future code growth / larger MCU. Harness safety: test/sim/harness.c resolves
+# everything via ELF symbols (elf_read_firmware + symbol table), never via
+# hardcoded code addresses.
+CFLAGS += -Wl,--gc-sections,--relax
 # CFLAGS += -Wl,-u,vfprintf -lprintf_min
 # CFLAGS += -finput-charset=utf-8 -fexec-charset=iso-8859-15
 #Preprocessor iptions

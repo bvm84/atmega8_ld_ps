@@ -69,10 +69,12 @@
 #define TB(reg, bit_no)   (reg) ^= B(bit_no)
 
 //LD definitions
-#define LD_CURRENT_MAX 128 //1.28A max curent
-#define LD_CURRENT_MIN 0
-#define LD_VOLTAGE_MAX 32 //3.2V max voltage
-#define LD_VOLTAGE_MIN 0
+/* LD_CURRENT_MAX/MIN, LD_VOLTAGE_MAX/MIN removed in the flash task 35: they
+ * were leftovers from the pre-EEPROM limits and had no users (grep: only the
+ * definitions themselves). The live limits are the config defaults/clamps
+ * below (LD_MAX_CURRENT_MA, LD_MAX_VOLTAGE_MV, LD_MAX_*_LIMIT_*) plus g_cfg. */
+/* TB() (toggle bit) has no users either but stays: it is part of the generic
+ * B/CB/SB/VB bit helper set, not a refactor orphan. */
 
 /* ADC -> physical units (integer only, calibration to be refined on hardware).
  * Internal 2.56 V reference: 1 count = 2.5 mV.
