@@ -65,6 +65,34 @@
  * writes the target g_cfg.tecSetpoint directly. */
 #define TEC_SETPOINT_RAMP_C_PER_TICK 1
 #define TEC_SETPOINT_RAMP_TICK_DIV   500u
+/* Fan (task 41): PC3 (former NTC2 input) is now a software-PWM output.
+ * The Timer0 ISR runs 32 phases at 1 kHz -> ~31 Hz, so fanDuty/32 is the high
+ * fraction. PORTC is read-modify-written with FAN_PWM_MASK only: PC4/PC5
+ * (segments d,e) and PC0..PC2 (ADC inputs) survive. ADC channel 3 stays in the
+ * background chain on purpose; it now converts the driven pin, so adcTecI is
+ * garbage - the field has no consumers (deliberate, see adc.c). */
+#define FAN_PWM_STEPS 32
+#define FAN_PWM_BIT 3
+#define FAN_PWM_MASK ((uint8_t)(1u << FAN_PWM_BIT))
+#define FAN_MAX_DUTY FAN_PWM_STEPS
+/* Third PID on NTC1 (task 41): P=8 duty counts per 1 C, I trims the floor,
+ * D off (tuning TBD). Same 10 Hz cadence as the TEC loop. Independent setpoint:
+ * recommended above tecSetpoint (the Peltier must win below it), but not
+ * enforced - the operator decides. */
+#define FAN_P_FACTOR 8
+#define FAN_I_FACTOR 1
+#define FAN_D_FACTOR 0
+#define FAN_PID_TICK_DIV 100u
+#define FAN_DEFAULT_SETPOINT_C 30
+#define FAN_SETPOINT_LIMIT_MIN_C 20
+#define FAN_SETPOINT_LIMIT_MAX_C 60
+#define FAN_DEFAULT_MIN_DUTY 35 /* percent -> 11/32 in the 32-step scale */
+#define FAN_DUTY_LIMIT_MIN 20
+#define FAN_DUTY_LIMIT_MAX 80
+/* Fan turn-off band: 1.5 C below the setpoint. The NTC1 path is whole-degree,
+ * so on the sensor quantum this is exactly "off while T < setpoint - 1"
+ * (setpoint 30 C -> fan off at 28 C and below, on from 29 C). */
+#define FAN_HYSTERESIS_C 1
 //Macros definitions
 #define B(bit_no)         (1 << (bit_no))
 #define CB(reg, bit_no)   (reg) &= ~B(bit_no)
@@ -153,6 +181,9 @@ typedef struct device_cb {
 uint32_t st_millis(void);
 /* Test-and-clear of the 1 kHz control tick (raised only in TIMER0_COMP ISR). */
 uint8_t st_tick(void);
+/* Fan PWM duty (0..FAN_PWM_STEPS), consumed by the Timer0 ISR (task 41).
+ * Single byte: the main loop writes it directly (atomic on AVR). */
+extern volatile uint8_t fanDuty;
 ISR(TIMER0_OVF_vect);
 
 #endif

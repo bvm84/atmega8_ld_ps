@@ -49,6 +49,8 @@
 /* ATmega8 data-space register addresses (see header comment). */
 enum {
 	REG_PORTD = 0x32,
+	REG_PINC = 0x33,
+	REG_DDRC = 0x34,
 	REG_PORTC = 0x35,
 	REG_PINB = 0x36,
 	REG_PORTB = 0x38,
@@ -156,8 +158,8 @@ _Static_assert(offsetof(DeviceCbMirror, deviceState) == 0, "device_cb layout cha
 _Static_assert(offsetof(DeviceCbMirror, maxLdI) == 7, "device_cb layout changed");
 _Static_assert(offsetof(DeviceCbMirror, maxLdV) == 9, "device_cb layout changed");
 
-/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (21 bytes at
- * EEPROM_CFG_ADDR = 0; v3 layout, task 36). simavr has no avr->eeprom[] member
+/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (26 bytes at
+ * EEPROM_CFG_ADDR = 0; v4 layout, task 41). simavr has no avr->eeprom[] member
  * in this version; the block is accessed through AVR_IOCTL_EEPROM_GET/SET. */
 typedef struct {
 	uint8_t magic;
@@ -174,10 +176,14 @@ typedef struct {
 	int8_t tecP;
 	int8_t tecI;
 	int8_t tecD;
+	uint8_t reserved2;
+	uint16_t fanSetpoint;
+	uint8_t fanMinDuty;
+	uint8_t reserved3;
 	uint8_t crc;
 } __attribute__((packed)) EepromCfgMirror;
 
-_Static_assert(sizeof(EepromCfgMirror) == 21, "EEPROM config layout changed");
+_Static_assert(sizeof(EepromCfgMirror) == 26, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, magic) == 0, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, maxLdI) == 1, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, maxLdV) == 3, "EEPROM config layout changed");
@@ -186,7 +192,9 @@ _Static_assert(offsetof(EepromCfgMirror, tecSetpoint) == 7, "EEPROM config layou
 _Static_assert(offsetof(EepromCfgMirror, tecMaxDuty) == 9, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, tecMaxTemp) == 11, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, ldP) == 14, "EEPROM config layout changed");
-_Static_assert(offsetof(EepromCfgMirror, crc) == 20, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, fanSetpoint) == 21, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, fanMinDuty) == 23, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, crc) == 25, "EEPROM config layout changed");
 
 /* Mirror of the SRAM struct eeprom_cfg_data from include/eeprom_cfg.h. */
 typedef struct {
@@ -202,6 +210,8 @@ typedef struct {
 	int8_t tecP;
 	int8_t tecI;
 	int8_t tecD;
+	uint16_t fanSetpoint;
+	uint8_t fanMinDuty;
 	uint8_t valid;
 } GcfgMirror;
 
@@ -209,10 +219,13 @@ _Static_assert(offsetof(GcfgMirror, tecSetpoint) == 6, "g_cfg layout changed");
 _Static_assert(offsetof(GcfgMirror, tecMaxDuty) == 8, "g_cfg layout changed");
 _Static_assert(offsetof(GcfgMirror, tecMaxTemp) == 10, "g_cfg layout changed");
 _Static_assert(offsetof(GcfgMirror, ldP) == 12, "g_cfg layout changed");
-_Static_assert(offsetof(GcfgMirror, valid) == 18, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, fanSetpoint) == 18, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, fanMinDuty) == 20, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, valid) == 21, "g_cfg layout changed");
 
 #define EEPROM_CFG_ADDR 0u
-#define EEPROM_CFG_MAGIC 0xA7u
+#define EEPROM_CFG_MAGIC 0xA8u
+#define EEPROM_CFG_MAGIC_V3 0xA7u
 #define EEPROM_CFG_MAGIC_V2 0xA6u
 #define FW_DEFAULT_LD_P 2
 #define FW_DEFAULT_LD_I 0
@@ -234,6 +247,12 @@ _Static_assert(offsetof(GcfgMirror, valid) == 18, "g_cfg layout changed");
 #define FW_LIMIT_TEC_DUTY_MAX 255u
 #define FW_LIMIT_TEC_TEMP_MIN 30u
 #define FW_LIMIT_TEC_TEMP_MAX 80u
+#define FW_DEFAULT_FAN_SETPOINT 30u
+#define FW_DEFAULT_FAN_MIN_DUTY 35u
+#define FW_LIMIT_FAN_SETPOINT_MIN 20u
+#define FW_LIMIT_FAN_SETPOINT_MAX 60u
+#define FW_LIMIT_FAN_DUTY_MIN 20u
+#define FW_LIMIT_FAN_DUTY_MAX 80u
 
 typedef enum {
 	ENC_LEVEL_B = 1,
@@ -285,6 +304,7 @@ typedef struct {
 	uint32_t pb1High;
 	uint32_t pb2High;
 	uint32_t pb0High; /* dp = mode indicator (task 29) */
+	uint32_t pc3High; /* fan PWM output (task 41) */
 } PinStats;
 
 static uint8_t g_pinSampleOn;
@@ -472,6 +492,19 @@ static uint16_t firmwareTecMaxTemp(void)
 	return firmwareCfgU16(offsetof(GcfgMirror, tecMaxTemp));
 }
 
+/* Fan fields (task 41): setpoint u16, start floor u8 (percent). */
+static uint16_t firmwareFanSetpoint(void)
+{
+	return firmwareCfgU16(offsetof(GcfgMirror, fanSetpoint));
+}
+
+static int firmwareFanMinDuty(void)
+{
+	if (g_cfgAddr == 0)
+		return -1;
+	return gp_avr->data[g_cfgAddr + offsetof(GcfgMirror, fanMinDuty)];
+}
+
 static uint16_t firmwareSetLdI(void)
 {
 	if (g_deviceCbAddr == 0)
@@ -559,6 +592,11 @@ static int avrStep(void)
 		if (pin & 0x01u) g_pinStats.pb0High += (uint32_t)elapsed; /* dp */
 		if (pin & 0x02u) g_pinStats.pb1High += (uint32_t)elapsed; /* OC1A */
 		if (pin & 0x04u) g_pinStats.pb2High += (uint32_t)elapsed; /* OC1B */
+		/* PC3 (task 41): plain GPIO output, same pin-level rule as PB. */
+		const uint8_t ddrC = gp_avr->data[REG_DDRC];
+		const uint8_t pinC = (uint8_t)((gp_avr->data[REG_PORTC] & ddrC) |
+					      (gp_avr->data[REG_PINC] & ~ddrC));
+		if (pinC & 0x08u) g_pinStats.pc3High += (uint32_t)elapsed;
 	}
 	return state;
 }
@@ -2527,9 +2565,9 @@ static bool scenarioCliCommands(void)
 	/* 1. Help: exactly the one-line command list. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
-		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?";
+		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?";
 		goto fail;
 	}
 
@@ -2714,7 +2752,7 @@ static bool scenarioCliCommands(void)
 		goto fail;
 	}
 
-	printf("  help=\"R:S:M:N:T:G:O:K:J:V:?\", I=%d D=%d (expected ~%d), limits "
+	printf("  help=\"R:S:M:N:T:G:O:K:J:F:H:V:?\", I=%d D=%d (expected ~%d), limits "
 	       "999/2900/T50 round-tripped, 4x ER\n",
 	       setI, duty, expected);
 	printf("PASS: scenario_cli_commands\n");
@@ -2760,7 +2798,7 @@ static bool scenarioCliTec(void)
 	/* 1. Help line includes the new commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help is not the extended command line";
 		goto fail;
@@ -3008,7 +3046,7 @@ static bool scenarioCliPid(void)
 	/* 1. Help line lists the six new gain commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help does not list the PID gain commands";
 		goto fail;
@@ -4698,6 +4736,236 @@ fail:
 	return false;
 }
 
+/* Task 41: fan PID + PC3 software PWM. The plant is held at a fixed
+ * temperature by g_tecHold (a scenario hook), so each injected temperature is
+ * stable while the pin sampler measures the real PC3 high fraction (duty/32).
+ *  25 C           -> off (below setpoint-1.5 = 28.5)
+ *  32 C           -> floor/partial duty (start floor 35 % = 11/32)
+ *  36 C           -> full duty, i.e. duty grows with the error
+ *  25 C, 28 C     -> off again (hysteresis band, no 1-tick flicker)
+ *  29 C           -> just above the band, floor duty returns
+ */
+static bool scenarioFanEngages(void)
+{
+	const char *why = NULL;
+	EepromCfgMirror cfg;
+	PinStats pins;
+	double fOff = 0.0, fMid = 0.0, fHot = 0.0, fBack = 0.0;
+	double fBelow = 0.0, fEdge = 0.0;
+
+	memset(&cfg, 0, sizeof(cfg));
+	cfg.magic = EEPROM_CFG_MAGIC;
+	cfg.maxLdI = FW_DEFAULT_MAX_LDI;
+	cfg.maxLdV = FW_DEFAULT_MAX_LDV;
+	cfg.tecSetpoint = FW_DEFAULT_TEC_SETPOINT;
+	cfg.tecMaxDuty = FW_DEFAULT_TEC_DUTY;
+	cfg.tecMaxTemp = FW_DEFAULT_TEC_TEMP;
+	cfg.ldP = FW_DEFAULT_LD_P;
+	cfg.ldI = FW_DEFAULT_LD_I;
+	cfg.ldD = FW_DEFAULT_LD_D;
+	cfg.tecP = FW_DEFAULT_TEC_P;
+	cfg.tecI = FW_DEFAULT_TEC_I;
+	cfg.tecD = FW_DEFAULT_TEC_D;
+	cfg.fanSetpoint = FW_DEFAULT_FAN_SETPOINT;
+	cfg.fanMinDuty = FW_DEFAULT_FAN_MIN_DUTY;
+	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
+	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
+		why = "cannot write the v4 default record";
+		goto fail;
+	}
+	forceReset(0x01u); /* PORF: normal boot, v4 defaults loaded */
+	if (!runLoops(2, &why))
+		goto fail;
+
+	const uint32_t resetsBefore = g_resetCount;
+	tecModelStart(25.0, 25.0);
+	g_tecHold = 1; /* freeze the plant at the injected temperature */
+	if (!encoderMoveTo(100, &why))
+		goto fail;
+	if (!advanceCycles(400000u, &why)) /* 200 ms at the 25 C working point */
+		goto fail;
+	if (!(gp_avr->data[REG_DDRC] & 0x08u)) {
+		why = "PC3 is not configured as an output";
+		goto fail;
+	}
+	if (!pinSampleWindow(1280000u, &pins, &why)) /* 640 ms */
+		goto fail;
+	fOff = pins.samples ? (double)pins.pc3High / (double)pins.samples : 0.0;
+	printf("  T=25 C: PC3 high %.1f%% (fanDuty=0 expected)\n", fOff * 100.0);
+	if (fOff > 0.01) {
+		why = "fan runs while the head is at the 25 C working point";
+		goto fail;
+	}
+
+	g_tecTempC = 32.0;
+	if (!advanceCycles(600000u, &why) || !pinSampleWindow(1280000u, &pins, &why))
+		goto fail;
+	fMid = pins.samples ? (double)pins.pc3High / (double)pins.samples : 0.0;
+	printf("  T=32 C: PC3 high %.1f%% (start floor 11/32 = 34%%)\n", fMid * 100.0);
+	if (fMid < 0.30 || fMid > 0.90) {
+		why = "fan is not at the start floor just above the hysteresis band";
+		goto fail;
+	}
+
+	g_tecTempC = 36.0;
+	if (!advanceCycles(600000u, &why) || !pinSampleWindow(1280000u, &pins, &why))
+		goto fail;
+	fHot = pins.samples ? (double)pins.pc3High / (double)pins.samples : 0.0;
+	printf("  T=36 C: PC3 high %.1f%% (full 32/32 expected)\n", fHot * 100.0);
+	if (fHot <= fMid + 0.10 || fHot < 0.85) {
+		why = "fan duty does not grow with the temperature error";
+		goto fail;
+	}
+
+	/* Hysteresis: below 28.5 C the fan is off, and the 1 C sensor quantum plus
+	 * the reset-on-off integrator leave no 1-tick flicker at the boundary. */
+	g_tecTempC = 25.0;
+	if (!advanceCycles(600000u, &why) || !pinSampleWindow(1280000u, &pins, &why))
+		goto fail;
+	fBack = pins.samples ? (double)pins.pc3High / (double)pins.samples : 0.0;
+	printf("  back to 25 C: PC3 high %.1f%%\n", fBack * 100.0);
+	if (fBack > 0.01) {
+		why = "fan did not turn off after the head cooled down";
+		goto fail;
+	}
+
+	g_tecTempC = 28.0;
+	if (!advanceCycles(600000u, &why) || !pinSampleWindow(1280000u, &pins, &why))
+		goto fail;
+	fBelow = pins.samples ? (double)pins.pc3High / (double)pins.samples : 0.0;
+	if (fBelow > 0.01) {
+		why = "fan chatters below setpoint - 1.5 C";
+		goto fail;
+	}
+
+	/* 29.9 C: the ADC mV round-trip truncates 29.0 down to 28 counts, so the
+	 * injected value is placed safely inside the "29 C" (on) side of the band. */
+	g_tecTempC = 29.9;
+	if (!advanceCycles(600000u, &why) || !pinSampleWindow(1280000u, &pins, &why))
+		goto fail;
+	fEdge = pins.samples ? (double)pins.pc3High / (double)pins.samples : 0.0;
+	printf("  band edge 28/29.9 C: %.1f%% / %.1f%% (off / floor)\n",
+	       fBelow * 100.0, fEdge * 100.0);
+	if (fEdge < 0.30) {
+		why = "fan does not re-engage just above the hysteresis band";
+		goto fail;
+	}
+
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware left CONTROL during the fan scenario";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the fan scenario";
+		goto fail;
+	}
+
+	printf("PASS: scenario_fan_engages (off at 25 C, floor at 32 C, full at 36 C, "
+	       "hysteresis at 28.5 C)\n");
+	tecModelStop();
+	return true;
+
+fail:
+	tecModelStop();
+	printf("FAIL: scenario_fan_engages - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/* Task 41: EEPROM v4 (0xA8, 26 bytes) + CLI F/H.
+ * Phase 0: a valid v3 record (0xA7) migrates to the v4 defaults (30 C/35 %).
+ * Phase 1: F32 / H50 -> OK, applied to g_cfg and persisted (readback).
+ * Phase 2: out-of-range F19/F61/H19/H81 -> ER.
+ */
+static bool scenarioFanCli(void)
+{
+	const char *why = NULL;
+	char text[UART_TX_CAPTURE_MAX + 1];
+	uint8_t raw[sizeof(EepromCfgMirror)];
+	EepromCfgMirror saved;
+	static const char *const bad[] = { "F19", "F61", "H19", "H81" };
+
+	/* 0. v3 record (magic 0xA7, CRC at byte 20) -> v4 defaults. */
+	memset(raw, 0, sizeof(raw));
+	raw[0] = EEPROM_CFG_MAGIC_V3;
+	raw[20] = cfgCrc8(raw, 20);
+	if (!eepromWrite(EEPROM_CFG_ADDR, raw, sizeof(raw))) {
+		why = "cannot write the v3 record";
+		goto fail;
+	}
+	forceReset(0x01u); /* PORF: normal boot */
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareFanSetpoint() != FW_DEFAULT_FAN_SETPOINT ||
+	    firmwareFanMinDuty() != (int)FW_DEFAULT_FAN_MIN_DUTY) {
+		printf("  v3 record -> fan %u C/%d %%\n",
+		       (unsigned)firmwareFanSetpoint(), firmwareFanMinDuty());
+		why = "a v3 record was not replaced by the v4 defaults";
+		goto fail;
+	}
+	printf("  v3 record (0xA7) -> v4 defaults %u C/%u %%\n",
+	       (unsigned)firmwareFanSetpoint(), (unsigned)firmwareFanMinDuty());
+
+	/* 1. CLI: setpoint and start floor. */
+	if (!uartCliCommand("F32", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "OK\n") != 0) {
+		printf("  (F32=\"%s\")\n", text);
+		why = "F32 was not accepted";
+		goto fail;
+	}
+	if (!uartCliCommand("H50", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "OK\n") != 0) {
+		printf("  (H50=\"%s\")\n", text);
+		why = "H50 was not accepted";
+		goto fail;
+	}
+	if (firmwareFanSetpoint() != 32 || firmwareFanMinDuty() != 50) {
+		printf("  live g_cfg fan -> %u C/%d %%\n",
+		       (unsigned)firmwareFanSetpoint(), firmwareFanMinDuty());
+		why = "F/H did not update the live configuration";
+		goto fail;
+	}
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&saved, sizeof(saved))) {
+		why = "cannot read back the EEPROM record";
+		goto fail;
+	}
+	if (!cfgIsValid(&saved) || saved.fanSetpoint != 32 ||
+	    saved.fanMinDuty != 50) {
+		printf("  saved: magic=0x%02x fan=%u C/%u %% crc=0x%02x\n",
+		       (unsigned)saved.magic, (unsigned)saved.fanSetpoint,
+		       (unsigned)saved.fanMinDuty, (unsigned)saved.crc);
+		why = "CfgSave did not persist the fan fields";
+		goto fail;
+	}
+	printf("  F32/H50 -> OK, persisted (magic 0x%02x, %u C/%u %%)\n",
+	       (unsigned)saved.magic, (unsigned)saved.fanSetpoint,
+	       (unsigned)saved.fanMinDuty);
+
+	/* 2. Out-of-range values are rejected. */
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		if (!uartCliCommand(bad[i], text, sizeof(text), &why))
+			goto fail;
+		if (strcmp(text, "ER\n") != 0) {
+			printf("  (%s=\"%s\")\n", bad[i], text);
+			why = "an out-of-range fan value was accepted";
+			goto fail;
+		}
+	}
+	if (firmwareFanSetpoint() != 32 || firmwareFanMinDuty() != 50) {
+		why = "a rejected F/H command changed the configuration";
+		goto fail;
+	}
+	printf("  F19/F61/H19/H81 -> ER, configuration unchanged\n");
+
+	printf("PASS: scenario_fan_cli (v3->v4 defaults, F/H persisted, bounds ER)\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_fan_cli - %s\n", why ? why : "unknown");
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	const char *elfPath = argc > 1 ? argv[1] : DEFAULT_ELF;
@@ -4731,6 +4999,8 @@ int main(int argc, char **argv)
 		scenarioTecAntiReset,
 		scenarioModeToggle,
 		scenarioMillisWrap,
+		scenarioFanEngages,
+		scenarioFanCli,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 

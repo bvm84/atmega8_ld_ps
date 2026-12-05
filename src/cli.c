@@ -2,7 +2,7 @@
  * cli.c — UART-команды поверх UartPollLine() (задача 24).
  *
  * Формат: одна буква + число без пробелов ("S100"), лишнее -> ER.
- *   ?        справка (одна строка A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?)
+ *   ?        справка (одна строка A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?)
  *   V        версия прошивки: "v" FW_VERSION "\n" (FW_VERSION из CFLAGS)
  *   R        CSV-статус: I<set> C<cur> V<mV> D<duty> S<state> L<maxI> <maxV>
  *            T<thr> X<tecSet> H<tecDuty> B<tecTemp>
@@ -15,6 +15,8 @@
  *   O        toggle editMode LD/TEC (эквивалент LONG-нажатия)
  *   K<duty>  кламп TEC PWM 1..255 + CfgSave
  *   J<C>     порог перегрева ЛД 30..80 + CfgSave
+ *   F<C>     уставка вентилятора 20..60 + CfgSave (задача 41)
+ *   H<%>     полка старта вентилятора 20..80 % + CfgSave
  *   A/B/C    PID ЛД: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
  *   U/W/Y    PID TEC: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
  *            (0 допустим для всех: pid_Init делит на factor+1)
@@ -42,7 +44,7 @@ extern void PidApply(void);
 /* Единственные "настоящие" строки — в PROGMEM (UartSendP читает байты
  * через pgm_read_byte). CSV-отчёт собирается из одиночных символов-констант
  * и чисел, поэтому отдельных строк там нет. */
-static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:V:?\n";
+static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?\n";
 static const char cli_ver[] PROGMEM = "v" FW_VERSION "\n";
 static const char cli_ok[] PROGMEM = "OK\n";
 static const char cli_err[] PROGMEM = "ER\n";
@@ -245,6 +247,23 @@ void CliPoll(void) {
 			return;
 		}
 		break;
+	case 'F':
+	case 'H': {
+		/* Вентилятор (задача 41): F = уставка (C), H = полка старта (%).
+		 * Общий приём с CfgSave, границы выбираются по букве. */
+		const uint16_t lo = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MIN_C
+						 : FAN_DUTY_LIMIT_MIN;
+		const uint16_t hi = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MAX_C
+						 : FAN_DUTY_LIMIT_MAX;
+		if (AsciiToU16(arg, &value) && cli_in_range(value, lo, hi)) {
+			if (cmd == 'F') g_cfg.fanSetpoint = value;
+			else g_cfg.fanMinDuty = (uint8_t)value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	}
 	case 'A':
 	case 'B':
 	case 'C':

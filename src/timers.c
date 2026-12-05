@@ -6,6 +6,10 @@
  * (output/main.elf symtab) and rewinds it to test the overflow. */
 volatile static uint32_t st_timer0_millis;
 volatile static uint8_t st_controlTick;
+/* Fan software PWM (task 41): 32 phases of the same 1 ms tick -> ~31 Hz.
+ * fanDuty is written by fan_control() in the main loop; the ISR only reads it. */
+volatile uint8_t fanDuty;
+static uint8_t st_fanPwmPhase;
 
 /* Timer0 overflow at ~1 kHz (clk/8, TCNT0 preload 6). One call per tick:
  * the 7-segment multiplexer advances one digit, st_millis() advances 1 ms and
@@ -14,6 +18,16 @@ volatile static uint8_t st_controlTick;
 ISR(TIMER0_OVF_vect) {
 	TCNT0 = ST_CTC_HANDMADE; /* first: keep the ~1 kHz period tight */
 	seg_isr();
+	/* Fan PWM after seg_isr(): PORTC is read-modify-written with FAN_PWM_MASK,
+	 * so the segment bits PC4/PC5 written above and the ADC inputs PC0..PC2
+	 * are preserved. */
+	st_fanPwmPhase = (uint8_t)((st_fanPwmPhase + 1) & (FAN_PWM_STEPS - 1));
+	/* Branchless phase<duty: (phase-duty) is negative exactly for phase<duty;
+	 * its bit 7 then reaches FAN_PWM_MASK through >>4 (values stay <=31 or
+	 * wrap to 224..255, so bit 3 of >>4 is the sign). */
+	PORTC = (uint8_t)((PORTC & (uint8_t)~FAN_PWM_MASK) |
+			  ((uint8_t)((uint8_t)(st_fanPwmPhase - fanDuty) >> 4) &
+			   FAN_PWM_MASK));
 	st_timer0_millis++;
 	st_controlTick = 1;
 }

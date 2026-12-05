@@ -5,6 +5,7 @@
 extern uint8_t SCR_D[SCR_SIZE];
 static struct PID_DATA pidData; //структура ПИД
 static struct PID_DATA pidTec;  //ПИД петли TEC (пельтье), свои коэффициенты
+static struct PID_DATA pidFan;  //ПИД вентилятора (задача 41), NTC1, PC3 ШИМ
 /* Task 36: both loops take their gains from the loaded g_cfg (EEPROM v3),
  * never from the static board.h constants. Called after every CLI gain
  * change too: pid_Init() also recomputes maxError/maxSumError and resets the
@@ -62,6 +63,8 @@ static uint8_t tecSampleSeen;
  * на прошлом тике — фронт 0->1 сбрасывает интегратор (анти-windup). */
 static uint8_t tecPidDiv;
 static uint8_t tecSensorOk;
+/* Вентилятор (задача 41): прореживание PID до 10 Гц. */
+static uint8_t fanPidDiv;
 
 /* Editor/EEPROM clamp: never 0 (a 0 limit would trip forever) and never
  * above the physical range (a stale huge value must not disable the
@@ -229,6 +232,40 @@ static void tec_control(uint8_t ntcOk) {
 	}
 	tec_pwm((uint8_t)duty);
 }
+/* Вентилятор (задача 41): третий PID на NTC1, выход — ШИМ PC3 (32 шага,
+ * fanDuty/32). Контур живёт вне автомата ЛД (как TEC), кроме отказа NTC1.
+ * Ошибка инвертирована (setpoint=T, process=setpoint): жарко -> положительный
+ * выход -> больше duty. Гистерезис 1.5 C: ниже полосы вентилятор обесточен
+ * (интегратор сброшен), внутри полосы PID не ниже полки fanMinDuty — так у
+ * границы нет 1-тактового мигания. Рекомендация: fanSetpoint > tecSetpoint. */
+static void fan_control(uint8_t ntcOk) {
+	if (!ntcOk) { /* нет датчика/ещё нет пакета АЦП: вентилятор обесточен */
+		fanDuty = 0;
+		pid_Reset_Integrator(&pidFan);
+		return;
+	}
+	if (++fanPidDiv < FAN_PID_TICK_DIV) return;
+	fanPidDiv = 0;
+	const int16_t setpoint = (int16_t)g_cfg.fanSetpoint;
+	/* Гистерезис 1.5 C на целом датчике: T < setpoint-1.5 <=> T <= setpoint-2
+	 * <=> T < setpoint-1 (для 30 C выключение ниже 28.5, т.е. при T<=28). */
+	if (tecTempC < (int16_t)(setpoint - FAN_HYSTERESIS_C)) {
+		fanDuty = 0;
+		pid_Reset_Integrator(&pidFan);
+		return;
+	}
+	/* percent -> 32 шага: pct*41/128 (= 0.3203*pct, без деления; 35 % -> 11,
+	 * 20 % -> 6, 80 % -> 25). Полка в шагах, шкала совпадает с fanDuty. */
+	const uint8_t minDuty =
+		(uint8_t)(((uint16_t)g_cfg.fanMinDuty * 41u) >> 7);
+	int16_t out = pid_Controller((int16_t)tecTempC, setpoint, &pidFan);
+	if (out >= FAN_MAX_DUTY) { /* полка полного хода: интеграл сброшен */
+		out = FAN_MAX_DUTY;
+		pid_Reset_Integrator(&pidFan);
+	}
+	if (out < (int16_t)minDuty) out = (int16_t)minDuty;
+	fanDuty = (uint8_t)out;
+}
 static void enter_state(uint8_t state) {
 	deviceCb.deviceState = state;
 	stateEnteredMs = st_millis();
@@ -277,8 +314,8 @@ int main(void)
 	DDRB=0b11000111;
 	SB(DDRB, PB2); /* PB2 = OC1B (TEC PWM): выход, как и было в DDRB=0b11000111 */
 	//PB0 - dp (7-seg ), PB1 - PWM LD (OC1A), PB2 - TEC PWM (OC1B), PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
-	DDRC=0b11110000;//PC4/PC5 = сегменты d,e; PC0-PC3 - ADC входы
-	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2, PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
+	DDRC=0b11111000;//PC4/PC5 = сегменты d,e; PC3 = Fan PWM (бывш. NTC2); PC0-PC2 - ADC входы
+	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2 (свободен), PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
 	//AREF - 5v, or internal 2.56V
 	PORTD=0; // Ставим нули на семисегментнике; PD0/PD1 без pull-up
 	PORTB=0b00111000;// Ставим нули на семисегментнике
@@ -332,6 +369,9 @@ int main(void)
 
 	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
 	PidApply(); //коэффициенты из g_cfg (EEPROM v3), board.h — только дефолты
+	/* Вентилятор: коэффициенты фиксированы (board.h, tuning TBD), в EEPROM
+	 * только уставка и полка. */
+	pid_Init(FAN_P_FACTOR, FAN_I_FACTOR, FAN_D_FACTOR, &pidFan);
 	UartInit(); //9600 8N1, RX-прерывание; после остальных init
 	wdt_reset(); //сбрасываем собаку на всякий пожарный
 	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с
@@ -510,6 +550,7 @@ int main(void)
 		/* Петля TEC — вне автомата ЛД (см. tec_control); свой slew уставки. */
 		ramp_tec_setpoint();
 		tec_control(ntcOk);
+		fan_control(ntcOk);
 		wdt_reset(); //переодически сбрасываем собаку чтобы не улетететь в ресет
 	}
 }

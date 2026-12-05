@@ -67,6 +67,9 @@ uint8_t adc_poll(adc_cb *out) {
 	out->adcLdI = (uint16_t)(sums[0] >> 5);
 	out->adcLdV = (uint16_t)(sums[1] >> 5);
 	out->adcTecTemp = (uint16_t)(sums[2] >> 5);
+	/* Канал 3 (PC3) с задачи 41 — выход ШИМ вентилятора: АЦП по-прежнему его
+	 * оцифровывает, но значение бессмысленно. Поле никем не потребляется
+	 * (grep: adcTecI только здесь и в adc.h), цепочку намеренно не меняем. */
 	out->adcTecI = (uint16_t)(sums[3] >> 5);
 	return 1;
 }

@@ -3,7 +3,8 @@
  *
  * Persistent configuration (maxLdI / maxLdV / ldThreshold, the TEC fields
  * tecSetpoint / tecMaxDuty / tecMaxTemp and the six PID gains of the LD and
- * TEC loops, EEPROM v3) with an integrity check.
+ * TEC loops, plus the fan setpoint/start floor, EEPROM v4) with an integrity
+ * check.
  * One packed record at EEPROM_CFG_ADDR; see eeprom_cfg.h for the byte layout.
  *
  * CRC is CRC-8/MAXIM (Dallas/Maxim): reflected polynomial 0x8C, init 0,
@@ -73,6 +74,8 @@ static void cfg_defaults(void)
 	g_cfg.tecP = TEC_P_FACTOR;
 	g_cfg.tecI = TEC_I_FACTOR;
 	g_cfg.tecD = TEC_D_FACTOR;
+	g_cfg.fanSetpoint = FAN_DEFAULT_SETPOINT_C;
+	g_cfg.fanMinDuty = FAN_DEFAULT_MIN_DUTY;
 	g_cfg.valid = 0;
 }
 
@@ -102,6 +105,15 @@ void CfgLoad(void)
 	 * code smaller than six unrolled min/max sequences). */
 	for (uint8_t i = 0; i < 6; i++)
 		(&g_cfg.ldP)[i] = cfg_clamp_pid((&raw.ldP)[i]);
+	/* Fan fields (v4). The setpoint is independent of the TEC one on purpose;
+	 * fanSetpoint > tecSetpoint is only a recommendation (see board.h). */
+	g_cfg.fanSetpoint = cfg_clamp(raw.fanSetpoint, FAN_SETPOINT_LIMIT_MIN_C,
+				      FAN_SETPOINT_LIMIT_MAX_C);
+	/* fanMinDuty is 8-bit: clamp it in 8-bit arithmetic (cfg_clamp is 16-bit). */
+	uint8_t minDuty = raw.fanMinDuty;
+	if (minDuty < FAN_DUTY_LIMIT_MIN) minDuty = FAN_DUTY_LIMIT_MIN;
+	else if (minDuty > FAN_DUTY_LIMIT_MAX) minDuty = FAN_DUTY_LIMIT_MAX;
+	g_cfg.fanMinDuty = minDuty;
 	g_cfg.valid = 1;
 }
 
@@ -120,6 +132,10 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV)
 	raw.reserved = 0;
 	for (uint8_t i = 0; i < 6; i++)
 		(&raw.ldP)[i] = (&g_cfg.ldP)[i];
+	raw.reserved2 = 0;
+	raw.fanSetpoint = g_cfg.fanSetpoint;
+	raw.fanMinDuty = g_cfg.fanMinDuty;
+	raw.reserved3 = 0;
 	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
 
 	for (uint8_t i = 0; i < sizeof(raw); i++)
