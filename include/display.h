@@ -30,6 +30,7 @@ enum {
 	DISP_GLYPH_T, /* строчная "t" (Etn/Eot) */
 	DISP_GLYPH_N, /* строчная "n" */
 	DISP_GLYPH_BLANK, /* пустой разряд (гашение ведущих нулей) */
+	DISP_GLYPH_DASH, /* '-' (сегмент g): мнемоника E-- */
 };
 /* One multiplex step, called from the Timer0 overflow ISR (1 kHz per digit). */
 void seg_isr(void);

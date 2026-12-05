@@ -112,6 +112,8 @@
 /// символ "V" (нижние сегменты c,d,e; заглавная и строчная совпадают)
 #define c_V _pref((_c)|(_d)|(_e))
 #define c_v (c_V)
+/// символ "-" (только сегмент g; полярность через _pref, как у c_V)
+#define c_dash _pref(_g)
 #define c_y (d_9 ^ _a)
 #define c_Y (c_y)
 #define _equal _pref(_g | _a)

@@ -131,6 +131,9 @@
 #define LD_OPEN_ERROR           15
 #define TEC_SENSOR_ERROR        16
 #define TEC_OVERTEMP_ERROR      17
+/* Boot after an abnormal reset (MCUCSR.WDRF or BORF): LD current stays off
+ * until the operator acknowledges with a button press (then re-ramp from 0). */
+#define ABNORMAL_BOOT_ERROR     18
 
 typedef struct device_cb {
     uint8_t deviceState;

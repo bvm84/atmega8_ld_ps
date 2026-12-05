@@ -266,6 +266,7 @@ static PinStats g_pinStats;
 #define FW_STATE_LD_OPEN_ERROR 15
 #define FW_STATE_TEC_SENSOR_ERROR 16
 #define FW_STATE_TEC_OVERTEMP_ERROR 17
+#define FW_STATE_ABNORMAL_BOOT_ERROR 18
 
 static uint16_t readU16(uint16_t p_addr)
 {
@@ -409,6 +410,15 @@ static bool hasWdtReset(void)
 {
 	/* MCUCSR.WDRF == bit 3 (iom8.h). */
 	return (gp_avr->data[REG_MCUSR] & 0x08u) != 0;
+}
+
+/* avr_reset() preserves the MCUCSR reset flags, so a forced reboot inherits
+ * whatever the register held. Every explicit reset therefore states its own
+ * source: 0x01 PORF (normal boot), 0x04 BORF, 0x08 WDRF (abnormal). */
+static void forceReset(uint8_t p_mcusr)
+{
+	gp_avr->data[REG_MCUSR] = p_mcusr;
+	avr_reset(gp_avr);
 }
 
 static bool failReason(const char **p_pp_why, const char *p_msg)
@@ -575,9 +585,9 @@ static char glyphFromMask(uint8_t p_mask)
 {
 	static const uint8_t glyphMasks[] = {
 		d_0, d_1, d_2, d_3, d_4, d_5, d_6, d_7, d_8, d_9,
-		c_E, c_o, c_c, c_V, c_P, c_t, c_n, d_blank,
+		c_E, c_o, c_c, c_V, c_P, c_t, c_n, d_blank, c_dash,
 	};
-	static const char glyphNames[] = "0123456789Eocvptn ";
+	static const char glyphNames[] = "0123456789Eocvptn -";
 
 	for (size_t i = 0; i < sizeof(glyphMasks); i++)
 		if (p_mask == glyphMasks[i])
@@ -1808,21 +1818,22 @@ fail:
 }
 
 /*
- * Task 20: WDT-reset hygiene.
+ * Task 20/33: WDT-reset hygiene and the safe boot.
  * A watchdog reset leaves MCUCSR.WDRF set, and simavr (like silicon) restarts
- * the watchdog at its shortest timeout. The old firmware never cleared the
- * flag, so it re-reset before init completed (boot loop). Force that exact
- * condition (raise WDRF, avr_reset()) and require a normal boot: flag cleared,
- * CONTROL reached, and no further MCU reset for more than 3 s.
+ * the watchdog at its shortest timeout. Force that exact condition (raise
+ * WDRF, avr_reset()) and require: the flag is cleared (no boot loop), the
+ * firmware waits in ABNORMAL_BOOT_ERROR with "E--" and no LD output at all,
+ * and one button press returns to CONTROL with a fresh soft start. The LD must
+ * never come up by itself before that acknowledgement.
  */
 static bool scenarioWdrfClear(void)
 {
 	const char *why = NULL;
 	uint32_t resetsBaseline;
 	uint32_t framesBefore;
+	PinStats pins;
 
-	gp_avr->data[REG_MCUSR] |= 0x08u; /* WDRF, as after a real WDT reset */
-	avr_reset(gp_avr);
+	forceReset(0x08u); /* WDRF only, as after a real WDT reset */
 	setEncoderPhase(ENC_IDLE);
 	setButton(false);
 
@@ -1832,16 +1843,33 @@ static bool scenarioWdrfClear(void)
 		why = "firmware left MCUCSR.WDRF set after boot";
 		goto fail;
 	}
-	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+	if (firmwareState() != FW_STATE_ABNORMAL_BOOT_ERROR) {
 		printf("  (post-reset state=%u)\n", (unsigned)firmwareState());
-		why = "firmware did not reach CONTROL_LD_CURRENT after a WDT reset";
+		why = "WDT reset did not enter ABNORMAL_BOOT_ERROR";
+		goto fail;
+	}
+	if (strcmp(g_displayText, "E--") != 0) {
+		printf("  (display=\"%s\")\n", g_displayText);
+		why = "abnormal-boot mnemonic E-- was not rendered";
+		goto fail;
+	}
+	if (readOcr1a() != 0) {
+		why = "LD PWM is not zero after the WDT reset";
 		goto fail;
 	}
 
 	resetsBaseline = g_resetCount;
 	framesBefore = g_displayFrames;
-	if (!advanceCycles(6000000u, &why)) /* 3 s @ 2 MHz > 2 s WDT */
+	/* 3 s (> the 2 s WDT): no boot loop, display alive, and the LD pin is a
+	 * clean zero for the whole window before the operator acknowledges. */
+	if (!pinSampleWindow(6000000u, &pins, &why))
 		goto fail;
+	if (pins.pb1High != 0) {
+		printf("  (PB1 high %lu/%lu cycles before ack)\n",
+		       (unsigned long)pins.pb1High, (unsigned long)pins.samples);
+		why = "LD output drove the pin before the button acknowledgement";
+		goto fail;
+	}
 	if (g_resetCount != resetsBaseline) {
 		printf("  %u reset(s) after the forced WDT reset\n",
 		       (unsigned)(g_resetCount - resetsBaseline));
@@ -1857,13 +1885,236 @@ static bool scenarioWdrfClear(void)
 		goto fail;
 	}
 
-	printf("  forced WDT reset -> WDRF cleared, CONTROL, 0 further resets, "
-	       "%u display frames\n", (unsigned)(g_displayFrames - framesBefore));
+	/* Operator acknowledgement: CONTROL with re-ramp from 0. */
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!advanceCycles(80000u, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		printf("  (post-ack state=%u)\n", (unsigned)firmwareState());
+		why = "button did not leave ABNORMAL_BOOT_ERROR";
+		goto fail;
+	}
+	/* The encoder counter re-initialises to its safe 1 mA floor on reset, so
+	 * the soft start must climb from 0 only to that floor after the ack. */
+	if (readOcr1a() > 3 || g_displayValue > 1) {
+		printf("  (post-ack OCR1A=%u display=%d)\n",
+		       (unsigned)readOcr1a(), g_displayValue);
+		why = "LD current jumped above the safe 1 mA floor at acknowledgement";
+		goto fail;
+	}
+
+	printf("  forced WDT reset -> E--, LD pin 0 before ack, WDRF cleared, "
+	       "CONTROL after ack, 0 further resets, %u display frames\n",
+	       (unsigned)(g_displayFrames - framesBefore));
 	printf("PASS: scenario_wdrf_clear\n");
 	return true;
 
 fail:
 	printf("FAIL: scenario_wdrf_clear - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 33: any abnormal reset (WDRF or BORF) must not auto-enable the laser.
+ * The MCU boots into ABNORMAL_BOOT_ERROR: "E--" on the display, OCR1A = 0 and
+ * PB1 a clean zero, while the TEC loop keeps cooling (the probe is valid).
+ * Limits/setpoints survive (EEPROM reload), and one button press returns to
+ * CONTROL with the usual re-ramp from 0 up to the encoder setpoint.
+ * p_mcusr is written as the *only* reset flag before avr_reset(), so the
+ * scenario knows exactly which reset source the firmware sees.
+ */
+static bool abnormalBootCase(uint8_t p_mcusr, const char *p_label,
+			     const char **p_pp_why)
+{
+	const uint16_t maxLdIBefore = firmwareMaxLdI();
+	const uint16_t maxLdVBefore = firmwareMaxLdV();
+	const uint16_t tecSetpointBefore = firmwareTecSetpoint();
+	const int rampTarget = 100;
+	const int rampExpected = expectedDuty(rampTarget);
+	const char *why = NULL;
+	uint32_t resetsBaseline;
+	PinStats pins;
+	int midDisplay;
+
+	printf("  %s reset (MCUSR=0x%02x): forcing abnormal boot\n", p_label,
+	       (unsigned)p_mcusr);
+	tecModelStart(35.0, 25.0);
+	g_tecHold = 1; /* stationary hot head: TEC must run in the error state */
+	if (!runLoops(2, &why))
+		goto fail;
+
+	forceReset(p_mcusr);
+	setEncoderPhase(ENC_IDLE);
+	setButton(false);
+
+	if (!runLoops(3, &why))
+		goto fail;
+	resetsBaseline = g_resetCount;
+	if (firmwareState() != FW_STATE_ABNORMAL_BOOT_ERROR) {
+		printf("  (state=%u display=\"%s\")\n", (unsigned)firmwareState(),
+		       g_displayText);
+		why = "abnormal reset did not enter ABNORMAL_BOOT_ERROR";
+		goto fail;
+	}
+	if (strcmp(g_displayText, "E--") != 0) {
+		printf("  (display=\"%s\")\n", g_displayText);
+		why = "abnormal-boot mnemonic E-- was not rendered";
+		goto fail;
+	}
+	if (readOcr1a() != 0) {
+		why = "LD PWM is not zero after an abnormal reset";
+		goto fail;
+	}
+	if (gp_avr->data[REG_MCUSR] != 0) {
+		printf("  (MCUSR=0x%02x after boot)\n",
+		       (unsigned)gp_avr->data[REG_MCUSR]);
+		why = "firmware did not clear the reset flags on abnormal boot";
+		goto fail;
+	}
+	if (firmwareMaxLdI() != maxLdIBefore ||
+	    firmwareMaxLdV() != maxLdVBefore ||
+	    firmwareTecSetpoint() != tecSetpointBefore) {
+		printf("  (limits %u/%u/%u -> %u/%u/%u)\n",
+		       (unsigned)maxLdIBefore, (unsigned)maxLdVBefore,
+		       (unsigned)tecSetpointBefore, (unsigned)firmwareMaxLdI(),
+		       (unsigned)firmwareMaxLdV(),
+		       (unsigned)firmwareTecSetpoint());
+		why = "stored limits/setpoints were reset by the abnormal boot";
+		goto fail;
+	}
+
+	/* The LD pin must stay dead, but the hot head must still be cooled. */
+	if (!pinSampleWindow(400000u, &pins, &why)) /* 200 ms */
+		goto fail;
+	if (pins.pb1High != 0) {
+		printf("  (PB1 high %lu/%lu)\n", (unsigned long)pins.pb1High,
+		       (unsigned long)pins.samples);
+		why = "LD pin drives PWM before the button acknowledgement";
+		goto fail;
+	}
+	if (readOcr1a() != 0) {
+		why = "LD PWM came back during the abnormal-boot wait";
+		goto fail;
+	}
+	if (!tecPwmEnabled() || readOcr1b() == 0) {
+		printf("  (TEC OCR1B=%u COM1B1=%u T=%.1f C)\n",
+		       (unsigned)readOcr1b(), (unsigned)tecPwmEnabled(),
+		       g_tecTempC);
+		why = "TEC loop is not alive in ABNORMAL_BOOT_ERROR";
+		goto fail;
+	}
+	if (pins.pb2High == 0) {
+		why = "TEC pin PB2 never goes high while the head is hot";
+		goto fail;
+	}
+	if (firmwareState() != FW_STATE_ABNORMAL_BOOT_ERROR ||
+	    g_resetCount != resetsBaseline) {
+		why = "firmware left the abnormal-boot state or reset spuriously";
+		goto fail;
+	}
+
+	/* Acknowledge: CONTROL, no current until the ramp climbs. */
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!advanceCycles(80000u, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		printf("  (post-ack state=%u)\n", (unsigned)firmwareState());
+		why = "button did not leave ABNORMAL_BOOT_ERROR";
+		goto fail;
+	}
+	/* The encoder counter re-initialises to its safe 1 mA floor on reset, so
+	 * after the ack the output must still be at that floor, not at a stale
+	 * operating point. */
+	if (readOcr1a() > 3 || g_displayValue > 1) {
+		printf("  (post-ack OCR1A=%u display=%d)\n",
+		       (unsigned)readOcr1a(), g_displayValue);
+		why = "LD current/display jumped above the 1 mA floor after the ack";
+		goto fail;
+	}
+
+	/* Re-ramp to a setpoint written straight into the encoder counter. */
+	if (g_encoderValueAddr == 0) {
+		why = "EncoderValue symbol missing (cannot drive the re-ramp)";
+		goto fail;
+	}
+	gp_avr->data[g_encoderValueAddr] = (uint8_t)rampTarget;
+	if (!advanceCycles(200000u, &why)) /* 100 ms: a fraction of the ramp */
+		goto fail;
+	midDisplay = g_displayValue;
+	if (!(midDisplay > 0 && midDisplay < rampTarget)) {
+		printf("  (display after 100 ms of re-ramp=%d)\n", midDisplay);
+		why = "setpoint re-ramp did not start softly from 0";
+		goto fail;
+	}
+	if ((int)readOcr1a() >= rampExpected - 20) {
+		printf("  (OCR1A=%u after 100 ms, target ~%d)\n",
+		       (unsigned)readOcr1a(), rampExpected);
+		why = "LD duty jumped instead of ramping after the ack";
+		goto fail;
+	}
+	g_moveTarget = rampTarget;
+	if (!runUntil(displayEqualsTarget, NULL, 5000000u, &why))
+		goto fail;
+	if (!waitDutyNear(rampExpected, 3, 5, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT ||
+	    g_resetCount != resetsBaseline) {
+		why = "firmware left CONTROL during the re-ramp";
+		goto fail;
+	}
+	printf("  %s -> E--, LD pin 0, TEC OCR1B=%u, ack -> CONTROL, re-ramp "
+	       "%d..%d -> OCR1A=%u\n", p_label, (unsigned)readOcr1b(),
+	       midDisplay, rampTarget, (unsigned)readOcr1a());
+	tecModelStop();
+	return true;
+
+fail:
+	tecModelStop();
+	printf("  (%s case failed)\n", p_label);
+	*p_pp_why = why ? why : "unknown";
+	return false;
+}
+
+static bool scenarioAbnormalBoot(void)
+{
+	const char *why = NULL;
+
+	if (!abnormalBootCase(0x08u, "WDRF", &why))
+		goto fail;
+	if (!abnormalBootCase(0x04u, "BORF", &why))
+		goto fail;
+
+	/* Normal power-on reset: exactly the old behaviour, straight to CONTROL. */
+	tecModelStop();
+	forceReset(0x01u); /* PORF: normal boot */
+	setEncoderPhase(ENC_IDLE);
+	setButton(false);
+	if (!runLoops(3, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		printf("  (PORF boot state=%u display=\"%s\")\n",
+		       (unsigned)firmwareState(), g_displayText);
+		why = "normal PORF boot did not start in CONTROL_LD_CURRENT";
+		goto fail;
+	}
+	if (strcmp(g_displayText, "E--") == 0 || g_displayValue < 0) {
+		printf("  (PORF display=\"%s\" value=%d)\n", g_displayText,
+		       g_displayValue);
+		why = "normal PORF boot incorrectly rendered the abnormal-boot state";
+		goto fail;
+	}
+	if (gp_avr->data[REG_MCUSR] != 0) {
+		why = "reset flags were not cleared on a normal PORF boot";
+		goto fail;
+	}
+	printf("  PORF -> CONTROL, numeric display, no E--\n");
+	printf("PASS: scenario_abnormal_boot\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_abnormal_boot - %s\n", why ? why : "unknown");
 	return false;
 }
 
@@ -2577,7 +2828,7 @@ static bool scenarioEepromDefaults(void)
 		why = "cannot access simavr EEPROM";
 		goto fail;
 	}
-	avr_reset(gp_avr);
+	forceReset(0x01u); /* PORF: normal boot */
 	if (!runLoops(2, &why))
 		goto fail;
 	if (firmwareMaxLdI() != FW_DEFAULT_MAX_LDI ||
@@ -2603,7 +2854,7 @@ static bool scenarioEepromDefaults(void)
 		why = "cannot write a valid EEPROM record";
 		goto fail;
 	}
-	avr_reset(gp_avr);
+	forceReset(0x01u); /* PORF: normal boot */
 	if (!runLoops(2, &why))
 		goto fail;
 	if (firmwareMaxLdI() != 400 || firmwareMaxLdV() != 2600) {
@@ -2686,7 +2937,7 @@ static bool scenarioEepromDefaults(void)
 		why = "cannot write an oversized EEPROM record";
 		goto fail;
 	}
-	avr_reset(gp_avr);
+	forceReset(0x01u); /* PORF: normal boot */
 	if (!runLoops(2, &why))
 		goto fail;
 	if (firmwareMaxLdI() != FW_LIMIT_MAX_LDI ||
@@ -2729,7 +2980,7 @@ static bool scenarioEepromV2(void)
 		why = "cannot access simavr EEPROM";
 		goto fail;
 	}
-	avr_reset(gp_avr);
+	forceReset(0x01u); /* PORF: normal boot */
 	if (!runLoops(2, &why))
 		goto fail;
 	if (firmwareMaxLdI() != FW_DEFAULT_MAX_LDI ||
@@ -2763,7 +3014,7 @@ static bool scenarioEepromV2(void)
 		why = "cannot write the v2 record";
 		goto fail;
 	}
-	avr_reset(gp_avr);
+	forceReset(0x01u); /* PORF: normal boot */
 	if (!runLoops(2, &why))
 		goto fail;
 	if (firmwareTecSetpoint() != 30 || firmwareTecMaxDuty() != 180 ||
@@ -2822,7 +3073,7 @@ static bool scenarioEepromV2(void)
 		why = "cannot write the clamped v2 record";
 		goto fail;
 	}
-	avr_reset(gp_avr);
+	forceReset(0x01u); /* PORF: normal boot */
 	if (!runLoops(2, &why))
 		goto fail;
 	if (firmwareTecSetpoint() != FW_LIMIT_TEC_SETPOINT_MAX ||
@@ -2852,7 +3103,7 @@ static bool scenarioEepromV2(void)
 		why = "cannot restore the default record";
 		goto fail;
 	}
-	avr_reset(gp_avr);
+	forceReset(0x01u); /* PORF: normal boot */
 	if (!runLoops(2, &why))
 		goto fail;
 	if (firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT) {
@@ -3268,6 +3519,7 @@ int main(int argc, char **argv)
 		scenarioLdOvertemp,
 		scenarioOvervoltage,
 		scenarioWdrfClear,
+		scenarioAbnormalBoot,
 		scenarioUartTransport,
 		scenarioCliCommands,
 		scenarioCliTec,

@@ -237,6 +237,9 @@ static void enter_set_max(uint8_t state) {
 static void enter_control_from_fault(void) {
 	rampedSetLdI = 0;
 	rampTickCount = 0;
+	/* An abnormal boot leaves OC1A detached (safe boot); a deliberate
+	 * acknowledgement re-attaches it while OCR1A is still 0. */
+	SB(TCCR1A, COM1A1);
 	enter_state(CONTROL_LD_CURRENT);
 }
 /* Правка лимита энкодером относительно момента входа; без блокировок. */
@@ -273,14 +276,23 @@ int main(void)
 	PORTB=0b00111000;// Ставим нули на семисегментнике
 	PORTC=0;
 
-	/* WDT-гигиена: прочитать и сбросить MCUCSR до разрешения собаки. После
-	 * WDT-ресета флаг WDRF остаётся взведённым, а сам WDT перезапускается на
-	 * минимальном интервале (~16 мс); если не сбросить флаг, следующее
-	 * срабатывание происходит раньше, чем старт завершится — boot-loop. */
+	/* WDT-гигиена и классификация ресета: прочитать и сбросить MCUCSR до
+	 * разрешения собаки. После WDT-ресета флаг WDRF остаётся взведённым, а
+	 * сам WDT перезапускается на минимальном интервале (~16 мс); если не
+	 * сбросить флаг, следующее срабатывание происходит раньше, чем старт
+	 * завершится — boot-loop. WDRF/BORF также означают аномальный ресет:
+	 * лазер не включаем до подтверждения кнопкой. */
+	uint8_t abnormalBoot = 0;
 	{
 		const uint8_t mcusr = MCUCSR;
 		MCUCSR = 0;
-		(void)mcusr; /* сброс ради флага WDRF; значение не используется */
+		/* WDRF = bit 3 (watchdog), BORF = bit 2 (brown-out). PORF/EXTRF
+		 * (power-on / external) are normal boots and keep the old path. */
+		if (mcusr & (B(3) | B(2))) abnormalBoot = 1;
+	}
+	if (abnormalBoot) {
+		pwm_output(0); /* ЛД-ток запрещён немедленно */
+		deviceCb.deviceState = ABNORMAL_BOOT_ERROR;
 	}
 
 	/* Restore persisted limits; a bad magic/CRC (erased/first boot) falls
@@ -300,10 +312,10 @@ int main(void)
 	TCNT0 = ST_CTC_HANDMADE;
 	SB(TIMSK, TOIE0); // Enable timer0 overflow interrupt
 
-	TCCR1A=0b10000001; /* OC1A LD PWM (COM1A1, bit7) + WGM10=1, 8 бит; COM1B1 (бит5) включается только внутри tec_pwm при duty>0 */
+	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A LD PWM (COM1A1) only on a normal boot; WGM10=1, 8 бит. COM1B1 включается только внутри tec_pwm при duty>0 */
 	TCCR1B=0b00001001; //clocked from CLK=8MHZ WGM12=1
 	OCR1AH=0;
-	OCR1AL=127;//50% ШИМ 
+	OCR1AL = abnormalBoot ? 0 : 127; /* abnormal: ЛД выключен до кнопки */
 	OCR1BH=0;
 	OCR1BL=0; /* TEC off: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
 	TCNT1=0;
@@ -472,6 +484,14 @@ int main(void)
 			case TEC_OVERTEMP_ERROR: {
 				pwm_output(0);
 				if (!shownValid) display_error(TEC_OVERTEMP_ERROR); /* Eot */
+				if (event != BUTTON_NO_PRESS) enter_control_from_fault();
+				break;
+			}
+			case ABNORMAL_BOOT_ERROR: {
+				/* Любой ресет WDRF/BORF: ЛД запрещён, TEC-петля ниже живёт.
+				 * Подтверждение кнопкой — re-ramp от 0 к прежней уставке. */
+				pwm_output(0);
+				if (!shownValid) display_error(ABNORMAL_BOOT_ERROR); /* E-- */
 				if (event != BUTTON_NO_PRESS) enter_control_from_fault();
 				break;
 			}

@@ -10,7 +10,7 @@ inline static struct divmod10_t divmodu10(uint32_t n);
  * harness decodes the very same values. */
 const uint8_t digits[] PROGMEM = {
 	d_0,d_1,d_2,d_3,d_4,d_5,d_6,d_7,d_8,d_9,
-	c_E, c_o, c_c, c_V, c_P, c_t, c_n, d_blank,
+	c_E, c_o, c_c, c_V, c_P, c_t, c_n, d_blank, c_dash,
 };
 static uint8_t digit(uint8_t d) {
 	return pgm_read_byte(&digits[d]);	
@@ -76,9 +76,9 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
 	return buffer;
 }
 /* Error mnemonics: Eoc (overcurrent), Evo (overvoltage), Eop (open load),
- * Etn (NTC1 out of range), Eot (LD over-temperature). Writes glyph indices
- * straight into SCR_D: the Timer0 multiplexer renders them, no utoa involved.
- * ATOMIC: the ISR may scan the frame mid-update. */
+ * Etn (NTC1 out of range), Eot (LD over-temperature), E-- (abnormal boot).
+ * Writes glyph indices straight into SCR_D: the Timer0 multiplexer renders
+ * them, no utoa involved. ATOMIC: the ISR may scan the frame mid-update. */
 void display_error_code(uint8_t deviceState) {
 	uint8_t glyph[SCR_SIZE];
 
@@ -99,6 +99,10 @@ void display_error_code(uint8_t deviceState) {
 		case TEC_OVERTEMP_ERROR: /* E o t */
 			glyph[1] = DISP_GLYPH_O;
 			glyph[2] = DISP_GLYPH_T;
+			break;
+		case ABNORMAL_BOOT_ERROR: /* E - - */
+			glyph[1] = DISP_GLYPH_DASH;
+			glyph[2] = DISP_GLYPH_DASH;
 			break;
 		case LD_OVERCURRENT_ERROR: /* E o c */
 		default:

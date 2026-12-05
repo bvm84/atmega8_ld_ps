@@ -4,7 +4,7 @@
 Установка WSL: elevated `wsl -install -d Ubuntu` + reboot. В Ubuntu: `apt install build-essential git`,
 `git clone https://github.com/buserror/simavr && cd simavr/simavr && make && sudo make install` → `libsimavr` в `/usr/local/lib`, headers в `/usr/local/include/simavr`.
 
-Харнесс моделирует нагрузку (ADC0/ADC1 от скважности OCR1A), виртуальный энкодер (PB3/PB4) и кнопку (PB5), дешифрует 7-сегментный индикатор. 19 сценариев (полный список — в Readme.md): установка тока, софт-старт, 150 мА, переток, WDT, правка лимита напряжения, обрыв ЛД, отказ NTC1, перегрев ЛД, перенапряжение, сброс WDRF, UART, CLI, CLI TEC, дефолты EEPROM, EEPROM v2, схождение TEC, анти-windup TEC, toggle режима LD↔TEC; у каждого лимит циклов — зависание = FAIL.
+Харнесс моделирует нагрузку (ADC0/ADC1 от скважности OCR1A), виртуальный энкодер (PB3/PB4) и кнопку (PB5), дешифрует 7-сегментный индикатор. 20 сценариев (полный список — в Readme.md): установка тока, софт-старт, 150 мА, переток, WDT, правка лимита напряжения, обрыв ЛД, отказ NTC1, перегрев ЛД, перенапряжение, сброс WDRF/безопасная загрузка (E--, кнопка → re-ramp), UART, CLI, CLI TEC, дефолты EEPROM, EEPROM v2, схождение TEC, анти-windup TEC, toggle режима LD↔TEC; у каждого лимит циклов — зависание = FAIL.
 
 Начиная с задачи 16 прошивка стартует с физическими дефолтами (`maxLdI=300` мА, `maxLdV=2500` мВ) и измерениями в мА/мВ (`LD_MA`/`LD_MV`), поэтому стартового трипа нет и SRAM-фикстур больше не применяется: харнесс только читает `deviceCb.deviceState`. Ресеты MCU детектируются по `avr->cycle` (его обнуляет `avr_reset()`) и учитываются как диагностика.
 
