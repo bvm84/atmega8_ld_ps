@@ -25,7 +25,7 @@
 /* Timer0 на ATmega8 — простой 8-битный счётчик переполнения (без CTC/OCR0).
  * clk/8 -> 250 кГц, переполнение каждые 256 тиков; предзагрузка TCNT0 = 6
  * даёт 250 тиков до прерывания ~1 кГц. За тик выводится один разряд
- * индикатора (полный кадр ~3 мс); тот же тик двигает st_millis() и
+ * индикатора (полный кадр ~3 мс); тот же тик двигает StMillis() и
  * control-такт. */
 #define ST_CTC_HANDMADE ((uint8_t)6) /**< Предзагрузка Timer0: 256-6 = 250 тиков @ clk/8. */
 /* Таймауты неблокирующей правки лимитов SET_MAX_*. */
@@ -71,12 +71,12 @@
 #define LD_SETPOINT_RAMP_MA_PER_TICK 1u /**< Шаг рампы уставки ЛД, мА. */
 #define LD_SETPOINT_RAMP_TICK_DIV 4u /**< Тиков на один шаг рампы ЛД. */
 /* Софт-старт уставки TEC: 1 °C каждые 500 control-тиков = 2 °C/с, полный
- * проход 5..60 °C — ~27 с. Применяется к rampedTecSetpoint; энкодер пишет
+ * проход 5..60 °C — ~27 с. Применяется к g_rampedTecSetpoint; энкодер пишет
  * цель g_cfg.tecSetpoint напрямую. */
 #define TEC_SETPOINT_RAMP_C_PER_TICK 1 /**< Шаг рампы уставки TEC, °C. */
 #define TEC_SETPOINT_RAMP_TICK_DIV 500u /**< Тиков на один шаг рампы TEC. */
 /* Вентилятор: PC3 (бывший вход NTC2) — выход программного ШИМ.
- * ISR Timer0 прогоняет 32 фазы на 1 кГц -> ~31 Гц, поэтому fanDuty/32 —
+ * ISR Timer0 прогоняет 32 фазы на 1 кГц -> ~31 Гц, поэтому g_fanDuty/32 —
  * доля включения. PORTC меняется read-modify-write только с FAN_PWM_MASK:
  * PC4/PC5 (сегменты d,e) и PC0..PC2 (входы АЦП) сохраняются. Канал АЦП 3
  * намеренно остаётся в фоновой цепочке; теперь он оцифровывает выходной
@@ -104,7 +104,7 @@
  * T < setpoint - 1» (уставка 30 °C -> выкл при 28 и ниже, вкл с 29). */
 #define FAN_HYSTERESIS_C 1 /**< Гистерезис выключения вентилятора, °C. */
 /* Фильтр устойчивости контактов энкодера, используется src/EncPoll.c.
- * encoder_scan вызывается раз за control-такт Timer0 (ядро спит между
+ * EncoderScan вызывается раз за control-такт Timer0 (ядро спит между
  * событиями, но ручка опрашивается ~1 кГц, как в прежнем суперцикле), т.е.
  * одна выборка ~1 мс. Уровень пина принимается только после
  * ENC_FILTER_SAMPLES одинаковых опросов: 2 выборки = ~1.1 мс устойчивости
@@ -197,33 +197,33 @@
 #define ABNORMAL_BOOT_ERROR 18 /**< E--: аномальный сброс, ждём подтверждения. */
 
 /** Управляющее состояние устройства и измеренные величины (общее с CLI). */
-typedef struct device_cb {
+typedef struct DeviceCb {
 	uint8_t deviceState; /**< Текущее состояние автомата (CONTROL или *_ERROR). */
 	uint16_t setLdI; /**< Уставка тока ЛД, мА (цель рампы). */
 	uint16_t currentLdI; /**< Измеренный ток ЛД, мА. */
 	uint16_t currentLdV; /**< Измеренное напряжение ЛД, мВ. */
 	uint16_t maxLdI; /**< Действующий лимит тока, мА. */
 	uint16_t maxLdV; /**< Действующий лимит напряжения, мВ. */
-} device_cb;
+} DeviceCb;
 
 /**
  * @brief Миллисекунды с запуска
  * @return значение счётчика 1 кГц (сравнивать только разностью)
  */
-uint32_t st_millis(void);
+uint32_t StMillis(void);
 /**
  * @brief Забрать control-тик (test-and-clear)
  * @return 1, если тик ожидал обработки
  */
-uint8_t st_tick(void);
+uint8_t StTick(void);
 /**
  * @brief Проверить control-тик без сброса (гейт сна)
  * @return 1, если тик ожидает обработки
  */
-uint8_t st_tick_pending(void);
+uint8_t StTickPending(void);
 /* Скважность ШИМ вентилятора (0..FAN_PWM_STEPS), читает ISR Timer0.
  * Один байт: главный цикл пишет напрямую (на AVR атомарно). */
-extern volatile uint8_t fanDuty;
+extern volatile uint8_t g_fanDuty;
 ISR(TIMER0_OVF_vect);
 
 #endif

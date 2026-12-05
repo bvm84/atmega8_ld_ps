@@ -16,11 +16,11 @@
  *   RAMSTART = 0x60                       RAMEND = 0x45F
  *
  * The firmware duty cycle is read directly from OCR1A (see src/main.c
- * pwm_output()), the 7-segment frame is decoded from the PORTD/PORTB write
+ * PwmOutput()), the 7-segment frame is decoded from the PORTD/PORTB write
  * stream, and the load model feeds ADC0/ADC1 in millivolts, as required by
  * simavr's ADC module (avr_adc.h).
  *
- * NOTE (task 16): deviceCb now defaults to maxLdI = 300 mA and
+ * NOTE (task 16): g_deviceCb now defaults to maxLdI = 300 mA and
  * maxLdV = 2500 mV and the measurements are physical units (LD_MA / LD_MV),
  * so the firmware boots straight into CONTROL_LD_CURRENT: no startup trip and
  * no SRAM fixture is needed any more. The harness only reads deviceState.
@@ -43,7 +43,7 @@
 
 /* Segment masks are taken from the firmware header (single source of truth). */
 #define _BV(v) (1 << (v))
-#define common_anode 0
+#define COMMON_ANODE 0
 #include "../../include/leds7.h"
 
 /* ATmega8 data-space register addresses (see header comment). */
@@ -346,9 +346,9 @@ static uint32_t readU32(uint16_t p_addr)
 	       ((uint32_t)gp_avr->data[p_addr + 3] << 24);
 }
 
-/* Task 34: rewind the firmware's 1 kHz millisecond counter. st_timer0_millis
+/* Task 34: rewind the firmware's 1 kHz millisecond counter. g_timer0Millis
  * is file-static; local symbols are present in the ELF (-g) and
- * findDataSymbol() already resolves them (EncoderValue, pidTec, ...). The ISR
+ * findDataSymbol() already resolves them (g_encoderValue, g_pidTec, ...). The ISR
  * may add a tick between the byte writes; the resulting value is still ~p_value
  * and every firmware comparison is a wrap-safe difference, so this is exact
  * enough (a few ms of slack). */
@@ -746,15 +746,17 @@ static bool buttonHold(uint64_t p_cycles, const char **p_pp_why)
 }
 
 /*
- * Error mnemonics: the firmware appends c_E/c_o/c_c/c_V/c_P/c_t/c_n to the
- * PROGMEM glyph table (src/display.c), so the harness decodes the very same
- * masks from leds7.h. Returns the character, or 0 when the mask is not a glyph.
+ * Error mnemonics: the firmware appends CHAR_E/CHAR_O_LOWER/CHAR_C_LOWER/
+ * CHAR_V/CHAR_P/CHAR_T_LOWER/CHAR_N_LOWER to the PROGMEM glyph table
+ * (src/display.c), so the harness decodes the very same masks from leds7.h.
+ * Returns the character, or 0 when the mask is not a glyph.
  */
 static char glyphFromMask(uint8_t p_mask)
 {
 	static const uint8_t glyphMasks[] = {
-		d_0, d_1, d_2, d_3, d_4, d_5, d_6, d_7, d_8, d_9,
-		c_E, c_o, c_c, c_V, c_P, c_t, c_n, d_blank, c_dash,
+		DIGIT_0, DIGIT_1, DIGIT_2, DIGIT_3, DIGIT_4, DIGIT_5, DIGIT_6, DIGIT_7, DIGIT_8, DIGIT_9,
+		CHAR_E, CHAR_O_LOWER, CHAR_C_LOWER, CHAR_V, CHAR_P, CHAR_T_LOWER, CHAR_N_LOWER, DIGIT_BLANK,
+		CHAR_DASH,
 	};
 	static const char glyphNames[] = "0123456789Eocvptn -";
 
@@ -777,7 +779,7 @@ static void recordDisplayDigit(int p_pos, uint8_t p_mask)
 {
 	g_displayMask[p_pos] = p_mask;
 
-	/* seg_isr() always scans 0 -> 1 -> 2, so a 2 -> 0 transition closes one
+	/* SegIsr() always scans 0 -> 1 -> 2, so a 2 -> 0 transition closes one
 	 * complete frame. Repeated samples of the same digit (PortD write then
 	 * the cathode switch) are ignored, and frames are counted even when the
 	 * glyphs are blank/letters. */
@@ -818,7 +820,7 @@ static void recordDisplayDigit(int p_pos, uint8_t p_mask)
  * active cathode *after* writing both segment ports, so every cathode-on
  * transition is the sampling point: read both ports straight from avr->data[]
  * (no need for a PORTC write hook) and attribute the mask to its position.
- * seg_isr() always scans 0 -> 1 -> 2, so position 2 completes a frame.
+ * SegIsr() always scans 0 -> 1 -> 2, so position 2 completes a frame.
  */
 static void decodeDisplayFromPorts(uint8_t p_portB)
 {
@@ -999,7 +1001,7 @@ static uint16_t findDeviceCbSymbol(void)
 	for (uint32_t i = 0; i < g_firmware.symbolcount; i++) {
 		const avr_symbol_t *sym = g_firmware.symbol[i];
 
-		if (strcmp(sym->symbol, "deviceCb") != 0)
+		if (strcmp(sym->symbol, "g_deviceCb") != 0)
 			continue;
 		if (sym->size != sizeof(DeviceCbMirror))
 			continue;
@@ -1162,36 +1164,36 @@ static bool initSim(const char *p_elfPath)
 
 	g_deviceCbAddr = findDeviceCbSymbol();
 	if (g_deviceCbAddr == 0)
-		fprintf(stderr, "NOTE: deviceCb symbol not found; state "
+		fprintf(stderr, "NOTE: g_deviceCb symbol not found; state "
 			"assertions will be skipped\n");
 
 	/* src/EncPoll.c keeps the position in a file-static uint8_t. The ramp
 	 * scenario writes it directly: the physical decoder is rate-limited to
 	 * 100 Hz, so it cannot produce an instantaneous setpoint step. */
-	g_encoderValueAddr = findDataSymbol("EncoderValue");
+	g_encoderValueAddr = findDataSymbol("g_encoderValue");
 	if (g_encoderValueAddr == 0)
-		fprintf(stderr, "NOTE: EncoderValue symbol not found; the ramp "
+		fprintf(stderr, "NOTE: g_encoderValue symbol not found; the ramp "
 			"scenario will fail\n");
 
 	/* src/uart.c line-overflow latch (file-static). Observed after the main
 	 * loop has consumed a deliberately over-long line: direct proof that the
 	 * RXC ISR, the ring and UartPollLine() all work. */
-	g_uartOverflowAddr = findDataSymbol("uartLastOverflow");
+	g_uartOverflowAddr = findDataSymbol("g_uartLastOverflow");
 	if (g_uartOverflowAddr == 0)
-		fprintf(stderr, "NOTE: uartLastOverflow symbol not found; the UART "
+		fprintf(stderr, "NOTE: g_uartLastOverflow symbol not found; the UART "
 			"overflow assertion will be skipped\n");
 
 	/* src/main.c TEC PID state; sumError is read to prove the integrator is
 	 * frozen while the probe is dead and reset after the repair. */
-	g_pidTecAddr = findDataSymbol("pidTec");
+	g_pidTecAddr = findDataSymbol("g_pidTec");
 	if (g_pidTecAddr == 0)
-		fprintf(stderr, "NOTE: pidTec symbol not found; the TEC integrator "
+		fprintf(stderr, "NOTE: g_pidTec symbol not found; the TEC integrator "
 			"assertions will be skipped\n");
 
 	/* LD PID state; task 36 proves pid_Init() takes its gains from g_cfg. */
-	g_pidDataAddr = findDataSymbol("pidData");
+	g_pidDataAddr = findDataSymbol("g_pidData");
 	if (g_pidDataAddr == 0)
-		fprintf(stderr, "NOTE: pidData symbol not found; the LD PID gain "
+		fprintf(stderr, "NOTE: g_pidData symbol not found; the LD PID gain "
 			"assertions will fail\n");
 
 	/* SRAM copy of the EEPROM config; the mode-toggle/Eeprom-v2 scenarios
@@ -1203,12 +1205,12 @@ static bool initSim(const char *p_elfPath)
 
 	/* Task 34: 1 kHz millisecond counter (src/timers.c, file-static). The
 	 * wrap scenario rewinds it to just before the 32-bit overflow. */
-	g_millisAddr = findDataSymbol("st_timer0_millis");
+	g_millisAddr = findDataSymbol("g_timer0Millis");
 	if (g_millisAddr == 0)
-		fprintf(stderr, "NOTE: st_timer0_millis symbol not found; the "
+		fprintf(stderr, "NOTE: g_timer0Millis symbol not found; the "
 			"millis-wrap scenario will fail\n");
 
-	printf("simavr: %s @ %u Hz, firmware %s, deviceCb @0x%03x\n",
+	printf("simavr: %s @ %u Hz, firmware %s, g_deviceCb @0x%03x\n",
 	       gp_avr->mmcu, (unsigned)gp_avr->frequency, p_elfPath,
 	       (unsigned)g_deviceCbAddr);
 	return true;
@@ -1413,7 +1415,7 @@ fail:
  * LD_SETPOINT_RAMP_TICK_DIV-th 1 kHz control tick (1 mA/4 ms = 250 mA/s), so
  * the full 254 mA travel takes ~1 s. The physical encoder is rate-limited to
  * 100 Hz and therefore cannot produce an instantaneous step, so the test
- * writes the firmware's static EncoderValue directly (same idea as the ADC
+ * writes the firmware's static g_encoderValue directly (same idea as the ADC
  * injections). After the step from 20 to 100 mA the indication must walk
  * through intermediate values over ~0.3 s, the duty must rise with it (no jump
  * to the 1.11*S equilibrium), and the loop must still settle at 111 +-3.
@@ -1439,7 +1441,7 @@ static bool scenarioSetpointRamp(void)
 	uint64_t reachCycle = 0;
 
 	if (g_encoderValueAddr == 0) {
-		why = "EncoderValue symbol missing (cannot inject a step)";
+		why = "g_encoderValue symbol missing (cannot inject a step)";
 		goto fail;
 	}
 	if (!encoderMoveTo(from, &why))
@@ -1529,8 +1531,8 @@ fail:
 }
 
 /*
- * Task 14: utoa_fast_div used to run past SCR_SIZE for values >= 100 and walk
- * down SRAM over deviceCb/SREG/SP (task 13). A 3-digit setpoint must render,
+ * Task 14: DisplayUtoaFastDiv used to run past SCR_SIZE for values >= 100 and walk
+ * down SRAM over g_deviceCb/SREG/SP (task 13). A 3-digit setpoint must render,
  * keep the MCU alive (no reset) and still converge through the P-only loop:
  * OCR1A = 2*S/(1+2*g) with g = MODEL_MA_PER_DUTY.
  */
@@ -1634,7 +1636,7 @@ static bool scenarioOvercurrent(void)
 		why = "MCU reset instead of an overcurrent trip";
 		goto fail;
 	}
-	/* pwm_output(0) is stored one step before deviceState is latched, and the
+	/* PwmOutput(0) is stored one step before deviceState is latched, and the
 	 * error case then falls into SET_MAX_CURENT. Let it settle first. */
 	if (!advanceCycles(200000u, &why))
 		goto fail;
@@ -2341,7 +2343,7 @@ static bool abnormalBootCase(uint8_t p_mcusr, const char *p_label,
 
 	/* Re-ramp to a setpoint written straight into the encoder counter. */
 	if (g_encoderValueAddr == 0) {
-		why = "EncoderValue symbol missing (cannot drive the re-ramp)";
+		why = "g_encoderValue symbol missing (cannot drive the re-ramp)";
 		goto fail;
 	}
 	gp_avr->data[g_encoderValueAddr] = (uint8_t)rampTarget;
@@ -2467,7 +2469,7 @@ static bool scenarioOvervoltage(void)
 
 	if (g_resetCount != resetsBefore)
 		goto fail_reset;
-	/* pwm_output(0) is executed one store before deviceState is latched, and
+	/* PwmOutput(0) is executed one store before deviceState is latched, and
 	 * main.c then falls straight into SET_MAX_VOLTAGE, which busy-waits for
 	 * the button. Let the trip settle, then inspect the latched state. */
 	if (!advanceCycles(200000u, &why))
@@ -2512,7 +2514,7 @@ fail:
  * the real RX path through simavr's UART IRQ: bytes are delivered to the RX
  * pump, the RXC interrupt stores them in the 32-byte ring and UartPollLine()
  * assembles them in the main loop. Observable proof of the whole chain is the
- * line-overflow latch (src/uart.c uartLastOverflow): 40 bytes without '\n'
+ * line-overflow latch (src/uart.c g_uartLastOverflow): 40 bytes without '\n'
  * must set it, and the next short line must clear it. Traffic must not reset
  * the MCU, stall the main loop/display or disturb the running control loop.
  * Empty lines are silent (CLI task 24 answers only to commands).
@@ -3235,7 +3237,7 @@ static bool scenarioCliPid(void)
 	}
 	if (firmwareCfgI8(offsetof(GcfgMirror, ldP)) != 4 ||
 	    firmwareLdPid(PID_OFF_P) != 4) {
-		why = "A4 did not reach g_cfg/pidData";
+		why = "A4 did not reach g_cfg/g_pidData";
 		goto fail;
 	}
 	if (!uartCliCommand("A1", text, sizeof(text), &why) ||
@@ -3246,7 +3248,7 @@ static bool scenarioCliPid(void)
 	if (firmwareCfgI8(offsetof(GcfgMirror, ldP)) != 1 ||
 	    firmwareLdPid(PID_OFF_P) != 1 || firmwareLdPid(PID_OFF_I) != 0 ||
 	    firmwareLdPid(PID_OFF_D) != 0) {
-		why = "A1 did not reach g_cfg/pidData";
+		why = "A1 did not reach g_cfg/g_pidData";
 		goto fail;
 	}
 	if (!advanceCycles(800000u, &why)) /* 400 ms: settle at the new gain */
@@ -3659,7 +3661,7 @@ static bool scenarioEepromV3(void)
 	printf("  v2 record (0xA6) -> v3 defaults\n");
 
 	/* 1. Garbage -> all defaults, including the PID gains in g_cfg and in
-	 * the live pidData/pidTec (main calls pid_Init from g_cfg, task 36). */
+	 * the live g_pidData/g_pidTec (main calls pid_Init from g_cfg, task 36). */
 	memset(raw, 0x00, sizeof(raw));
 	if (!eepromWrite(EEPROM_CFG_ADDR, raw, sizeof(raw))) {
 		why = "cannot access simavr EEPROM";
@@ -4024,7 +4026,7 @@ fail:
 
 /*
  * Task 34: unsigned 32-bit millisecond wrap.
- * st_timer0_millis is +1 per Timer0 overflow (~1 kHz) and overflows after
+ * g_timer0Millis is +1 per Timer0 overflow (~1 kHz) and overflows after
  * ~49.7 days. Every firmware deadline is a difference, so the counter is
  * rewound to 0xFFFFF000 and each live consumer is exercised across the
  * overflow:
@@ -4040,7 +4042,7 @@ static bool scenarioMillisWrap(void)
 	uint32_t framesBefore = 0;
 
 	if (g_millisAddr == 0) {
-		why = "st_timer0_millis symbol missing";
+		why = "g_timer0Millis symbol missing";
 		goto fail;
 	}
 	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
@@ -4700,7 +4702,7 @@ static bool encoderCheck(const char *p_tag, int p_expected, int p_tolerance,
 	const int value = encoderValueNow();
 	const int display = g_displayValue;
 
-	printf("  %s: EncoderValue=%d display=%d expected %d+/-%d\n", p_tag, value,
+	printf("  %s: g_encoderValue=%d display=%d expected %d+/-%d\n", p_tag, value,
 	       display, p_expected, p_tolerance);
 	if (abs(value - p_expected) > p_tolerance) {
 		static char msg[96];
@@ -4724,14 +4726,14 @@ static bool scenarioEncoderDirection(void)
 	int before;
 
 	if (g_encoderValueAddr == 0) {
-		printf("FAIL: scenario_encoder_direction - EncoderValue symbol missing\n");
+		printf("FAIL: scenario_encoder_direction - g_encoderValue symbol missing\n");
 		return false;
 	}
 
 	if (!encoderSettle(&why))
 		goto fail;
 	base = encoderValueNow();
-	printf("  base EncoderValue=%d display=%d\n", base, g_displayValue);
+	printf("  base g_encoderValue=%d display=%d\n", base, g_displayValue);
 	if (!encoderCheck("base", base, 0, &why))
 		goto fail;
 
@@ -4837,7 +4839,7 @@ static bool scenarioEncoderDirection(void)
 		if (!encoderSettle(&why))
 			goto fail;
 		if (encoderValueNow() != before) {
-			printf("  (round %d: EncoderValue=%d)\n", round,
+			printf("  (round %d: g_encoderValue=%d)\n", round,
 			       encoderValueNow());
 			why = "forward/back clicks accumulate an error";
 			goto fail;
@@ -4871,14 +4873,14 @@ static bool scenarioEncoderNoise(void)
 	int base;
 
 	if (g_encoderValueAddr == 0) {
-		printf("FAIL: scenario_encoder_noise - EncoderValue symbol missing\n");
+		printf("FAIL: scenario_encoder_noise - g_encoderValue symbol missing\n");
 		return false;
 	}
 
 	if (!encoderSettle(&why))
 		goto fail;
 	base = encoderValueNow();
-	printf("  base EncoderValue=%d display=%d\n", base, g_displayValue);
+	printf("  base g_encoderValue=%d display=%d\n", base, g_displayValue);
 	if (!encoderCheck("noise base", base, 0, &why))
 		goto fail;
 
@@ -5316,7 +5318,7 @@ fail:
  * instruction fetch/multiplex noise must be absent while the precision shunt
  * ADC converts. The scenarios prove the sleep does not cost functionality:
  *  (a) the core really enters SLEEP between events (simavr sleep hook);
- *  (b) st_millis keeps counting at ~1 kHz (Timer0 ISR wakes the core);
+ *  (b) StMillis keeps counting at ~1 kHz (Timer0 ISR wakes the core);
  *  (c) the P loop still settles on a new setpoint (ADC/Timer0 wakeups);
  *  (d) the encoder still publishes exact detents although it is sampled only
  *      on the 1 kHz tick (~1 ms, same as before; agree N=2 stays valid);
@@ -5337,7 +5339,7 @@ static bool scenarioSleep(void)
 	/* (a)+(b) The superloop must actually execute SLEEP, and Timer0 must
 	 * still tick ~1 kHz while the core sleeps. In simavr the cycle timers
 	 * keep running during cpu_Sleeping, so 1 s of simulated time advances
-	 * st_timer0_millis by ~1000 (allow the wakeup granularity). */
+	 * g_timer0Millis by ~1000 (allow the wakeup granularity). */
 	if (!advanceMs(100, &why))
 		goto fail;
 	if (g_sleepEntries == sleepsBefore) {
@@ -5352,9 +5354,9 @@ static bool scenarioSleep(void)
 		const uint32_t delta = readMillisCounter() - msBefore;
 
 		if (delta < 950u || delta > 1050u) {
-			printf("  (st_millis delta=%lu for 1000 ms)\n",
+			printf("  (StMillis delta=%lu for 1000 ms)\n",
 			       (unsigned long)delta);
-			why = "st_millis is not ticking at ~1 kHz under sleep";
+			why = "StMillis is not ticking at ~1 kHz under sleep";
 			goto fail;
 		}
 	}
@@ -5438,7 +5440,7 @@ static bool scenarioSleep(void)
 		goto fail;
 	}
 
-	printf("PASS: scenario_sleep (cpu_Sleeping reached, st_millis ~1 kHz, "
+	printf("PASS: scenario_sleep (cpu_Sleeping reached, StMillis ~1 kHz, "
 	       "encoder exact, R answered, WDRF=0)\n");
 	return true;
 

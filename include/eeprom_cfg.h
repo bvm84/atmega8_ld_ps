@@ -38,7 +38,7 @@
 #define EEPROM_CFG_MAGIC 0xA9u /**< Сигнатура актуальной версии записи. */
 
 /** Сырая упакованная запись в EEPROM (байтовая раскладка — в комментарии выше). */
-typedef struct __attribute__((packed)) eeprom_cfg {
+typedef struct __attribute__((packed)) {
 	uint8_t magic; /**< Сигнатура EEPROM_CFG_MAGIC. */
 	uint16_t maxLdI; /**< Лимит тока ЛД, мА. */
 	uint16_t maxLdV; /**< Лимит напряжения ЛД, мВ. */
@@ -74,7 +74,7 @@ _Static_assert(sizeof(EepromCfg) == 28, "EEPROM config layout changed");
 /* SRAM-копия активной конфигурации (при плохой EEPROM — дефолты).
  * Все значения уже заклемплены по пределам board.h силами CfgLoad(). */
 /** Активная конфигурация в SRAM. */
-typedef struct eeprom_cfg_data {
+typedef struct {
 	uint16_t maxLdI; /**< Лимит тока ЛД, мА. */
 	uint16_t maxLdV; /**< Лимит напряжения ЛД, мВ. */
 	uint16_t ldThreshold; /**< Пороговый ток (резерв). */

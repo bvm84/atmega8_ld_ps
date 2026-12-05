@@ -2,7 +2,7 @@
  * @file  display.c
  * @brief Динамическая индикация 7-сегментного индикатора (ISR-мультиплекс)
  *
- * Кадр из трёх глифов лежит в SCR_D[] как ИНДЕКСЫ таблицы digits[] из
+ * Кадр из трёх глифов лежит в g_scrD[] как ИНДЕКСЫ таблицы DIGITS[] из
  * PROGMEM; ISR Timer0 раз в ~1 мс выводит один разряд и переключает катод.
  * Сегменты разведены по PORTD (PD2..PD6), PORTC (PC4/PC5) и PD7/PB6/PB7
  * (катоды CA1..CA3). Модуль не знает физических единиц: главный цикл
@@ -13,44 +13,45 @@
 #include <avr/pgmspace.h>
 #include "display.h"
 
-/** Кадр индикатора: индексы глифов в digits[], обновляется под ATOMIC. */
-uint8_t SCR_D[SCR_SIZE];
+/** Кадр индикатора: индексы глифов в DIGITS[], обновляется под ATOMIC. */
+uint8_t g_scrD[SCR_SIZE];
 
-inline static struct divmod10_t divmodu10(uint32_t n);
+inline static struct DisplayDivMod10 DivMod10(uint32_t n);
 /* 0..9 и глифы ошибок (индексы DISP_GLYPH_* в display.h). Маски берутся из
- * leds7.h, поэтому полярность индикатора (common_anode) учитывается здесь
+ * leds7.h, поэтому полярность индикатора (COMMON_ANODE) учитывается здесь
  * же, а тест-обвязка декодирует ровно эти значения. */
-const uint8_t digits[] PROGMEM = { /**< Таблица глифов: 0..9, затем буквы ошибок. */
-	d_0,
-	d_1,
-	d_2,
-	d_3,
-	d_4,
-	d_5,
-	d_6,
-	d_7,
-	d_8,
-	d_9,
-	c_E,
-	c_o,
-	c_c,
-	c_V,
-	c_P,
-	c_t,
-	c_n,
-	d_blank,
-	c_dash,
+const uint8_t DIGITS[] PROGMEM = {
+	/**< Таблица глифов: 0..9, затем буквы ошибок. */
+	DIGIT_0,
+	DIGIT_1,
+	DIGIT_2,
+	DIGIT_3,
+	DIGIT_4,
+	DIGIT_5,
+	DIGIT_6,
+	DIGIT_7,
+	DIGIT_8,
+	DIGIT_9,
+	CHAR_E,
+	CHAR_O_LOWER,
+	CHAR_C_LOWER,
+	CHAR_V,
+	CHAR_P,
+	CHAR_T_LOWER,
+	CHAR_N_LOWER,
+	DIGIT_BLANK,
+	CHAR_DASH,
 };
 /**
  * @brief Прочитать маску сегментов по индексу глифа
- * @param d индекс в digits[] (0..9 — цифры, далее — буквы ошибок)
+ * @param d индекс в DIGITS[] (0..9 — цифры, далее — буквы ошибок)
  * @return маска сегментов с учётом полярности индикатора
  */
-static uint8_t digit(uint8_t d) {
-	return pgm_read_byte(&digits[d]);
+static uint8_t Digit(uint8_t d) {
+	return pgm_read_byte(&DIGITS[d]);
 }
 /** Текущий разряд мультиплексора (0..SCR_SIZE-1), сдвигается каждым тиком. */
-static uint8_t segDigit;
+static uint8_t g_segDigit;
 
 /**
  * @brief Один шаг динамической индикации
@@ -64,15 +65,15 @@ static uint8_t segDigit;
  * PB3..PB5 должны пережить каждый шаг (иначе паразитная подсветка).
  * PORTC маскируется ~SEG_LOW_MASK, чтобы не трогать входы АЦП PC0..PC3.
  */
-void seg_isr(void) {
-	uint8_t d = segDigit;
+void SegIsr(void) {
+	uint8_t d = g_segDigit;
 	uint8_t pb = (uint8_t)(LCD_PORT_2 & (uint8_t)~CC2_CC3_MASK); /* cathodes off */
 
 	LCD_PORT_2 = pb;
 	LCD_PORT_1 = 0; /* PD2..PD6 segments + PD7 CA1 off */
 	LCD_PORT_C = (uint8_t)(LCD_PORT_C & (uint8_t)~SEG_LOW_MASK); /* PC4/PC5 off */
 
-	uint8_t segments = digit(SCR_D[d]);
+	uint8_t segments = Digit(g_scrD[d]);
 	LCD_PORT_C = (uint8_t)((LCD_PORT_C & (uint8_t)~SEG_LOW_MASK) |
 			       (uint8_t)((segments & 0x03u) << 4));
 	LCD_PORT_1 = (uint8_t)((segments & 0xFCu) | (d == 0 ? _BV(7) : 0)); /* PD7 = CA1 */
@@ -83,16 +84,16 @@ void seg_isr(void) {
 
 	d++;
 	if (d >= SCR_SIZE) d = 0;
-	segDigit = d;
+	g_segDigit = d;
 }
 /*
  * Два пути «в десятичное» существуют осознанно и оба остаются. Этот
- * (divmodu10 + utoa_fast_div) выдаёт ИНДЕКСЫ глифов 0..9 для
+ * (DivMod10 + DisplayUtoaFastDiv) выдаёт ИНДЕКСЫ глифов 0..9 для
  * мультиплексора, ровно SCR_SIZE разрядов, без ASCII и без завершителя;
- * гашение ведущих нулей — в main.c (display_out). В cli.c свой cli_putu16
+ * гашение ведущих нулей — в main.c (DisplayOut). В cli.c свой PutU16
  * (uint16, `% 10` -> ASCII, без фиксированной ширины). Общий код потребовал
  * бы режима/смещения ASCII и стоил бы дороже сэкономленных ~40 Б: выходы
- * семантически разные. Других вызовов divmodu10 нет (grep: только
+ * семантически разные. Других вызовов DivMod10 нет (grep: только
  * display.c).
  */
 /**
@@ -105,8 +106,8 @@ void seg_isr(void) {
  * @param n делимое
  * @return частное и остаток (0..9)
  */
-inline static struct divmod10_t divmodu10(uint32_t n) {
-	struct divmod10_t res;
+inline static struct DisplayDivMod10 DivMod10(uint32_t n) {
+	struct DisplayDivMod10 res;
 	// умножаем на 0.8
 	res.quot = n >> 1;
 	res.quot += res.quot >> 1;
@@ -127,34 +128,34 @@ inline static struct divmod10_t divmodu10(uint32_t n) {
  * Перевести число в глифы индикатора.
  *
  * Ровно SCR_SIZE разрядов, старшие дополняются нулём-глифом (гасит их
- * display_out). Завершающий '\0' не пишется — это не строка, а кадр.
+ * DisplayOut). Завершающий '\0' не пишется — это не строка, а кадр.
  *
- * value — число, buffer — буфер минимум на SCR_SIZE байт (пишется с
+ * value — число, p_buffer — буфер минимум на SCR_SIZE байт (пишется с
  * конца); возврат — указатель на первый записанный глиф.
  */
-char *utoa_fast_div(uint32_t value, char *buffer) {
+char *DisplayUtoaFastDiv(uint32_t value, char *p_buffer) {
 	uint8_t i = 0;
-	buffer += SCR_SIZE;
+	p_buffer += SCR_SIZE;
 	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
 	while (i < SCR_SIZE) {
-		struct divmod10_t res = divmodu10(value);
-		*--buffer = res.rem;
+		struct DisplayDivMod10 res = DivMod10(value);
+		*--p_buffer = res.rem;
 		value = res.quot;
 		i++;
 	}
-	return buffer;
+	return p_buffer;
 }
 /*
  * Показать мнемонику ошибки.
  *
  * Eoc (переток), Evo (перенапряжение), Eop (обрыв нагрузки), Etn (NTC1 вне
  * диапазона), Eot (перегрев ЛД), E-- (аномальный рестарт). Глифы пишутся
- * прямо в SCR_D, минуя utoa: мультиплексор выводит кадр как есть.
+ * прямо в g_scrD, минуя utoa: мультиплексор выводит кадр как есть.
  * Кадр меняется целиком под ATOMIC — ISR может читать его в этот момент.
  *
  * deviceState — состояние автомата (LD_* / TEC_* / ABNORMAL_BOOT_ERROR).
  */
-void display_error_code(uint8_t deviceState) {
+void DisplayErrorCode(uint8_t deviceState) {
 	uint8_t glyph[SCR_SIZE];
 
 	glyph[0] = DISP_GLYPH_E;
@@ -186,6 +187,6 @@ void display_error_code(uint8_t deviceState) {
 			break;
 	}
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
-		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = glyph[i];
+		for (uint8_t i = 0; i < SCR_SIZE; i++) g_scrD[i] = glyph[i];
 	}
 }

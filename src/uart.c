@@ -13,16 +13,16 @@
 /* Кольцевой буфер: head пишет только ISR, tail — только главный цикл.
  * Переполнение: новый байт отбрасывается, если после head нет свободного
  * слота (next == tail). Счётчики 8-битные — обновление атомарно. */
-static uint8_t uartRing[UART_RX_RING_SIZE]; /**< Кольцевой буфер принятых байт. */
-static volatile uint8_t uartHead; /**< Индекс записи ISR (только растёт по маске). */
-static volatile uint8_t uartTail; /**< Индекс чтения главного цикла. */
+static uint8_t g_uartRing[UART_RX_RING_SIZE]; /**< Кольцевой буфер принятых байт. */
+static volatile uint8_t g_uartHead; /**< Индекс записи ISR (только растёт по маске). */
+static volatile uint8_t g_uartTail; /**< Индекс чтения главного цикла. */
 
-/* Сборщик строки (главный цикл). uartLastOverflow хранится отдельно,
+/* Сборщик строки (главный цикл). g_uartLastOverflow хранится отдельно,
  * чтобы CLI мог прочитать флаг уже после возврата UartPollLine(). */
-static char uartLine[UART_LINE_MAX + 1u]; /**< Буфер текущей строки (с завершителем). */
-static uint8_t uartLineLen; /**< Длина текущей незавершённой строки. */
-static uint8_t uartLineOverflow; /**< Текущая строка переполнилась (до '\n'). */
-static uint8_t uartLastOverflow; /**< Флаг переполнения последней готовой строки. */
+static char g_uartLine[UART_LINE_MAX + 1u]; /**< Буфер текущей строки (с завершителем). */
+static uint8_t g_uartLineLen; /**< Длина текущей незавершённой строки. */
+static uint8_t g_uartLineOverflow; /**< Текущая строка переполнилась (до '\n'). */
+static uint8_t g_uartLastOverflow; /**< Флаг переполнения последней готовой строки. */
 
 /**
  * @brief Инициализация UART: 9600 8N1, RX по прерыванию
@@ -46,11 +46,11 @@ void UartInit(void) {
  */
 ISR(USART_RXC_vect) {
 	const uint8_t c = UDR;
-	const uint8_t next = (uint8_t)((uartHead + 1u) & UART_RX_RING_MASK);
+	const uint8_t next = (uint8_t)((g_uartHead + 1u) & UART_RX_RING_MASK);
 
-	if (next == uartTail) return; /* full: младший байт отбрасываем */
-	uartRing[uartHead] = c;
-	uartHead = next;
+	if (next == g_uartTail) return; /* full: младший байт отбрасываем */
+	g_uartRing[g_uartHead] = c;
+	g_uartHead = next;
 }
 
 /**
@@ -61,12 +61,12 @@ ISR(USART_RXC_vect) {
  * @param p_byte приёмник байта
  * @return 1 — байт получен, 0 — буфер пуст
  */
-static uint8_t uart_pop(uint8_t *p_byte) {
-	const uint8_t tail = uartTail;
+static uint8_t Pop(uint8_t *p_byte) {
+	const uint8_t tail = g_uartTail;
 
-	if (tail == uartHead) return 0;
-	*p_byte = uartRing[tail];
-	uartTail = (uint8_t)((tail + 1u) & UART_RX_RING_MASK);
+	if (tail == g_uartHead) return 0;
+	*p_byte = g_uartRing[tail];
+	g_uartTail = (uint8_t)((tail + 1u) & UART_RX_RING_MASK);
 	return 1;
 }
 
@@ -80,7 +80,7 @@ static uint8_t uart_pop(uint8_t *p_byte) {
  * @return 1, если в кольце есть что читать
  */
 uint8_t UartRxPending(void) {
-	return (uint8_t)(uartHead != uartTail);
+	return (uint8_t)(g_uartHead != g_uartTail);
 }
 
 /**
@@ -95,19 +95,19 @@ uint8_t UartRxPending(void) {
 uint8_t UartPollLine(void) {
 	uint8_t c;
 
-	while (uart_pop(&c)) {
+	while (Pop(&c)) {
 		if (c == '\r') continue; /* CRLF от терминала: CR игнорируем */
 		if (c == '\n') {
-			uartLine[uartLineLen] = '\0';
-			uartLastOverflow = uartLineOverflow;
-			uartLineLen = 0;
-			uartLineOverflow = 0;
+			g_uartLine[g_uartLineLen] = '\0';
+			g_uartLastOverflow = g_uartLineOverflow;
+			g_uartLineLen = 0;
+			g_uartLineOverflow = 0;
 			return 1;
 		}
-		if (uartLineLen < UART_LINE_MAX) {
-			uartLine[uartLineLen++] = (char)c;
+		if (g_uartLineLen < UART_LINE_MAX) {
+			g_uartLine[g_uartLineLen++] = (char)c;
 		} else {
-			uartLineOverflow = 1; /* лишние байты до '\n' отбрасываем */
+			g_uartLineOverflow = 1; /* лишние байты до '\n' отбрасываем */
 		}
 	}
 	return 0;
@@ -118,7 +118,7 @@ uint8_t UartPollLine(void) {
  * @return указатель на буфер строки (действителен до следующего UartPollLine)
  */
 const char *UartLine(void) {
-	return uartLine;
+	return g_uartLine;
 }
 
 /**
@@ -126,7 +126,7 @@ const char *UartLine(void) {
  * @return 1, если строка была длиннее UART_LINE_MAX
  */
 uint8_t UartLineOverflow(void) {
-	return uartLastOverflow;
+	return g_uartLastOverflow;
 }
 
 /**
@@ -137,7 +137,7 @@ uint8_t UartLineOverflow(void) {
  *
  * @param p_byte байт для передачи
  */
-static void uart_put(uint8_t p_byte) {
+static void Put(uint8_t p_byte) {
 	while (!(UCSRA & _BV(UDRE))) {
 	}
 	UDR = p_byte;
@@ -148,7 +148,7 @@ static void uart_put(uint8_t p_byte) {
  * @param p_str строка с завершающим '\0'
  */
 void UartSend(const char *p_str) {
-	while (*p_str) uart_put((uint8_t)*p_str++);
+	while (*p_str) Put((uint8_t)*p_str++);
 }
 
 /*
@@ -161,12 +161,12 @@ void UartSend(const char *p_str) {
 void UartSendP(const char *p_str) {
 	char c;
 
-	while ((c = (char)pgm_read_byte(p_str++)) != '\0') uart_put((uint8_t)c);
+	while ((c = (char)pgm_read_byte(p_str++)) != '\0') Put((uint8_t)c);
 }
 
 /*
  * Отправить буфер заданной длины: p_buf — байты, p_len — их число.
  */
 void UartSendBuf(const uint8_t *p_buf, uint8_t p_len) {
-	while (p_len--) uart_put(*p_buf++);
+	while (p_len--) Put(*p_buf++);
 }

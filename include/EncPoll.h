@@ -22,7 +22,7 @@
 #define BUTTON_SHORT_PRESS 1 /**< Короткое нажатие (отпущено раньше BUTTON_LONG_MS). */
 #define BUTTON_LONG_PRESS 2 /**< Длинное нажатие (удержание >= BUTTON_LONG_MS). */
 #define BUT_MASK 16 /**< Устаревшая маска бита кнопки (не используется). */
-/* Неблокирующий антидребезг (мс, на st_millis): событие выдаётся на
+/* Неблокирующий антидребезг (мс, на StMillis): событие выдаётся на
  * отпускании, SHORT при удержании >= DEBOUNCE_MS, LONG при >= LONG_MS. */
 #define BUTTON_DEBOUNCE_MS 20u /**< Окно антидребезга, мс. */
 #define BUTTON_LONG_MS 500u /**< Порог длинного нажатия, мс. */
@@ -31,17 +31,17 @@
  * @brief Опросить энкодер (фильтр + квадратурный декодер)
  * @return положение 1..254
  */
-uint8_t encoder_scan(void);
+uint8_t EncoderScan(void);
 /**
  * @brief Принудительно задать положение энкодера
  * @param p_value положение, клемпится в 1..254
  */
-void encoder_set(uint8_t p_value);
+void EncoderSet(uint8_t p_value);
 /**
  * @brief Опросить кнопку энкодера без блокировки
  * @return BUTTON_NO_PRESS / BUTTON_SHORT_PRESS / BUTTON_LONG_PRESS
  */
-uint8_t encoder_button(void);
+uint8_t EncoderButton(void);
 
 
 #endif /* ENCPOLL_H_ */

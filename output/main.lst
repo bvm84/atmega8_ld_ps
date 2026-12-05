@@ -15,21 +15,21 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, READONLY, OCTETS
   5 .debug_aranges 00000360  00000000  00000000  00001b50  2**3
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  6 .debug_info   00003e40  00000000  00000000  00001eb0  2**0
+  6 .debug_info   00003e3a  00000000  00000000  00001eb0  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  7 .debug_abbrev 0000198c  00000000  00000000  00005cf0  2**0
+  7 .debug_abbrev 000019bd  00000000  00000000  00005cea  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  8 .debug_line   00004bc3  00000000  00000000  0000767c  2**0
+  8 .debug_line   00004bc3  00000000  00000000  000076a7  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  9 .debug_frame  000005a0  00000000  00000000  0000c240  2**2
+  9 .debug_frame  000005a0  00000000  00000000  0000c26c  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 10 .debug_str    00000c05  00000000  00000000  0000c7e0  2**0
+ 10 .debug_str    00000c16  00000000  00000000  0000c80c  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 11 .debug_line_str 000001dd  00000000  00000000  0000d3e5  2**0
+ 11 .debug_line_str 000001dd  00000000  00000000  0000d422  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 12 .debug_loclists 00001c4f  00000000  00000000  0000d5c2  2**0
+ 12 .debug_loclists 00001c4f  00000000  00000000  0000d5ff  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 13 .debug_rnglists 00000395  00000000  00000000  0000f211  2**0
+ 13 .debug_rnglists 00000395  00000000  00000000  0000f24e  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
 
 Disassembly of section .text:
@@ -55,24 +55,24 @@ Disassembly of section .text:
       22:	49 c0       	rjmp	.+146    	; 0xb6 <__bad_interrupt>
       24:	48 c0       	rjmp	.+144    	; 0xb6 <__bad_interrupt>
 
-00000026 <EncState>:
+00000026 <ENC_STATE>:
       26:	00 01 ff 00 ff 00 00 01 01 00 00 ff 00 ff 01 00     ................
 
-00000036 <cli_err>:
+00000036 <CLI_ERR>:
       36:	45 52 0a 00                                         ER..
 
-0000003a <cli_ok>:
+0000003a <CLI_OK>:
       3a:	4f 4b 0a 00                                         OK..
 
-0000003e <cli_ver>:
+0000003e <CLI_VER>:
       3e:	76 31 2e 36 0a 00                                   v1.6..
 
-00000044 <cli_help>:
+00000044 <CLI_HELP>:
       44:	41 3a 42 3a 43 3a 55 3a 57 3a 59 3a 52 3a 53 3a     A:B:C:U:W:Y:R:S:
       54:	4d 3a 4e 3a 54 3a 47 3a 4f 3a 4b 3a 4a 3a 46 3a     M:N:T:G:O:K:J:F:
       64:	48 3a 45 3a 56 3a 3f 0a 00                          H:E:V:?..
 
-0000006d <digits>:
+0000006d <DIGITS>:
       6d:	3f 0c 5b 5e 6c 76 77 1c 7f 7e 73 47 43 07 79 63     ?.[^lvw..~sGC.yc
       7d:	45 00 40                                            E.@
 
@@ -150,12 +150,12 @@ Disassembly of section .text:
 000000b6 <__bad_interrupt>:
       b6:	a4 cf       	rjmp	.-184    	; 0x0 <__vectors>
 
-000000b8 <adc_init>:
+000000b8 <AdcInit>:
  * Reduction (SM=01 + SE); MCUCR.SE здесь не взводится — его ставит и
  * снимает sleep_enable()/sleep_disable() вокруг sleep_cpu(), иначе SE
  * оставался бы взведён в активном режиме.
  */
-void adc_init(void) {
+void AdcInit(void) {
 	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), ADC0
       b8:	80 ec       	ldi	r24, 0xC0	; 192
       ba:	87 b9       	out	0x07, r24	; 7
@@ -166,16 +166,16 @@ void adc_init(void) {
       be:	86 b9       	out	0x06, r24	; 6
 
 000000c0 <.Loc.5>:
-	AdcCounter = 0;
-      c0:	10 92 70 00 	sts	0x0070, r1	; 0x800070 <AdcCounter>
+	g_adcCounter = 0;
+      c0:	10 92 70 00 	sts	0x0070, r1	; 0x800070 <g_adcCounter>
 
 000000c4 <.Loc.7>:
-	AdcPass = 0;
-      c4:	10 92 6f 00 	sts	0x006F, r1	; 0x80006f <AdcPass>
+	g_adcPass = 0;
+      c4:	10 92 6f 00 	sts	0x006F, r1	; 0x80006f <g_adcPass>
 
 000000c8 <.Loc.10>:
-	adcReady = 0;
-      c8:	10 92 6e 00 	sts	0x006E, r1	; 0x80006e <adcReady>
+	g_adcReady = 0;
+      c8:	10 92 6e 00 	sts	0x006E, r1	; 0x80006e <g_adcReady>
 
 000000cc <.Loc.11>:
 	ADCSRA |= (_BV(ADSC)); //первый запуск; далее цепочку перезапускает ISR
@@ -211,11 +211,11 @@ ISR(ADC_vect) {
       f0:	ff 93       	push	r31
 
 000000f2 <.Loc.15>:
-	const uint8_t ch = AdcCounter;
-      f2:	80 91 70 00 	lds	r24, 0x0070	; 0x800070 <AdcCounter>
+	const uint8_t ch = g_adcCounter;
+      f2:	80 91 70 00 	lds	r24, 0x0070	; 0x800070 <g_adcCounter>
 
 000000f6 <.LVL0>:
-	adcSums[ch] += ADCW; //читаем значение текущего канала
+	g_adcSums[ch] += ADCW; //читаем значение текущего канала
       f6:	24 b1       	in	r18, 0x04	; 4
       f8:	35 b1       	in	r19, 0x05	; 5
 
@@ -242,40 +242,40 @@ ISR(ADC_vect) {
      11c:	73 83       	std	Z+3, r23	; 0x03
 
 0000011e <.Loc.21>:
-	AdcCounter = (uint8_t)((ch + 1) & 0b11); //следующий канал, wrap 0..3
+	g_adcCounter = (uint8_t)((ch + 1) & 0b11); //следующий канал, wrap 0..3
      11e:	8f 5f       	subi	r24, 0xFF	; 255
 
 00000120 <.Loc.23>:
      120:	83 70       	andi	r24, 0x03	; 3
 
 00000122 <.Loc.24>:
-     122:	80 93 70 00 	sts	0x0070, r24	; 0x800070 <AdcCounter>
+     122:	80 93 70 00 	sts	0x0070, r24	; 0x800070 <g_adcCounter>
 
 00000126 <.Loc.25>:
-	if (AdcCounter == 0) {
-     126:	80 91 70 00 	lds	r24, 0x0070	; 0x800070 <AdcCounter>
+	if (g_adcCounter == 0) {
+     126:	80 91 70 00 	lds	r24, 0x0070	; 0x800070 <g_adcCounter>
 
 0000012a <.Loc.27>:
      12a:	81 11       	cpse	r24, r1
      12c:	2c c0       	rjmp	.+88     	; 0x186 <.L3>
 
 0000012e <.Loc.28>:
-		AdcPass++;
-     12e:	80 91 6f 00 	lds	r24, 0x006F	; 0x80006f <AdcPass>
+		g_adcPass++;
+     12e:	80 91 6f 00 	lds	r24, 0x006F	; 0x80006f <g_adcPass>
      132:	8f 5f       	subi	r24, 0xFF	; 255
-     134:	80 93 6f 00 	sts	0x006F, r24	; 0x80006f <AdcPass>
+     134:	80 93 6f 00 	sts	0x006F, r24	; 0x80006f <g_adcPass>
 
 00000138 <.Loc.30>:
-		if (AdcPass >= 32) { //32 полных прохода: публикуем усреднение
-     138:	80 91 6f 00 	lds	r24, 0x006F	; 0x80006f <AdcPass>
+		if (g_adcPass >= 32) { //32 полных прохода: публикуем усреднение
+     138:	80 91 6f 00 	lds	r24, 0x006F	; 0x80006f <g_adcPass>
 
 0000013c <.Loc.32>:
      13c:	80 32       	cpi	r24, 0x20	; 32
      13e:	18 f1       	brcs	.+70     	; 0x186 <.L3>
 
 00000140 <.Loc.33>:
-			AdcPass = 0;
-     140:	10 92 6f 00 	sts	0x006F, r1	; 0x80006f <AdcPass>
+			g_adcPass = 0;
+     140:	10 92 6f 00 	sts	0x006F, r1	; 0x80006f <g_adcPass>
 
 00000144 <.LBB8>:
      144:	80 e0       	ldi	r24, 0x00	; 0
@@ -283,7 +283,7 @@ ISR(ADC_vect) {
 
 00000148 <.L4>:
 			for (uint8_t i = 0; i < N_CHANNELS; i++) {
-				adcBatch[i] = adcSums[i];
+				g_adcBatch[i] = g_adcSums[i];
      148:	9c 01       	movw	r18, r24
      14a:	22 0f       	add	r18, r18
      14c:	33 1f       	adc	r19, r19
@@ -308,7 +308,7 @@ ISR(ADC_vect) {
      16e:	4e 93       	st	-X, r20
 
 00000170 <.Loc.42>:
-				adcSums[i] = 0;
+				g_adcSums[i] = 0;
      170:	10 82       	st	Z, r1
      172:	11 82       	std	Z+1, r1	; 0x01
      174:	12 82       	std	Z+2, r1	; 0x02
@@ -325,20 +325,20 @@ ISR(ADC_vect) {
 
 00000180 <.Loc.47>:
 			}
-			adcReady = 1;
+			g_adcReady = 1;
      180:	81 e0       	ldi	r24, 0x01	; 1
 
 00000182 <.Loc.49>:
-     182:	80 93 6e 00 	sts	0x006E, r24	; 0x80006e <adcReady>
+     182:	80 93 6e 00 	sts	0x006E, r24	; 0x80006e <g_adcReady>
 
 00000186 <.L3>:
 		}
 	}
-	ADMUX = (uint8_t)((ADMUX & (uint8_t)~15) | AdcCounter); //подключаем следующий канал
+	ADMUX = (uint8_t)((ADMUX & (uint8_t)~15) | g_adcCounter); //подключаем следующий канал
      186:	97 b1       	in	r25, 0x07	; 7
 
 00000188 <.Loc.52>:
-     188:	80 91 70 00 	lds	r24, 0x0070	; 0x800070 <AdcCounter>
+     188:	80 91 70 00 	lds	r24, 0x0070	; 0x800070 <g_adcCounter>
      18c:	90 7f       	andi	r25, 0xF0	; 240
      18e:	89 2b       	or	r24, r25
 
@@ -369,23 +369,23 @@ ISR(ADC_vect) {
      1b2:	0f 90       	pop	r0
      1b4:	18 95       	reti
 
-000001b6 <adc_pending>:
+000001b6 <AdcPending>:
  *
  * @return 1, если пакет опубликован и ещё не забран
  */
-uint8_t adc_pending(void) {
-	return adcReady;
+uint8_t AdcPending(void) {
+	return g_adcReady;
 }
-     1b6:	80 91 6e 00 	lds	r24, 0x006E	; 0x80006e <adcReady>
+     1b6:	80 91 6e 00 	lds	r24, 0x006E	; 0x80006e <g_adcReady>
      1ba:	08 95       	ret
 
-000001bc <adc_poll>:
+000001bc <AdcPoll>:
  * контексте главного цикла.
  *
- * out — приёмник снимка АЦП в «сырых» counts; возврат 1, если пакет был
+ * p_out — приёмник снимка АЦП в «сырых» counts; возврат 1, если пакет был
  * готов и скопирован, иначе 0.
  */
-uint8_t adc_poll(adc_cb *out) {
+uint8_t AdcPoll(AdcCb *p_out) {
      1bc:	cf 92       	push	r12
      1be:	df 92       	push	r13
      1c0:	ef 92       	push	r14
@@ -418,8 +418,8 @@ static __ATTR_ALWAYS_INLINE__ uint8_t __iCliRetVal(void)
      1dc:	f8 94       	cli
 
 000001de <.LBE11>:
-		ready = adcReady;
-     1de:	80 91 6e 00 	lds	r24, 0x006E	; 0x80006e <adcReady>
+		ready = g_adcReady;
+     1de:	80 91 6e 00 	lds	r24, 0x006E	; 0x80006e <g_adcReady>
 
 000001e2 <.LVL12>:
 		if (ready) {
@@ -432,7 +432,7 @@ static __ATTR_ALWAYS_INLINE__ uint8_t __iCliRetVal(void)
      1ee:	30 e0       	ldi	r19, 0x00	; 0
 
 000001f0 <.L10>:
-			for (uint8_t i = 0; i < N_CHANNELS; i++) sums[i] = adcBatch[i];
+			for (uint8_t i = 0; i < N_CHANNELS; i++) sums[i] = g_adcBatch[i];
      1f0:	d9 01       	movw	r26, r18
      1f2:	aa 0f       	add	r26, r26
      1f4:	bb 1f       	adc	r27, r27
@@ -463,8 +463,8 @@ static __ATTR_ALWAYS_INLINE__ uint8_t __iCliRetVal(void)
      21a:	51 f7       	brne	.-44     	; 0x1f0 <.L10>
 
 0000021c <.LBE13>:
-			adcReady = 0;
-     21c:	10 92 6e 00 	sts	0x006E, r1	; 0x80006e <adcReady>
+			g_adcReady = 0;
+     21c:	10 92 6e 00 	sts	0x006E, r1	; 0x80006e <g_adcReady>
 
 00000220 <.L9>:
     (void)__s;
@@ -484,7 +484,7 @@ static __ATTR_ALWAYS_INLINE__ void __iRestore(const  uint8_t *__s)
 
 00000226 <.Loc.90>:
 
-	out->adcLdI = (uint16_t)(sums[0] >> 5);
+	p_out->adcLdI = (uint16_t)(sums[0] >> 5);
      226:	89 81       	ldd	r24, Y+1	; 0x01
      228:	9a 81       	ldd	r25, Y+2	; 0x02
      22a:	ab 81       	ldd	r26, Y+3	; 0x03
@@ -504,7 +504,7 @@ static __ATTR_ALWAYS_INLINE__ void __iRestore(const  uint8_t *__s)
      23e:	91 83       	std	Z+1, r25	; 0x01
 
 00000240 <.Loc.93>:
-	out->adcLdV = (uint16_t)(sums[1] >> 5);
+	p_out->adcLdV = (uint16_t)(sums[1] >> 5);
      240:	8d 81       	ldd	r24, Y+5	; 0x05
      242:	9e 81       	ldd	r25, Y+6	; 0x06
      244:	af 81       	ldd	r26, Y+7	; 0x07
@@ -524,7 +524,7 @@ static __ATTR_ALWAYS_INLINE__ void __iRestore(const  uint8_t *__s)
      258:	93 83       	std	Z+3, r25	; 0x03
 
 0000025a <.Loc.96>:
-	out->adcTecTemp = (uint16_t)(sums[2] >> 5);
+	p_out->adcTecTemp = (uint16_t)(sums[2] >> 5);
      25a:	89 85       	ldd	r24, Y+9	; 0x09
      25c:	9a 85       	ldd	r25, Y+10	; 0x0a
      25e:	ab 85       	ldd	r26, Y+11	; 0x0b
@@ -547,7 +547,7 @@ static __ATTR_ALWAYS_INLINE__ void __iRestore(const  uint8_t *__s)
 	/* Канал 3 (PC3) — выход ШИМ вентилятора: АЦП по-прежнему его
 	 * оцифровывает, но значение бессмысленно. Поле никем не потребляется
 	 * (grep: adcTecI только здесь и в adc.h), цепочку намеренно не меняем. */
-	out->adcTecI = (uint16_t)(sums[3] >> 5);
+	p_out->adcTecI = (uint16_t)(sums[3] >> 5);
      274:	8d 85       	ldd	r24, Y+13	; 0x0d
      276:	9e 85       	ldd	r25, Y+14	; 0x0e
      278:	af 85       	ldd	r26, Y+15	; 0x0f
@@ -589,7 +589,7 @@ static __ATTR_ALWAYS_INLINE__ void __iRestore(const  uint8_t *__s)
 000002aa <__vector_9>:
  *
  * За тик: перезагрузка TCNT0 (держит период), шаг мультиплексора, фаза
- * ШИМ вентилятора, инкремент st_millis() и взвод control-тика. Работа ISR
+ * ШИМ вентилятора, инкремент StMillis() и взвод control-тика. Работа ISR
  * держится короткой — без задержек и циклов по каналам.
  */
 ISR(TIMER0_OVF_vect) {
@@ -617,22 +617,22 @@ ISR(TIMER0_OVF_vect) {
      2ce:	82 bf       	out	0x32, r24	; 50
 
 000002d0 <.Loc.3>:
-	seg_isr();
+	SegIsr();
      2d0:	70 da       	rcall	.-2848   	; 0xfffff7b2 <__eeprom_end+0xff7ef7b2>
 
 000002d2 <.LVL0>:
-	/* ШИМ вентилятора после seg_isr(): PORTC меняется read-modify-write с
+	/* ШИМ вентилятора после SegIsr(): PORTC меняется read-modify-write с
 	 * FAN_PWM_MASK, поэтому записанные выше сегменты PC4/PC5 и входы АЦП
 	 * PC0..PC2 сохраняются. */
-	st_fanPwmPhase = (uint8_t)((st_fanPwmPhase + 1) & (FAN_PWM_STEPS - 1));
-     2d2:	80 91 91 00 	lds	r24, 0x0091	; 0x800091 <st_fanPwmPhase>
+	g_fanPwmPhase = (uint8_t)((g_fanPwmPhase + 1) & (FAN_PWM_STEPS - 1));
+     2d2:	80 91 91 00 	lds	r24, 0x0091	; 0x800091 <g_fanPwmPhase>
      2d6:	8f 5f       	subi	r24, 0xFF	; 255
 
 000002d8 <.Loc.6>:
      2d8:	8f 71       	andi	r24, 0x1F	; 31
 
 000002da <.Loc.7>:
-     2da:	80 93 91 00 	sts	0x0091, r24	; 0x800091 <st_fanPwmPhase>
+     2da:	80 93 91 00 	sts	0x0091, r24	; 0x800091 <g_fanPwmPhase>
 
 000002de <.Loc.8>:
 	/* Без ветвления phase<duty: (phase-duty) отрицательно ровно при
@@ -643,8 +643,8 @@ ISR(TIMER0_OVF_vect) {
      2de:	95 b3       	in	r25, 0x15	; 21
 
 000002e0 <.Loc.10>:
-			  ((uint8_t)((uint8_t)(st_fanPwmPhase - fanDuty) >> 4) &
-     2e0:	20 91 92 00 	lds	r18, 0x0092	; 0x800092 <fanDuty>
+			  ((uint8_t)((uint8_t)(g_fanPwmPhase - g_fanDuty) >> 4) &
+     2e0:	20 91 92 00 	lds	r18, 0x0092	; 0x800092 <g_fanDuty>
      2e4:	82 1b       	sub	r24, r18
      2e6:	82 95       	swap	r24
      2e8:	88 70       	andi	r24, 0x08	; 8
@@ -657,23 +657,23 @@ ISR(TIMER0_OVF_vect) {
 
 000002f0 <.Loc.12>:
 			   FAN_PWM_MASK));
-	st_timer0_millis++;
-     2f0:	80 91 94 00 	lds	r24, 0x0094	; 0x800094 <st_timer0_millis>
-     2f4:	90 91 95 00 	lds	r25, 0x0095	; 0x800095 <st_timer0_millis+0x1>
-     2f8:	a0 91 96 00 	lds	r26, 0x0096	; 0x800096 <st_timer0_millis+0x2>
-     2fc:	b0 91 97 00 	lds	r27, 0x0097	; 0x800097 <st_timer0_millis+0x3>
+	g_timer0Millis++;
+     2f0:	80 91 94 00 	lds	r24, 0x0094	; 0x800094 <g_timer0Millis>
+     2f4:	90 91 95 00 	lds	r25, 0x0095	; 0x800095 <g_timer0Millis+0x1>
+     2f8:	a0 91 96 00 	lds	r26, 0x0096	; 0x800096 <g_timer0Millis+0x2>
+     2fc:	b0 91 97 00 	lds	r27, 0x0097	; 0x800097 <g_timer0Millis+0x3>
      300:	01 96       	adiw	r24, 0x01	; 1
      302:	a1 1d       	adc	r26, r1
      304:	b1 1d       	adc	r27, r1
-     306:	80 93 94 00 	sts	0x0094, r24	; 0x800094 <st_timer0_millis>
-     30a:	90 93 95 00 	sts	0x0095, r25	; 0x800095 <st_timer0_millis+0x1>
-     30e:	a0 93 96 00 	sts	0x0096, r26	; 0x800096 <st_timer0_millis+0x2>
-     312:	b0 93 97 00 	sts	0x0097, r27	; 0x800097 <st_timer0_millis+0x3>
+     306:	80 93 94 00 	sts	0x0094, r24	; 0x800094 <g_timer0Millis>
+     30a:	90 93 95 00 	sts	0x0095, r25	; 0x800095 <g_timer0Millis+0x1>
+     30e:	a0 93 96 00 	sts	0x0096, r26	; 0x800096 <g_timer0Millis+0x2>
+     312:	b0 93 97 00 	sts	0x0097, r27	; 0x800097 <g_timer0Millis+0x3>
 
 00000316 <.Loc.14>:
-	st_controlTick = 1;
+	g_controlTick = 1;
      316:	81 e0       	ldi	r24, 0x01	; 1
-     318:	80 93 93 00 	sts	0x0093, r24	; 0x800093 <st_controlTick>
+     318:	80 93 93 00 	sts	0x0093, r24	; 0x800093 <g_controlTick>
 
 0000031c <.Loc.16>:
 }
@@ -695,11 +695,11 @@ ISR(TIMER0_OVF_vect) {
      33a:	1f 90       	pop	r1
      33c:	18 95       	reti
 
-0000033e <st_millis>:
+0000033e <StMillis>:
  *
  * @return миллисекунды с момента запуска
  */
-uint32_t st_millis(void) {
+uint32_t StMillis(void) {
 	uint32_t m;
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      33e:	2f b7       	in	r18, 0x3f	; 63
@@ -709,11 +709,11 @@ uint32_t st_millis(void) {
      340:	f8 94       	cli
 
 00000342 <.LBE13>:
-		m = st_timer0_millis;
-     342:	60 91 94 00 	lds	r22, 0x0094	; 0x800094 <st_timer0_millis>
-     346:	70 91 95 00 	lds	r23, 0x0095	; 0x800095 <st_timer0_millis+0x1>
-     34a:	80 91 96 00 	lds	r24, 0x0096	; 0x800096 <st_timer0_millis+0x2>
-     34e:	90 91 97 00 	lds	r25, 0x0097	; 0x800097 <st_timer0_millis+0x3>
+		m = g_timer0Millis;
+     342:	60 91 94 00 	lds	r22, 0x0094	; 0x800094 <g_timer0Millis>
+     346:	70 91 95 00 	lds	r23, 0x0095	; 0x800095 <g_timer0Millis+0x1>
+     34a:	80 91 96 00 	lds	r24, 0x0096	; 0x800096 <g_timer0Millis+0x2>
+     34e:	90 91 97 00 	lds	r25, 0x0097	; 0x800097 <g_timer0Millis+0x3>
 
 00000352 <.LBB15>:
     SREG = *__s;
@@ -725,11 +725,11 @@ uint32_t st_millis(void) {
 }
      354:	08 95       	ret
 
-00000356 <st_tick>:
+00000356 <StTick>:
  *
  * @return 1, если с последнего вызова прошёл хотя бы один тик
  */
-uint8_t st_tick(void) {
+uint8_t StTick(void) {
 	uint8_t tick;
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      356:	9f b7       	in	r25, 0x3f	; 63
@@ -739,12 +739,12 @@ uint8_t st_tick(void) {
      358:	f8 94       	cli
 
 0000035a <.LBE18>:
-		tick = st_controlTick;
-     35a:	80 91 93 00 	lds	r24, 0x0093	; 0x800093 <st_controlTick>
+		tick = g_controlTick;
+     35a:	80 91 93 00 	lds	r24, 0x0093	; 0x800093 <g_controlTick>
 
 0000035e <.LVL7>:
-		st_controlTick = 0;
-     35e:	10 92 93 00 	sts	0x0093, r1	; 0x800093 <st_controlTick>
+		g_controlTick = 0;
+     35e:	10 92 93 00 	sts	0x0093, r1	; 0x800093 <g_controlTick>
 
 00000362 <.LBB20>:
     SREG = *__s;
@@ -756,18 +756,18 @@ uint8_t st_tick(void) {
 }
      364:	08 95       	ret
 
-00000366 <st_tick_pending>:
+00000366 <StTickPending>:
  *
  * @return 1, если тик ожидает обработки
  */
-uint8_t st_tick_pending(void) {
-	return st_controlTick;
+uint8_t StTickPending(void) {
+	return g_controlTick;
 }
-     366:	80 91 93 00 	lds	r24, 0x0093	; 0x800093 <st_controlTick>
+     366:	80 91 93 00 	lds	r24, 0x0093	; 0x800093 <g_controlTick>
      36a:	08 95       	ret
 
-0000036c <encoder_scan>:
-uint8_t encoder_scan(void) {
+0000036c <EncoderScan>:
+uint8_t EncoderScan(void) {
 	static uint8_t prevLevel;
 	static int8_t quarter;
 	static uint8_t stableLevel;
@@ -819,7 +819,7 @@ uint8_t encoder_scan(void) {
 
 00000392 <.LBB2>:
 
-	const int8_t delta = (int8_t)pgm_read_byte(&(EncState[(prevLevel << 2) | stableLevel]));
+	const int8_t delta = (int8_t)pgm_read_byte(&(ENC_STATE[(prevLevel << 2) | stableLevel]));
      392:	e0 91 a3 00 	lds	r30, 0x00A3	; 0x8000a3 <prevLevel.5>
      396:	94 e0       	ldi	r25, 0x04	; 4
 
@@ -845,11 +845,11 @@ uint8_t encoder_scan(void) {
 000003ae <.Loc.30>:
 		if (quarter >= 4) {
 			quarter = (int8_t)(quarter - 4);
-			if (EncoderValue < 254) EncoderValue++;
+			if (g_encoderValue < 254) g_encoderValue++;
 		} else if (quarter <= -4) {
 			quarter = (int8_t)(quarter + 4);
-			if (EncoderValue > 1) EncoderValue--;
-     3ae:	80 91 60 00 	lds	r24, 0x0060	; 0x800060 <EncoderValue>
+			if (g_encoderValue > 1) g_encoderValue--;
+     3ae:	80 91 60 00 	lds	r24, 0x0060	; 0x800060 <g_encoderValue>
 
 000003b2 <.Loc.31>:
 		quarter = (int8_t)(quarter + delta);
@@ -869,7 +869,7 @@ uint8_t encoder_scan(void) {
      3be:	e0 93 a2 00 	sts	0x00A2, r30	; 0x8000a2 <quarter.4>
 
 000003c2 <.Loc.38>:
-			if (EncoderValue < 254) EncoderValue++;
+			if (g_encoderValue < 254) g_encoderValue++;
      3c2:	8e 3f       	cpi	r24, 0xFE	; 254
      3c4:	40 f4       	brcc	.+16     	; 0x3d6 <.L2>
 
@@ -877,8 +877,8 @@ uint8_t encoder_scan(void) {
      3c6:	8f 5f       	subi	r24, 0xFF	; 255
 
 000003c8 <.L8>:
-			if (EncoderValue > 1) EncoderValue--;
-     3c8:	80 93 60 00 	sts	0x0060, r24	; 0x800060 <EncoderValue>
+			if (g_encoderValue > 1) g_encoderValue--;
+     3c8:	80 93 60 00 	sts	0x0060, r24	; 0x800060 <g_encoderValue>
      3cc:	04 c0       	rjmp	.+8      	; 0x3d6 <.L2>
 
 000003ce <.L3>:
@@ -893,9 +893,9 @@ uint8_t encoder_scan(void) {
 000003d6 <.L2>:
 		}
 	}
-	return EncoderValue;
+	return g_encoderValue;
 }
-     3d6:	80 91 60 00 	lds	r24, 0x0060	; 0x800060 <EncoderValue>
+     3d6:	80 91 60 00 	lds	r24, 0x0060	; 0x800060 <g_encoderValue>
      3da:	08 95       	ret
 
 000003dc <.L4>:
@@ -906,7 +906,7 @@ uint8_t encoder_scan(void) {
      3de:	e0 93 a2 00 	sts	0x00A2, r30	; 0x8000a2 <quarter.4>
 
 000003e2 <.Loc.51>:
-			if (EncoderValue > 1) EncoderValue--;
+			if (g_encoderValue > 1) g_encoderValue--;
      3e2:	82 30       	cpi	r24, 0x02	; 2
      3e4:	c0 f3       	brcs	.-16     	; 0x3d6 <.L2>
 
@@ -914,12 +914,12 @@ uint8_t encoder_scan(void) {
      3e6:	81 50       	subi	r24, 0x01	; 1
      3e8:	ef cf       	rjmp	.-34     	; 0x3c8 <.L8>
 
-000003ea <encoder_set>:
+000003ea <EncoderSet>:
  * (ветка TEC правила температуру, а не счётчик энкодера).
  *
  * p_value — желаемое положение, клемпится в 1..254.
  */
-void encoder_set(uint8_t p_value) {
+void EncoderSet(uint8_t p_value) {
 	if (p_value < 1) p_value = 1;
      3ea:	80 30       	cpi	r24, 0x00	; 0
      3ec:	31 f0       	breq	.+12     	; 0x3fa <.L12>
@@ -931,8 +931,8 @@ void encoder_set(uint8_t p_value) {
      3f2:	8e ef       	ldi	r24, 0xFE	; 254
 
 000003f4 <.L10>:
-	EncoderValue = p_value;
-     3f4:	80 93 60 00 	sts	0x0060, r24	; 0x800060 <EncoderValue>
+	g_encoderValue = p_value;
+     3f4:	80 93 60 00 	sts	0x0060, r24	; 0x800060 <g_encoderValue>
 
 000003f8 <.Loc.62>:
 }
@@ -945,13 +945,13 @@ void encoder_set(uint8_t p_value) {
 000003fc <.Loc.64>:
      3fc:	fb cf       	rjmp	.-10     	; 0x3f4 <.L10>
 
-000003fe <encoder_button>:
+000003fe <EncoderButton>:
  * LONG >= BUTTON_LONG_MS). Главный цикл не ждёт кнопку, поэтому WDT и тик
  * 1 кГц продолжают работать.
  *
  * @return BUTTON_NO_PRESS / BUTTON_SHORT_PRESS / BUTTON_LONG_PRESS
  */
-uint8_t encoder_button(void) {
+uint8_t EncoderButton(void) {
      3fe:	cf 93       	push	r28
      400:	df 93       	push	r29
 
@@ -961,8 +961,8 @@ uint8_t encoder_button(void) {
 	static uint32_t rawChangeMs = 0;
 	static uint32_t pressStartMs = 0;
 
-	const uint32_t now = st_millis();
-     402:	9d df       	rcall	.-198    	; 0x33e <st_millis>
+	const uint32_t now = StMillis();
+     402:	9d df       	rcall	.-198    	; 0x33e <StMillis>
 
 00000404 <.LVL11>:
      404:	eb 01       	movw	r28, r22
@@ -1101,46 +1101,46 @@ uint8_t encoder_button(void) {
      4b6:	82 e0       	ldi	r24, 0x02	; 2
      4b8:	fb cf       	rjmp	.-10     	; 0x4b0 <.L13>
 
-000004ba <enter_state>:
+000004ba <EnterState>:
 /**
  * @brief Перейти в новое состояние автомата
  * @param state новое состояние (CONTROL_* / SET_MAX_* / *_ERROR)
  */
-static void enter_state(uint8_t state) {
-	deviceCb.deviceState = state;
-     4ba:	80 93 62 00 	sts	0x0062, r24	; 0x800062 <deviceCb>
+static void EnterState(uint8_t state) {
+	g_deviceCb.deviceState = state;
+     4ba:	80 93 62 00 	sts	0x0062, r24	; 0x800062 <g_deviceCb>
 
 000004be <.Loc.3>:
-	stateEnteredMs = st_millis();
-     4be:	3f df       	rcall	.-386    	; 0x33e <st_millis>
+	g_stateEnteredMs = StMillis();
+     4be:	3f df       	rcall	.-386    	; 0x33e <StMillis>
 
 000004c0 <.LVL1>:
-     4c0:	60 93 b0 00 	sts	0x00B0, r22	; 0x8000b0 <stateEnteredMs>
-     4c4:	70 93 b1 00 	sts	0x00B1, r23	; 0x8000b1 <stateEnteredMs+0x1>
-     4c8:	80 93 b2 00 	sts	0x00B2, r24	; 0x8000b2 <stateEnteredMs+0x2>
-     4cc:	90 93 b3 00 	sts	0x00B3, r25	; 0x8000b3 <stateEnteredMs+0x3>
+     4c0:	60 93 b0 00 	sts	0x00B0, r22	; 0x8000b0 <g_stateEnteredMs>
+     4c4:	70 93 b1 00 	sts	0x00B1, r23	; 0x8000b1 <g_stateEnteredMs+0x1>
+     4c8:	80 93 b2 00 	sts	0x00B2, r24	; 0x8000b2 <g_stateEnteredMs+0x2>
+     4cc:	90 93 b3 00 	sts	0x00B3, r25	; 0x8000b3 <g_stateEnteredMs+0x3>
 
 000004d0 <.Loc.6>:
-	shownValid = 0; /* заставить главный цикл перерисовать кадр */
-     4d0:	10 92 bd 00 	sts	0x00BD, r1	; 0x8000bd <shownValid>
+	g_shownValid = 0; /* заставить главный цикл перерисовать кадр */
+     4d0:	10 92 bd 00 	sts	0x00BD, r1	; 0x8000bd <g_shownValid>
 
 000004d4 <.Loc.8>:
 }
      4d4:	08 95       	ret
 
-000004d6 <enter_control_from_fault>:
+000004d6 <EnterControlFromFault>:
  * Выход из любой ошибки — только через рамку с 0, чтобы P-контроллер не
  * вбросил полную ступень ШИМ в лазерный диод. Это осознанно общее
  * поведение всех ошибок.
  */
-static void enter_control_from_fault(void) {
-	rampedSetLdI = 0;
-     4d6:	10 92 bb 00 	sts	0x00BB, r1	; 0x8000bb <rampedSetLdI>
-     4da:	10 92 bc 00 	sts	0x00BC, r1	; 0x8000bc <rampedSetLdI+0x1>
+static void EnterControlFromFault(void) {
+	g_rampedSetLdI = 0;
+     4d6:	10 92 bb 00 	sts	0x00BB, r1	; 0x8000bb <g_rampedSetLdI>
+     4da:	10 92 bc 00 	sts	0x00BC, r1	; 0x8000bc <g_rampedSetLdI+0x1>
 
 000004de <.Loc.12>:
-	rampTickCount = 0;
-     4de:	10 92 ba 00 	sts	0x00BA, r1	; 0x8000ba <rampTickCount>
+	g_rampTickCount = 0;
+     4de:	10 92 ba 00 	sts	0x00BA, r1	; 0x8000ba <g_rampTickCount>
 
 000004e2 <.Loc.14>:
 	/* Аномальная загрузка оставляет OC1A отключённым (безопасный старт);
@@ -1151,31 +1151,31 @@ static void enter_control_from_fault(void) {
      4e6:	8f bd       	out	0x2f, r24	; 47
 
 000004e8 <.Loc.15>:
-	enter_state(CONTROL_LD_CURRENT);
+	EnterState(CONTROL_LD_CURRENT);
      4e8:	8a e0       	ldi	r24, 0x0A	; 10
-     4ea:	e7 cf       	rjmp	.-50     	; 0x4ba <enter_state>
+     4ea:	e7 cf       	rjmp	.-50     	; 0x4ba <EnterState>
 
-000004ec <display_error>:
-	display_error_code(state);
+000004ec <DisplayError>:
+	DisplayErrorCode(state);
      4ec:	fc d9       	rcall	.-3080   	; 0xfffff8e6 <__eeprom_end+0xff7ef8e6>
 
 000004ee <.LVL4>:
-	shownValid = 1;
+	g_shownValid = 1;
      4ee:	81 e0       	ldi	r24, 0x01	; 1
-     4f0:	80 93 bd 00 	sts	0x00BD, r24	; 0x8000bd <shownValid>
+     4f0:	80 93 bd 00 	sts	0x00BD, r24	; 0x8000bd <g_shownValid>
 
 000004f4 <.Loc.20>:
-	shownValue = 0xFFFFu; /* не число: следующий CONTROL обязан перерисовать */
+	g_shownValue = 0xFFFFu; /* не число: следующий CONTROL обязан перерисовать */
      4f4:	8f ef       	ldi	r24, 0xFF	; 255
      4f6:	9f ef       	ldi	r25, 0xFF	; 255
-     4f8:	80 93 be 00 	sts	0x00BE, r24	; 0x8000be <shownValue>
-     4fc:	90 93 bf 00 	sts	0x00BF, r25	; 0x8000bf <shownValue+0x1>
+     4f8:	80 93 be 00 	sts	0x00BE, r24	; 0x8000be <g_shownValue>
+     4fc:	90 93 bf 00 	sts	0x00BF, r25	; 0x8000bf <g_shownValue+0x1>
 
 00000500 <.Loc.22>:
 }
      500:	08 95       	ret
 
-00000502 <tec_pwm>:
+00000502 <TecPwm>:
 	if ((uint16_t)duty > g_cfg.tecMaxDuty)
      502:	20 91 fe 00 	lds	r18, 0x00FE	; 0x8000fe <g_cfg+0x8>
      506:	30 91 ff 00 	lds	r19, 0x00FF	; 0x8000ff <g_cfg+0x9>
@@ -1257,20 +1257,20 @@ static void enter_control_from_fault(void) {
 }
      53e:	08 95       	ret
 
-00000540 <toggle_edit_mode>:
-	if (editMode == 0) {
-     540:	90 91 b9 00 	lds	r25, 0x00B9	; 0x8000b9 <editMode>
+00000540 <ToggleEditMode>:
+	if (g_editMode == 0) {
+     540:	90 91 b9 00 	lds	r25, 0x00B9	; 0x8000b9 <g_editMode>
      544:	91 11       	cpse	r25, r1
      546:	0c c0       	rjmp	.+24     	; 0x560 <.L14>
 
 00000548 <.Loc.68>:
-		editMode = 1;
+		g_editMode = 1;
      548:	91 e0       	ldi	r25, 0x01	; 1
-     54a:	90 93 b9 00 	sts	0x00B9, r25	; 0x8000b9 <editMode>
+     54a:	90 93 b9 00 	sts	0x00B9, r25	; 0x8000b9 <g_editMode>
 
 0000054e <.Loc.70>:
-		tecLastEnc = p_enc;
-     54e:	80 93 b4 00 	sts	0x00B4, r24	; 0x8000b4 <tecLastEnc>
+		g_tecLastEnc = p_enc;
+     54e:	80 93 b4 00 	sts	0x00B4, r24	; 0x8000b4 <g_tecLastEnc>
 
 00000552 <.LBB100>:
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
@@ -1289,35 +1289,35 @@ static void enter_control_from_fault(void) {
      558:	8f bf       	out	0x3f, r24	; 63
 
 0000055a <.LBE107>:
-	shownValid = 0; /* перерисовать кадр под новый режим */
-     55a:	10 92 bd 00 	sts	0x00BD, r1	; 0x8000bd <shownValid>
+	g_shownValid = 0; /* перерисовать кадр под новый режим */
+     55a:	10 92 bd 00 	sts	0x00BD, r1	; 0x8000bd <g_shownValid>
 
 0000055e <.Loc.93>:
 }
      55e:	08 95       	ret
 
 00000560 <.L14>:
-		editMode = 0;
-     560:	10 92 b9 00 	sts	0x00B9, r1	; 0x8000b9 <editMode>
+		g_editMode = 0;
+     560:	10 92 b9 00 	sts	0x00B9, r1	; 0x8000b9 <g_editMode>
 
 00000564 <.Loc.96>:
-		encoder_set((uint8_t)deviceCb.setLdI);
-     564:	80 91 63 00 	lds	r24, 0x0063	; 0x800063 <deviceCb+0x1>
+		EncoderSet((uint8_t)g_deviceCb.setLdI);
+     564:	80 91 63 00 	lds	r24, 0x0063	; 0x800063 <g_deviceCb+0x1>
 
 00000568 <.Loc.97>:
-     568:	40 df       	rcall	.-384    	; 0x3ea <encoder_set>
+     568:	40 df       	rcall	.-384    	; 0x3ea <EncoderSet>
 
 0000056a <.LVL23>:
-		encValueApplied = (uint8_t)(deviceCb.setLdI > 254u ? 254u
-     56a:	80 91 63 00 	lds	r24, 0x0063	; 0x800063 <deviceCb+0x1>
-     56e:	90 91 64 00 	lds	r25, 0x0064	; 0x800064 <deviceCb+0x2>
+		g_encValueApplied = (uint8_t)(g_deviceCb.setLdI > 254u ? 254u
+     56a:	80 91 63 00 	lds	r24, 0x0063	; 0x800063 <g_deviceCb+0x1>
+     56e:	90 91 64 00 	lds	r25, 0x0064	; 0x800064 <g_deviceCb+0x2>
      572:	8f 3f       	cpi	r24, 0xFF	; 255
      574:	91 05       	cpc	r25, r1
      576:	08 f0       	brcs	.+2      	; 0x57a <.L16>
      578:	8e ef       	ldi	r24, 0xFE	; 254
 
 0000057a <.L16>:
-     57a:	80 93 61 00 	sts	0x0061, r24	; 0x800061 <encValueApplied>
+     57a:	80 93 61 00 	sts	0x0061, r24	; 0x800061 <g_encValueApplied>
 
 0000057e <.LBI105>:
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
@@ -1333,7 +1333,7 @@ static void enter_control_from_fault(void) {
      584:	e9 cf       	rjmp	.-46     	; 0x558 <.L18>
 
 00000586 <PidApply>:
-	pid_Init(g_cfg.ldP, g_cfg.ldI, g_cfg.ldD, &pidData);
+	pid_Init(g_cfg.ldP, g_cfg.ldI, g_cfg.ldD, &g_pidData);
      586:	40 91 04 01 	lds	r20, 0x0104	; 0x800104 <g_cfg+0xe>
      58a:	54 2f       	mov	r21, r20
      58c:	55 0f       	add	r21, r21
@@ -1351,7 +1351,7 @@ static void enter_control_from_fault(void) {
      5a8:	35 d8       	rcall	.-3990   	; 0xfffff614 <__eeprom_end+0xff7ef614>
 
 000005aa <.LVL27>:
-	pid_Init(g_cfg.tecP, g_cfg.tecI, g_cfg.tecD, &pidTec);
+	pid_Init(g_cfg.tecP, g_cfg.tecI, g_cfg.tecD, &g_pidTec);
      5aa:	40 91 07 01 	lds	r20, 0x0107	; 0x800107 <g_cfg+0x11>
      5ae:	54 2f       	mov	r21, r20
      5b0:	55 0f       	add	r21, r21
@@ -1368,8 +1368,8 @@ static void enter_control_from_fault(void) {
      5ca:	99 0b       	sbc	r25, r25
      5cc:	23 c8       	rjmp	.-4026   	; 0xfffff614 <__eeprom_end+0xff7ef614>
 
-000005ce <display_out>:
-void display_out(uint16_t value) {
+000005ce <DisplayOut>:
+void DisplayOut(uint16_t value) {
      5ce:	0f 93       	push	r16
      5d0:	1f 93       	push	r17
      5d2:	cf 93       	push	r28
@@ -1383,7 +1383,7 @@ void display_out(uint16_t value) {
      5de:	8c 01       	movw	r16, r24
 
 000005e0 <.Loc.117>:
-	utoa_fast_div((uint32_t)value, (char *)tmp);
+	DisplayUtoaFastDiv((uint32_t)value, (char *)tmp);
      5e0:	bc 01       	movw	r22, r24
      5e2:	80 e0       	ldi	r24, 0x00	; 0
 
@@ -1422,31 +1422,31 @@ void display_out(uint16_t value) {
      602:	f8 94       	cli
 
 00000604 <.LBB116>:
-		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = tmp[i];
+		for (uint8_t i = 0; i < SCR_SIZE; i++) g_scrD[i] = tmp[i];
      604:	99 81       	ldd	r25, Y+1	; 0x01
-     606:	90 93 8d 01 	sts	0x018D, r25	; 0x80018d <SCR_D>
+     606:	90 93 8d 01 	sts	0x018D, r25	; 0x80018d <g_scrD>
 
 0000060a <.Loc.138>:
      60a:	9a 81       	ldd	r25, Y+2	; 0x02
-     60c:	90 93 8e 01 	sts	0x018E, r25	; 0x80018e <SCR_D+0x1>
+     60c:	90 93 8e 01 	sts	0x018E, r25	; 0x80018e <g_scrD+0x1>
 
 00000610 <.Loc.142>:
      610:	9b 81       	ldd	r25, Y+3	; 0x03
-     612:	90 93 8f 01 	sts	0x018F, r25	; 0x80018f <SCR_D+0x2>
+     612:	90 93 8f 01 	sts	0x018F, r25	; 0x80018f <g_scrD+0x2>
 
 00000616 <.LBB117>:
     SREG = *__s;
      616:	8f bf       	out	0x3f, r24	; 63
 
 00000618 <.LBE113>:
-	shownValue = value;
-     618:	00 93 be 00 	sts	0x00BE, r16	; 0x8000be <shownValue>
-     61c:	10 93 bf 00 	sts	0x00BF, r17	; 0x8000bf <shownValue+0x1>
+	g_shownValue = value;
+     618:	00 93 be 00 	sts	0x00BE, r16	; 0x8000be <g_shownValue>
+     61c:	10 93 bf 00 	sts	0x00BF, r17	; 0x8000bf <g_shownValue+0x1>
 
 00000620 <.Loc.157>:
-	shownValid = 1;
+	g_shownValid = 1;
      620:	81 e0       	ldi	r24, 0x01	; 1
-     622:	80 93 bd 00 	sts	0x00BD, r24	; 0x8000bd <shownValid>
+     622:	80 93 bd 00 	sts	0x00BD, r24	; 0x8000bd <g_shownValid>
 
 00000626 <.Loc.159>:
 }
@@ -1461,9 +1461,9 @@ void display_out(uint16_t value) {
 00000634 <.Loc.160>:
      634:	08 95       	ret
 
-00000636 <display>:
-	display_out(editMode ? g_cfg.tecSetpoint : rampedSetLdI);
-     636:	80 91 b9 00 	lds	r24, 0x00B9	; 0x8000b9 <editMode>
+00000636 <DisplayShow>:
+	DisplayOut(g_editMode ? g_cfg.tecSetpoint : g_rampedSetLdI);
+     636:	80 91 b9 00 	lds	r24, 0x00B9	; 0x8000b9 <g_editMode>
      63a:	80 30       	cpi	r24, 0x00	; 0
      63c:	29 f0       	breq	.+10     	; 0x648 <.L23>
 
@@ -1472,19 +1472,19 @@ void display_out(uint16_t value) {
      642:	90 91 fd 00 	lds	r25, 0x00FD	; 0x8000fd <g_cfg+0x7>
 
 00000646 <.L24>:
-     646:	c3 cf       	rjmp	.-122    	; 0x5ce <display_out>
+     646:	c3 cf       	rjmp	.-122    	; 0x5ce <DisplayOut>
 
 00000648 <.L23>:
-     648:	80 91 bb 00 	lds	r24, 0x00BB	; 0x8000bb <rampedSetLdI>
-     64c:	90 91 bc 00 	lds	r25, 0x00BC	; 0x8000bc <rampedSetLdI+0x1>
+     648:	80 91 bb 00 	lds	r24, 0x00BB	; 0x8000bb <g_rampedSetLdI>
+     64c:	90 91 bc 00 	lds	r25, 0x00BC	; 0x8000bc <g_rampedSetLdI+0x1>
      650:	fa cf       	rjmp	.-12     	; 0x646 <.L24>
 
 00000652 <EditModeToggle>:
-	toggle_edit_mode(encoder_scan());
-     652:	8c de       	rcall	.-744    	; 0x36c <encoder_scan>
+	ToggleEditMode(EncoderScan());
+     652:	8c de       	rcall	.-744    	; 0x36c <EncoderScan>
 
 00000654 <.LVL40>:
-     654:	75 cf       	rjmp	.-278    	; 0x540 <toggle_edit_mode>
+     654:	75 cf       	rjmp	.-278    	; 0x540 <ToggleEditMode>
 
 00000656 <main>:
  * до включения ШИМ; EEPROM — до первого использования лимитов; WDT — после
@@ -1505,7 +1505,7 @@ int main(void) {
 00000666 <.LVL43>:
 	uint8_t encValue = 1;
 	uint8_t btnEvent = BUTTON_NO_PRESS;
-	adc_cb adcCurrentValues = { 0, 0, 0, 0 };
+	AdcCb adcCurrentValues = { 0, 0, 0, 0 };
      666:	fe 01       	movw	r30, r28
      668:	31 96       	adiw	r30, 0x01	; 1
      66a:	df 01       	movw	r26, r30
@@ -1591,10 +1591,10 @@ int main(void) {
 0000069c <.LBE177>:
 	}
 	if (abnormalBoot) {
-		pwm_output(0); /* ток ЛД запрещён немедленно */
-		deviceCb.deviceState = ABNORMAL_BOOT_ERROR;
+		PwmOutput(0); /* ток ЛД запрещён немедленно */
+		g_deviceCb.deviceState = ABNORMAL_BOOT_ERROR;
      69c:	82 e1       	ldi	r24, 0x12	; 18
-     69e:	80 93 62 00 	sts	0x0062, r24	; 0x800062 <deviceCb>
+     69e:	80 93 62 00 	sts	0x0062, r24	; 0x800062 <g_deviceCb>
 
 000006a2 <.Loc.213>:
 		if (mcusr & (B(3) | B(2))) abnormalBoot = 1;
@@ -1610,7 +1610,7 @@ int main(void) {
      6a4:	77 d3       	rcall	.+1774   	; 0xd94 <CfgLoad>
 
 000006a6 <.LVL50>:
-	deviceCb.maxLdI = clamp_limit(g_cfg.maxLdI, LD_MAX_CURRENT_LIMIT_MA);
+	g_deviceCb.maxLdI = ClampLimit(g_cfg.maxLdI, LD_MAX_CURRENT_LIMIT_MA);
      6a6:	80 91 f6 00 	lds	r24, 0x00F6	; 0x8000f6 <g_cfg>
      6aa:	90 91 f7 00 	lds	r25, 0x00F7	; 0x8000f7 <g_cfg+0x1>
 
@@ -1632,12 +1632,12 @@ int main(void) {
      6ba:	93 e0       	ldi	r25, 0x03	; 3
 
 000006bc <.L29>:
-	deviceCb.maxLdI = clamp_limit(g_cfg.maxLdI, LD_MAX_CURRENT_LIMIT_MA);
-     6bc:	80 93 69 00 	sts	0x0069, r24	; 0x800069 <deviceCb+0x7>
-     6c0:	90 93 6a 00 	sts	0x006A, r25	; 0x80006a <deviceCb+0x8>
+	g_deviceCb.maxLdI = ClampLimit(g_cfg.maxLdI, LD_MAX_CURRENT_LIMIT_MA);
+     6bc:	80 93 69 00 	sts	0x0069, r24	; 0x800069 <g_deviceCb+0x7>
+     6c0:	90 93 6a 00 	sts	0x006A, r25	; 0x80006a <g_deviceCb+0x8>
 
 000006c4 <.Loc.226>:
-	deviceCb.maxLdV = clamp_limit(g_cfg.maxLdV, LD_MAX_VOLTAGE_LIMIT_MV);
+	g_deviceCb.maxLdV = ClampLimit(g_cfg.maxLdV, LD_MAX_VOLTAGE_LIMIT_MV);
      6c4:	80 91 f8 00 	lds	r24, 0x00F8	; 0x8000f8 <g_cfg+0x2>
      6c8:	90 91 f9 00 	lds	r25, 0x00F9	; 0x8000f9 <g_cfg+0x3>
 
@@ -1661,23 +1661,23 @@ int main(void) {
      6dc:	9b e0       	ldi	r25, 0x0B	; 11
 
 000006de <.L31>:
-	deviceCb.maxLdV = clamp_limit(g_cfg.maxLdV, LD_MAX_VOLTAGE_LIMIT_MV);
-     6de:	80 93 6b 00 	sts	0x006B, r24	; 0x80006b <deviceCb+0x9>
-     6e2:	90 93 6c 00 	sts	0x006C, r25	; 0x80006c <deviceCb+0xa>
+	g_deviceCb.maxLdV = ClampLimit(g_cfg.maxLdV, LD_MAX_VOLTAGE_LIMIT_MV);
+     6de:	80 93 6b 00 	sts	0x006B, r24	; 0x80006b <g_deviceCb+0x9>
+     6e2:	90 93 6c 00 	sts	0x006C, r25	; 0x80006c <g_deviceCb+0xa>
 
 000006e6 <.Loc.236>:
 	/* TEC PID стартует прямо с конфигурированной уставки (без рампы от 0:
-	 * охлаждать надо сразу), дальше slew ведёт rampedTecSetpoint. */
-	rampedTecSetpoint = (int16_t)g_cfg.tecSetpoint;
+	 * охлаждать надо сразу), дальше slew ведёт g_rampedTecSetpoint. */
+	g_rampedTecSetpoint = (int16_t)g_cfg.tecSetpoint;
      6e6:	80 91 fc 00 	lds	r24, 0x00FC	; 0x8000fc <g_cfg+0x6>
      6ea:	90 91 fd 00 	lds	r25, 0x00FD	; 0x8000fd <g_cfg+0x7>
-     6ee:	80 93 b7 00 	sts	0x00B7, r24	; 0x8000b7 <rampedTecSetpoint>
-     6f2:	90 93 b8 00 	sts	0x00B8, r25	; 0x8000b8 <rampedTecSetpoint+0x1>
+     6ee:	80 93 b7 00 	sts	0x00B7, r24	; 0x8000b7 <g_rampedTecSetpoint>
+     6f2:	90 93 b8 00 	sts	0x00B8, r25	; 0x8000b8 <g_rampedTecSetpoint+0x1>
 
 000006f6 <.Loc.238>:
 
 	/* Timer0: overflow, clk/8, TCNT0 preload 6 -> ~1 kHz. Один разряд
-	 * индикатора за тик (полный кадр ~3 мс), st_millis и control-тик — с
+	 * индикатора за тик (полный кадр ~3 мс), StMillis и control-тик — с
 	 * того же тика. */
 	TCCR0 = _BV(CS01);
      6f6:	82 e0       	ldi	r24, 0x02	; 2
@@ -1696,7 +1696,7 @@ int main(void) {
 
 00000704 <.Loc.243>:
 
-	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A ШИМ ЛД (COM1A1) только при нормальной загрузке; WGM10=1, 8 бит. COM1B1 включается только внутри tec_pwm при duty>0 */
+	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A ШИМ ЛД (COM1A1) только при нормальной загрузке; WGM10=1, 8 бит. COM1B1 включается только внутри TecPwm при duty>0 */
      704:	81 2f       	mov	r24, r17
 
 00000706 <.Loc.245>:
@@ -1756,8 +1756,8 @@ int main(void) {
 
 0000072c <.Loc.265>:
 
-	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
-     72c:	c5 dc       	rcall	.-1654   	; 0xb8 <adc_init>
+	AdcInit(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
+     72c:	c5 dc       	rcall	.-1654   	; 0xb8 <AdcInit>
 
 0000072e <.LVL57>:
 	/* SM = 01 (ADC Noise Reduction) на ATmega8. Цепочка АЦП непрерывна
@@ -1778,7 +1778,7 @@ int main(void) {
 00000738 <.LVL58>:
 	/* Вентилятор: коэффициенты фиксированы (board.h, настройка уточняется),
 	 * в EEPROM только уставка и полка. */
-	pid_Init(FAN_P_FACTOR, FAN_I_FACTOR, FAN_D_FACTOR, &pidFan);
+	pid_Init(FAN_P_FACTOR, FAN_I_FACTOR, FAN_D_FACTOR, &g_pidFan);
      738:	20 ec       	ldi	r18, 0xC0	; 192
      73a:	30 e0       	ldi	r19, 0x00	; 0
      73c:	40 e0       	ldi	r20, 0x00	; 0
@@ -1820,53 +1820,53 @@ void wdt_enable(const uint8_t value)
 
 00000760 <.Loc.279>:
 
-	stateEnteredMs = st_millis();
-     760:	ee dd       	rcall	.-1060   	; 0x33e <st_millis>
+	g_stateEnteredMs = StMillis();
+     760:	ee dd       	rcall	.-1060   	; 0x33e <StMillis>
 
 00000762 <.LVL63>:
-     762:	60 93 b0 00 	sts	0x00B0, r22	; 0x8000b0 <stateEnteredMs>
-     766:	70 93 b1 00 	sts	0x00B1, r23	; 0x8000b1 <stateEnteredMs+0x1>
-     76a:	80 93 b2 00 	sts	0x00B2, r24	; 0x8000b2 <stateEnteredMs+0x2>
-     76e:	90 93 b3 00 	sts	0x00B3, r25	; 0x8000b3 <stateEnteredMs+0x3>
+     762:	60 93 b0 00 	sts	0x00B0, r22	; 0x8000b0 <g_stateEnteredMs>
+     766:	70 93 b1 00 	sts	0x00B1, r23	; 0x8000b1 <g_stateEnteredMs+0x1>
+     76a:	80 93 b2 00 	sts	0x00B2, r24	; 0x8000b2 <g_stateEnteredMs+0x2>
+     76e:	90 93 b3 00 	sts	0x00B3, r25	; 0x8000b3 <g_stateEnteredMs+0x3>
 
 00000772 <.Loc.282>:
-	shownValid = 0;
-     772:	10 92 bd 00 	sts	0x00BD, r1	; 0x8000bd <shownValid>
+	g_shownValid = 0;
+     772:	10 92 bd 00 	sts	0x00BD, r1	; 0x8000bd <g_shownValid>
 
 00000776 <.Loc.284>:
 	uint8_t btnEvent = BUTTON_NO_PRESS;
      776:	10 e0       	ldi	r17, 0x00	; 0
 
 00000778 <.LBB188>:
-			deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
+			g_deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
 			/* NTC1 -> градусы: только когда пришёл новый пакет (значение
 			 * adcTecTemp между пакетами не меняется). ntcOk — сырые counts
 			 * внутри исправного диапазона термистора. */
 			const uint16_t ntcCounts = adcCurrentValues.adcTecTemp;
-			ntcOkLast = (uint8_t)((ntcCounts >= NTC_CNT_MIN &&
+			g_ntcOkLast = (uint8_t)((ntcCounts >= NTC_CNT_MIN &&
      778:	ff 24       	eor	r15, r15
      77a:	f3 94       	inc	r15
      77c:	ef 2c       	mov	r14, r15
 
 0000077e <.L35>:
-		if (adc_poll(&adcCurrentValues)) {
+		if (AdcPoll(&adcCurrentValues)) {
      77e:	8c 2d       	mov	r24, r12
      780:	97 2d       	mov	r25, r7
-     782:	1c dd       	rcall	.-1480   	; 0x1bc <adc_poll>
+     782:	1c dd       	rcall	.-1480   	; 0x1bc <AdcPoll>
 
 00000784 <.LVL65>:
      784:	80 30       	cpi	r24, 0x00	; 0
      786:	99 f1       	breq	.+102    	; 0x7ee <.L36>
 
 00000788 <.Loc.291>:
-			deviceCb.currentLdI = LD_MA(adcCurrentValues.adcLdI);
+			g_deviceCb.currentLdI = LD_MA(adcCurrentValues.adcLdI);
      788:	89 81       	ldd	r24, Y+1	; 0x01
      78a:	9a 81       	ldd	r25, Y+2	; 0x02
-     78c:	80 93 65 00 	sts	0x0065, r24	; 0x800065 <deviceCb+0x3>
-     790:	90 93 66 00 	sts	0x0066, r25	; 0x800066 <deviceCb+0x4>
+     78c:	80 93 65 00 	sts	0x0065, r24	; 0x800065 <g_deviceCb+0x3>
+     790:	90 93 66 00 	sts	0x0066, r25	; 0x800066 <g_deviceCb+0x4>
 
 00000794 <.Loc.293>:
-			deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
+			g_deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
      794:	2b 81       	ldd	r18, Y+3	; 0x03
      796:	3c 81       	ldd	r19, Y+4	; 0x04
      798:	45 e0       	ldi	r20, 0x05	; 5
@@ -1879,8 +1879,8 @@ void wdt_enable(const uint8_t value)
      7a6:	87 95       	ror	r24
 
 000007a8 <.Loc.295>:
-     7a8:	80 93 67 00 	sts	0x0067, r24	; 0x800067 <deviceCb+0x5>
-     7ac:	90 93 68 00 	sts	0x0068, r25	; 0x800068 <deviceCb+0x6>
+     7a8:	80 93 67 00 	sts	0x0067, r24	; 0x800067 <g_deviceCb+0x5>
+     7ac:	90 93 68 00 	sts	0x0068, r25	; 0x800068 <g_deviceCb+0x6>
 
 000007b0 <.Loc.296>:
 			const uint16_t ntcCounts = adcCurrentValues.adcTecTemp;
@@ -1888,7 +1888,7 @@ void wdt_enable(const uint8_t value)
      7b2:	7e 81       	ldd	r23, Y+6	; 0x06
 
 000007b4 <.LVL66>:
-			ntcOkLast = (uint8_t)((ntcCounts >= NTC_CNT_MIN &&
+			g_ntcOkLast = (uint8_t)((ntcCounts >= NTC_CNT_MIN &&
      7b4:	9b 01       	movw	r18, r22
      7b6:	24 56       	subi	r18, 0x64	; 100
      7b8:	30 40       	sbci	r19, 0x00	; 0
@@ -1901,13 +1901,13 @@ void wdt_enable(const uint8_t value)
      7c2:	80 e0       	ldi	r24, 0x00	; 0
 
 000007c4 <.L37>:
-     7c4:	80 93 a9 00 	sts	0x00A9, r24	; 0x8000a9 <ntcOkLast>
+     7c4:	80 93 a9 00 	sts	0x00A9, r24	; 0x8000a9 <g_ntcOkLast>
 
 000007c8 <.Loc.302>:
-					       ntcCounts <= NTC_CNT_MAX)
-						      ? 1u
-						      : 0u);
-			tecTempC = TEC_C(ntcCounts);
+						 ntcCounts <= NTC_CNT_MAX)
+							? 1u
+							: 0u);
+			g_tecTempC = TEC_C(ntcCounts);
      7c8:	87 2f       	mov	r24, r23
      7ca:	88 0f       	add	r24, r24
      7cc:	88 0b       	sbc	r24, r24
@@ -1925,12 +1925,12 @@ void wdt_enable(const uint8_t value)
      7dc:	40 e0       	ldi	r20, 0x00	; 0
      7de:	50 e0       	ldi	r21, 0x00	; 0
      7e0:	b2 d8       	rcall	.-3740   	; 0xfffff946 <__eeprom_end+0xff7ef946>
-     7e2:	20 93 ab 00 	sts	0x00AB, r18	; 0x8000ab <tecTempC>
-     7e6:	30 93 ac 00 	sts	0x00AC, r19	; 0x8000ac <tecTempC+0x1>
+     7e2:	20 93 ab 00 	sts	0x00AB, r18	; 0x8000ab <g_tecTempC>
+     7e6:	30 93 ac 00 	sts	0x00AC, r19	; 0x8000ac <g_tecTempC+0x1>
 
 000007ea <.Loc.306>:
-			tecSampleSeen = 1; /* первый усреднённый пакет NTC получен */
-     7ea:	f0 92 aa 00 	sts	0x00AA, r15	; 0x8000aa <tecSampleSeen>
+			g_tecSampleSeen = 1; /* первый усреднённый пакет NTC получен */
+     7ea:	f0 92 aa 00 	sts	0x00AA, r15	; 0x8000aa <g_tecSampleSeen>
 
 000007ee <.L36>:
 		}
@@ -1947,8 +1947,8 @@ void wdt_enable(const uint8_t value)
 
 000007f4 <.LVL71>:
 
-		if (!st_tick()) {
-     7f4:	b0 dd       	rcall	.-1184   	; 0x356 <st_tick>
+		if (!StTick()) {
+     7f4:	b0 dd       	rcall	.-1184   	; 0x356 <StTick>
 
 000007f6 <.LVL72>:
      7f6:	81 11       	cpse	r24, r1
@@ -1962,15 +1962,15 @@ void wdt_enable(const uint8_t value)
      7fa:	f8 94       	cli
 
 000007fc <.LBB191>:
-	return (uint8_t)(st_tick_pending() || adc_pending() || UartRxPending());
-     7fc:	b4 dd       	rcall	.-1176   	; 0x366 <st_tick_pending>
+	return (uint8_t)(StTickPending() || AdcPending() || UartRxPending());
+     7fc:	b4 dd       	rcall	.-1176   	; 0x366 <StTickPending>
 
 000007fe <.LVL73>:
      7fe:	81 11       	cpse	r24, r1
      800:	16 c0       	rjmp	.+44     	; 0x82e <.L40>
 
 00000802 <.Loc.322>:
-     802:	d9 dc       	rcall	.-1614   	; 0x1b6 <adc_pending>
+     802:	d9 dc       	rcall	.-1614   	; 0x1b6 <AdcPending>
 
 00000804 <.LVL74>:
      804:	81 11       	cpse	r24, r1
@@ -1984,7 +1984,7 @@ void wdt_enable(const uint8_t value)
      80c:	10 c0       	rjmp	.+32     	; 0x82e <.L40>
 
 0000080e <.LBE191>:
-			if (!work_pending()) {
+			if (!WorkPending()) {
 				sleep_enable();
      80e:	85 b7       	in	r24, 0x35	; 53
      810:	80 68       	ori	r24, 0x80	; 128
@@ -2006,9 +2006,9 @@ void wdt_enable(const uint8_t value)
 
 0000081e <.L157>:
 		{
-			const uint8_t btn = encoder_button();
+			const uint8_t btn = EncoderButton();
 			if (btn != BUTTON_NO_PRESS) btnEvent = btn;
-			encValue = encoder_scan();
+			encValue = EncoderScan();
 		}
 		wdt_reset(); //периодически сбрасываем собаку, чтобы не уйти в сброс
      81e:	a8 95       	wdr
@@ -2038,12 +2038,12 @@ void wdt_enable(const uint8_t value)
      830:	f6 cf       	rjmp	.-20     	; 0x81e <.L157>
 
 00000832 <.L39>:
-		const uint8_t ntcOk = ntcOkLast;
-     832:	00 91 a9 00 	lds	r16, 0x00A9	; 0x8000a9 <ntcOkLast>
+		const uint8_t ntcOk = g_ntcOkLast;
+     832:	00 91 a9 00 	lds	r16, 0x00A9	; 0x8000a9 <g_ntcOkLast>
 
 00000836 <.LVL83>:
-		switch (deviceCb.deviceState) {
-     836:	e0 91 62 00 	lds	r30, 0x0062	; 0x800062 <deviceCb>
+		switch (g_deviceCb.deviceState) {
+     836:	e0 91 62 00 	lds	r30, 0x0062	; 0x800062 <g_deviceCb>
      83a:	ea 50       	subi	r30, 0x0A	; 10
      83c:	e9 30       	cpi	r30, 0x09	; 9
      83e:	08 f0       	brcs	.+2      	; 0x842 <.LLST73>
@@ -2056,26 +2056,26 @@ void wdt_enable(const uint8_t value)
      848:	09 94       	ijmp
 
 0000084a <.L53>:
-				if (event == BUTTON_LONG_PRESS) toggle_edit_mode(encValue);
+				if (event == BUTTON_LONG_PRESS) ToggleEditMode(encValue);
      84a:	12 30       	cpi	r17, 0x02	; 2
      84c:	11 f4       	brne	.+4      	; 0x852 <.L54>
 
 0000084e <.Loc.352>:
      84e:	8e 2d       	mov	r24, r14
-     850:	77 de       	rcall	.-786    	; 0x540 <toggle_edit_mode>
+     850:	77 de       	rcall	.-786    	; 0x540 <ToggleEditMode>
 
 00000852 <.L54>:
-					if (encValue != encValueApplied) {
-     852:	20 91 61 00 	lds	r18, 0x0061	; 0x800061 <encValueApplied>
+					if (encValue != g_encValueApplied) {
+     852:	20 91 61 00 	lds	r18, 0x0061	; 0x800061 <g_encValueApplied>
 
 00000856 <.Loc.355>:
-				if (editMode == 0) {
-     856:	80 91 b9 00 	lds	r24, 0x00B9	; 0x8000b9 <editMode>
+				if (g_editMode == 0) {
+     856:	80 91 b9 00 	lds	r24, 0x00B9	; 0x8000b9 <g_editMode>
      85a:	81 11       	cpse	r24, r1
      85c:	5e c0       	rjmp	.+188    	; 0x91a <.L55>
 
 0000085e <.Loc.356>:
-					if (encValue != encValueApplied) {
+					if (encValue != g_encValueApplied) {
      85e:	e2 16       	cp	r14, r18
      860:	f1 f0       	breq	.+60     	; 0x89e <.L56>
 
@@ -2101,11 +2101,11 @@ void wdt_enable(const uint8_t value)
      876:	11 24       	eor	r1, r1
 
 00000878 <.Loc.366>:
-						int16_t s = (int16_t)deviceCb.setLdI +
-     878:	20 91 63 00 	lds	r18, 0x0063	; 0x800063 <deviceCb+0x1>
+						int16_t s = (int16_t)g_deviceCb.setLdI +
+     878:	20 91 63 00 	lds	r18, 0x0063	; 0x800063 <g_deviceCb+0x1>
 
 0000087c <.Loc.367>:
-     87c:	30 91 64 00 	lds	r19, 0x0064	; 0x800064 <deviceCb+0x2>
+     87c:	30 91 64 00 	lds	r19, 0x0064	; 0x800064 <g_deviceCb+0x2>
      880:	82 0f       	add	r24, r18
      882:	93 1f       	adc	r25, r19
 
@@ -2122,19 +2122,19 @@ void wdt_enable(const uint8_t value)
      890:	93 e0       	ldi	r25, 0x03	; 3
 
 00000892 <.L58>:
-						deviceCb.setLdI = (uint16_t)s;
-     892:	80 93 63 00 	sts	0x0063, r24	; 0x800063 <deviceCb+0x1>
+						g_deviceCb.setLdI = (uint16_t)s;
+     892:	80 93 63 00 	sts	0x0063, r24	; 0x800063 <g_deviceCb+0x1>
 
 00000896 <.Loc.370>:
-     896:	90 93 64 00 	sts	0x0064, r25	; 0x800064 <deviceCb+0x2>
+     896:	90 93 64 00 	sts	0x0064, r25	; 0x800064 <g_deviceCb+0x2>
 
 0000089a <.L158>:
-					encValueApplied = encValue;
-     89a:	e0 92 61 00 	sts	0x0061, r14	; 0x800061 <encValueApplied>
+					g_encValueApplied = encValue;
+     89a:	e0 92 61 00 	sts	0x0061, r14	; 0x800061 <g_encValueApplied>
 
 0000089e <.L56>:
-	if (++rampTickCount < LD_SETPOINT_RAMP_TICK_DIV) return;
-     89e:	80 91 ba 00 	lds	r24, 0x00BA	; 0x8000ba <rampTickCount>
+	if (++g_rampTickCount < LD_SETPOINT_RAMP_TICK_DIV) return;
+     89e:	80 91 ba 00 	lds	r24, 0x00BA	; 0x8000ba <g_rampTickCount>
      8a2:	8f 5f       	subi	r24, 0xFF	; 255
 
 000008a4 <.Loc.380>:
@@ -2143,16 +2143,16 @@ void wdt_enable(const uint8_t value)
 
 000008a8 <L0^A>:
      8a8:	59 c0       	rjmp	.+178    	; 0x95c <.L61>
-     8aa:	80 93 ba 00 	sts	0x00BA, r24	; 0x8000ba <rampTickCount>
+     8aa:	80 93 ba 00 	sts	0x00BA, r24	; 0x8000ba <g_rampTickCount>
 
 000008ae <.L62>:
-				if (deviceCb.currentLdI >= deviceCb.maxLdI) {
-     8ae:	60 91 65 00 	lds	r22, 0x0065	; 0x800065 <deviceCb+0x3>
-     8b2:	70 91 66 00 	lds	r23, 0x0066	; 0x800066 <deviceCb+0x4>
+				if (g_deviceCb.currentLdI >= g_deviceCb.maxLdI) {
+     8ae:	60 91 65 00 	lds	r22, 0x0065	; 0x800065 <g_deviceCb+0x3>
+     8b2:	70 91 66 00 	lds	r23, 0x0066	; 0x800066 <g_deviceCb+0x4>
 
 000008b6 <.Loc.383>:
-     8b6:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <deviceCb+0x7>
-     8ba:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <deviceCb+0x8>
+     8b6:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <g_deviceCb+0x7>
+     8ba:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <g_deviceCb+0x8>
      8be:	68 17       	cp	r22, r24
      8c0:	79 07       	cpc	r23, r25
      8c2:	08 f4       	brcc	.+2      	; 0x8c6 <.LBB199>
@@ -2169,17 +2169,17 @@ void wdt_enable(const uint8_t value)
      8c8:	1a bc       	out	0x2a, r1	; 42
 
 000008ca <.LBE199>:
-					enter_state(LD_OVERCURRENT_ERROR);
+					EnterState(LD_OVERCURRENT_ERROR);
      8ca:	8d e0       	ldi	r24, 0x0D	; 13
 
 000008cc <.L163>:
-					enter_state(LD_OPEN_ERROR);
-     8cc:	f6 dd       	rcall	.-1044   	; 0x4ba <enter_state>
+					EnterState(LD_OPEN_ERROR);
+     8cc:	f6 dd       	rcall	.-1044   	; 0x4ba <EnterState>
 
 000008ce <.L67>:
-	if (++tecRampTickCount < TEC_SETPOINT_RAMP_TICK_DIV) return;
-     8ce:	80 91 b5 00 	lds	r24, 0x00B5	; 0x8000b5 <tecRampTickCount>
-     8d2:	90 91 b6 00 	lds	r25, 0x00B6	; 0x8000b6 <tecRampTickCount+0x1>
+	if (++g_tecRampTickCount < TEC_SETPOINT_RAMP_TICK_DIV) return;
+     8ce:	80 91 b5 00 	lds	r24, 0x00B5	; 0x8000b5 <g_tecRampTickCount>
+     8d2:	90 91 b6 00 	lds	r25, 0x00B6	; 0x8000b6 <g_tecRampTickCount+0x1>
      8d6:	01 96       	adiw	r24, 0x01	; 1
 
 000008d8 <.Loc.399>:
@@ -2190,12 +2190,12 @@ void wdt_enable(const uint8_t value)
 
 000008e0 <L0^A>:
      8e0:	7f c1       	rjmp	.+766    	; 0xbe0 <.L90>
-     8e2:	80 93 b5 00 	sts	0x00B5, r24	; 0x8000b5 <tecRampTickCount>
-     8e6:	90 93 b6 00 	sts	0x00B6, r25	; 0x8000b6 <tecRampTickCount+0x1>
+     8e2:	80 93 b5 00 	sts	0x00B5, r24	; 0x8000b5 <g_tecRampTickCount>
+     8e6:	90 93 b6 00 	sts	0x00B6, r25	; 0x8000b6 <g_tecRampTickCount+0x1>
 
 000008ea <.L91>:
-	if (!tecSampleSeen) return; /* ещё нет ни одного усреднённого пакета АЦП */
-     8ea:	80 91 aa 00 	lds	r24, 0x00AA	; 0x8000aa <tecSampleSeen>
+	if (!g_tecSampleSeen) return; /* ещё нет ни одного усреднённого пакета АЦП */
+     8ea:	80 91 aa 00 	lds	r24, 0x00AA	; 0x8000aa <g_tecSampleSeen>
      8ee:	80 30       	cpi	r24, 0x00	; 0
      8f0:	09 f4       	brne	.+2      	; 0x8f4 <.Loc.404>
 
@@ -2208,20 +2208,20 @@ void wdt_enable(const uint8_t value)
      8f6:	98 c1       	rjmp	.+816    	; 0xc28 <.L96>
 
 000008f8 <.Loc.406>:
-		tec_pwm(0);
+		TecPwm(0);
      8f8:	80 e0       	ldi	r24, 0x00	; 0
-     8fa:	03 de       	rcall	.-1018   	; 0x502 <tec_pwm>
+     8fa:	03 de       	rcall	.-1018   	; 0x502 <TecPwm>
 
 000008fc <.LVL95>:
-		tecSensorOk = 0;
-     8fc:	10 92 a7 00 	sts	0x00A7, r1	; 0x8000a7 <tecSensorOk>
+		g_tecSensorOk = 0;
+     8fc:	10 92 a7 00 	sts	0x00A7, r1	; 0x8000a7 <g_tecSensorOk>
 
 00000900 <.L166>:
-		fanDuty = 0;
-     900:	10 92 92 00 	sts	0x0092, r1	; 0x800092 <fanDuty>
+		g_fanDuty = 0;
+     900:	10 92 92 00 	sts	0x0092, r1	; 0x800092 <g_fanDuty>
 
 00000904 <.Loc.416>:
-		pid_Reset_Integrator(&pidFan);
+		pid_Reset_Integrator(&g_pidFan);
      904:	80 ec       	ldi	r24, 0xC0	; 192
      906:	90 e0       	ldi	r25, 0x00	; 0
      908:	4e d7       	rcall	.+3740   	; 0x17a6 <pid_Reset_Integrator>
@@ -2243,7 +2243,7 @@ void wdt_enable(const uint8_t value)
      918:	bc cf       	rjmp	.-136    	; 0x892 <.L58>
 
 0000091a <.L55>:
-				} else if (encValue != encValueApplied) {
+				} else if (encValue != g_encValueApplied) {
      91a:	e2 16       	cp	r14, r18
      91c:	09 f4       	brne	.+2      	; 0x920 <.Loc.423>
 
@@ -2251,8 +2251,8 @@ void wdt_enable(const uint8_t value)
      91e:	bf cf       	rjmp	.-130    	; 0x89e <.L56>
 
 00000920 <.Loc.423>:
-						    ((int16_t)encValue - (int16_t)tecLastEnc);
-     920:	80 91 b4 00 	lds	r24, 0x00B4	; 0x8000b4 <tecLastEnc>
+						    ((int16_t)encValue - (int16_t)g_tecLastEnc);
+     920:	80 91 b4 00 	lds	r24, 0x00B4	; 0x8000b4 <g_tecLastEnc>
 
 00000924 <.Loc.427>:
      924:	2e 2d       	mov	r18, r14
@@ -2283,8 +2283,8 @@ void wdt_enable(const uint8_t value)
      946:	90 93 fd 00 	sts	0x00FD, r25	; 0x8000fd <g_cfg+0x7>
 
 0000094a <.Loc.432>:
-					tecLastEnc = encValue;
-     94a:	e0 92 b4 00 	sts	0x00B4, r14	; 0x8000b4 <tecLastEnc>
+					g_tecLastEnc = encValue;
+     94a:	e0 92 b4 00 	sts	0x00B4, r14	; 0x8000b4 <g_tecLastEnc>
 
 0000094e <.Loc.434>:
      94e:	a5 cf       	rjmp	.-182    	; 0x89a <.L158>
@@ -2299,17 +2299,17 @@ void wdt_enable(const uint8_t value)
      95a:	f3 cf       	rjmp	.-26     	; 0x942 <.L60>
 
 0000095c <.L61>:
-	rampTickCount = 0;
-     95c:	10 92 ba 00 	sts	0x00BA, r1	; 0x8000ba <rampTickCount>
+	g_rampTickCount = 0;
+     95c:	10 92 ba 00 	sts	0x00BA, r1	; 0x8000ba <g_rampTickCount>
 
 00000960 <.Loc.439>:
-	if (rampedSetLdI < deviceCb.setLdI) {
-     960:	20 91 63 00 	lds	r18, 0x0063	; 0x800063 <deviceCb+0x1>
-     964:	30 91 64 00 	lds	r19, 0x0064	; 0x800064 <deviceCb+0x2>
+	if (g_rampedSetLdI < g_deviceCb.setLdI) {
+     960:	20 91 63 00 	lds	r18, 0x0063	; 0x800063 <g_deviceCb+0x1>
+     964:	30 91 64 00 	lds	r19, 0x0064	; 0x800064 <g_deviceCb+0x2>
 
 00000968 <.Loc.441>:
-     968:	80 91 bb 00 	lds	r24, 0x00BB	; 0x8000bb <rampedSetLdI>
-     96c:	90 91 bc 00 	lds	r25, 0x00BC	; 0x8000bc <rampedSetLdI+0x1>
+     968:	80 91 bb 00 	lds	r24, 0x00BB	; 0x8000bb <g_rampedSetLdI>
+     96c:	90 91 bc 00 	lds	r25, 0x00BC	; 0x8000bc <g_rampedSetLdI+0x1>
 
 00000970 <.Loc.442>:
      970:	82 17       	cp	r24, r18
@@ -2317,26 +2317,26 @@ void wdt_enable(const uint8_t value)
      974:	48 f4       	brcc	.+18     	; 0x988 <.L63>
 
 00000976 <.Loc.443>:
-		rampedSetLdI = (uint16_t)(rampedSetLdI + LD_SETPOINT_RAMP_MA_PER_TICK);
+		g_rampedSetLdI = (uint16_t)(g_rampedSetLdI + LD_SETPOINT_RAMP_MA_PER_TICK);
      976:	01 96       	adiw	r24, 0x01	; 1
 
 00000978 <.Loc.445>:
-		if (rampedSetLdI > deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
+		if (g_rampedSetLdI > g_deviceCb.setLdI) g_rampedSetLdI = g_deviceCb.setLdI;
      978:	28 17       	cp	r18, r24
      97a:	39 07       	cpc	r19, r25
 
 0000097c <.L168>:
-		if (rampedSetLdI < deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
+		if (g_rampedSetLdI < g_deviceCb.setLdI) g_rampedSetLdI = g_deviceCb.setLdI;
      97c:	60 f0       	brcs	.+24     	; 0x996 <.L65>
 
 0000097e <.Loc.448>:
-		rampedSetLdI = (uint16_t)(rampedSetLdI - LD_SETPOINT_RAMP_MA_PER_TICK);
-     97e:	80 93 bb 00 	sts	0x00BB, r24	; 0x8000bb <rampedSetLdI>
-     982:	90 93 bc 00 	sts	0x00BC, r25	; 0x8000bc <rampedSetLdI+0x1>
+		g_rampedSetLdI = (uint16_t)(g_rampedSetLdI - LD_SETPOINT_RAMP_MA_PER_TICK);
+     97e:	80 93 bb 00 	sts	0x00BB, r24	; 0x8000bb <g_rampedSetLdI>
+     982:	90 93 bc 00 	sts	0x00BC, r25	; 0x8000bc <g_rampedSetLdI+0x1>
      986:	93 cf       	rjmp	.-218    	; 0x8ae <.L62>
 
 00000988 <.L63>:
-	} else if (rampedSetLdI > deviceCb.setLdI) {
+	} else if (g_rampedSetLdI > g_deviceCb.setLdI) {
      988:	09 f0       	breq	.+2      	; 0x98c <L0^A>
 
 0000098a <L0^A>:
@@ -2346,24 +2346,24 @@ void wdt_enable(const uint8_t value)
      98c:	90 cf       	rjmp	.-224    	; 0x8ae <.L62>
 
 0000098e <.Loc.451>:
-		rampedSetLdI = (uint16_t)(rampedSetLdI - LD_SETPOINT_RAMP_MA_PER_TICK);
+		g_rampedSetLdI = (uint16_t)(g_rampedSetLdI - LD_SETPOINT_RAMP_MA_PER_TICK);
      98e:	01 97       	sbiw	r24, 0x01	; 1
 
 00000990 <.Loc.453>:
-		if (rampedSetLdI < deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
+		if (g_rampedSetLdI < g_deviceCb.setLdI) g_rampedSetLdI = g_deviceCb.setLdI;
      990:	82 17       	cp	r24, r18
      992:	93 07       	cpc	r25, r19
      994:	f3 cf       	rjmp	.-26     	; 0x97c <.L168>
 
 00000996 <.L65>:
-     996:	20 93 bb 00 	sts	0x00BB, r18	; 0x8000bb <rampedSetLdI>
-     99a:	30 93 bc 00 	sts	0x00BC, r19	; 0x8000bc <rampedSetLdI+0x1>
+     996:	20 93 bb 00 	sts	0x00BB, r18	; 0x8000bb <g_rampedSetLdI>
+     99a:	30 93 bc 00 	sts	0x00BC, r19	; 0x8000bc <g_rampedSetLdI+0x1>
      99e:	87 cf       	rjmp	.-242    	; 0x8ae <.L62>
 
 000009a0 <.L66>:
-				if (deviceCb.currentLdV >= LD_OPEN_VOLTAGE_MV &&
-     9a0:	80 91 67 00 	lds	r24, 0x0067	; 0x800067 <deviceCb+0x5>
-     9a4:	90 91 68 00 	lds	r25, 0x0068	; 0x800068 <deviceCb+0x6>
+				if (g_deviceCb.currentLdV >= LD_OPEN_VOLTAGE_MV &&
+     9a0:	80 91 67 00 	lds	r24, 0x0067	; 0x800067 <g_deviceCb+0x5>
+     9a4:	90 91 68 00 	lds	r25, 0x0068	; 0x800068 <g_deviceCb+0x6>
 
 000009a8 <.Loc.459>:
      9a8:	80 36       	cpi	r24, 0x60	; 96
@@ -2385,14 +2385,14 @@ void wdt_enable(const uint8_t value)
      9b8:	1a bc       	out	0x2a, r1	; 42
 
 000009ba <.LBE204>:
-					enter_state(LD_OPEN_ERROR);
+					EnterState(LD_OPEN_ERROR);
      9ba:	8f e0       	ldi	r24, 0x0F	; 15
      9bc:	87 cf       	rjmp	.-242    	; 0x8cc <.L163>
 
 000009be <.L68>:
-				if (deviceCb.currentLdV >= deviceCb.maxLdV) {
-     9be:	20 91 6b 00 	lds	r18, 0x006B	; 0x80006b <deviceCb+0x9>
-     9c2:	30 91 6c 00 	lds	r19, 0x006C	; 0x80006c <deviceCb+0xa>
+				if (g_deviceCb.currentLdV >= g_deviceCb.maxLdV) {
+     9be:	20 91 6b 00 	lds	r18, 0x006B	; 0x80006b <g_deviceCb+0x9>
+     9c2:	30 91 6c 00 	lds	r19, 0x006C	; 0x80006c <g_deviceCb+0xa>
      9c6:	82 17       	cp	r24, r18
      9c8:	93 07       	cpc	r25, r19
      9ca:	20 f0       	brcs	.+8      	; 0x9d4 <.L69>
@@ -2406,20 +2406,20 @@ void wdt_enable(const uint8_t value)
      9ce:	1a bc       	out	0x2a, r1	; 42
 
 000009d0 <.LBE206>:
-					enter_state(LD_OVERVOLTAGE_ERROR);
+					EnterState(LD_OVERVOLTAGE_ERROR);
      9d0:	8e e0       	ldi	r24, 0x0E	; 14
      9d2:	7c cf       	rjmp	.-264    	; 0x8cc <.L163>
 
 000009d4 <.L69>:
-				if (ntcOk && tecTempC >= (int16_t)g_cfg.tecMaxTemp) {
+				if (ntcOk && g_tecTempC >= (int16_t)g_cfg.tecMaxTemp) {
      9d4:	00 30       	cpi	r16, 0x00	; 0
      9d6:	79 f0       	breq	.+30     	; 0x9f6 <.L70>
 
 000009d8 <.Loc.481>:
      9d8:	80 91 00 01 	lds	r24, 0x0100	; 0x800100 <g_cfg+0xa>
      9dc:	90 91 01 01 	lds	r25, 0x0101	; 0x800101 <g_cfg+0xb>
-     9e0:	20 91 ab 00 	lds	r18, 0x00AB	; 0x8000ab <tecTempC>
-     9e4:	30 91 ac 00 	lds	r19, 0x00AC	; 0x8000ac <tecTempC+0x1>
+     9e0:	20 91 ab 00 	lds	r18, 0x00AB	; 0x8000ab <g_tecTempC>
+     9e4:	30 91 ac 00 	lds	r19, 0x00AC	; 0x8000ac <g_tecTempC+0x1>
      9e8:	28 17       	cp	r18, r24
      9ea:	39 07       	cpc	r19, r25
      9ec:	64 f0       	brlt	.+24     	; 0xa06 <.L71>
@@ -2433,13 +2433,13 @@ void wdt_enable(const uint8_t value)
      9f0:	1a bc       	out	0x2a, r1	; 42
 
 000009f2 <.LBE208>:
-					enter_state(TEC_OVERTEMP_ERROR);
+					EnterState(TEC_OVERTEMP_ERROR);
      9f2:	81 e1       	ldi	r24, 0x11	; 17
      9f4:	6b cf       	rjmp	.-298    	; 0x8cc <.L163>
 
 000009f6 <.L70>:
-				if (!ntcOk && tecSampleSeen) {
-     9f6:	80 91 aa 00 	lds	r24, 0x00AA	; 0x8000aa <tecSampleSeen>
+				if (!ntcOk && g_tecSampleSeen) {
+     9f6:	80 91 aa 00 	lds	r24, 0x00AA	; 0x8000aa <g_tecSampleSeen>
      9fa:	80 30       	cpi	r24, 0x00	; 0
      9fc:	21 f0       	breq	.+8      	; 0xa06 <.L71>
 
@@ -2452,16 +2452,16 @@ void wdt_enable(const uint8_t value)
      a00:	1a bc       	out	0x2a, r1	; 42
 
 00000a02 <.LBE210>:
-					enter_state(TEC_SENSOR_ERROR);
+					EnterState(TEC_SENSOR_ERROR);
      a02:	80 e1       	ldi	r24, 0x10	; 16
      a04:	63 cf       	rjmp	.-314    	; 0x8cc <.L163>
 
 00000a06 <.L71>:
-				int16_t pidOut = pid_Controller((int16_t)rampedSetLdI, (int16_t)deviceCb.currentLdI, &pidData);
+				int16_t pidOut = pid_Controller((int16_t)g_rampedSetLdI, (int16_t)g_deviceCb.currentLdI, &g_pidData);
      a06:	44 ee       	ldi	r20, 0xE4	; 228
      a08:	50 e0       	ldi	r21, 0x00	; 0
-     a0a:	80 91 bb 00 	lds	r24, 0x00BB	; 0x8000bb <rampedSetLdI>
-     a0e:	90 91 bc 00 	lds	r25, 0x00BC	; 0x8000bc <rampedSetLdI+0x1>
+     a0a:	80 91 bb 00 	lds	r24, 0x00BB	; 0x8000bb <g_rampedSetLdI>
+     a0e:	90 91 bc 00 	lds	r25, 0x00BC	; 0x8000bc <g_rampedSetLdI+0x1>
      a12:	3a d6       	rcall	.+3188   	; 0x1688 <pid_Controller>
 
 00000a14 <.LVL112>:
@@ -2479,25 +2479,25 @@ void wdt_enable(const uint8_t value)
      a1c:	8a bd       	out	0x2a, r24	; 42
 
 00000a1e <.LBE212>:
-								 : rampedSetLdI;
-     a1e:	80 91 b9 00 	lds	r24, 0x00B9	; 0x8000b9 <editMode>
+								   : g_rampedSetLdI;
+     a1e:	80 91 b9 00 	lds	r24, 0x00B9	; 0x8000b9 <g_editMode>
      a22:	80 30       	cpi	r24, 0x00	; 0
      a24:	b1 f0       	breq	.+44     	; 0xa52 <.L74>
 
 00000a26 <.Loc.512>:
-				const uint16_t active = editMode ? g_cfg.tecSetpoint
+				const uint16_t active = g_editMode ? g_cfg.tecSetpoint
      a26:	80 91 fc 00 	lds	r24, 0x00FC	; 0x8000fc <g_cfg+0x6>
      a2a:	90 91 fd 00 	lds	r25, 0x00FD	; 0x8000fd <g_cfg+0x7>
 
 00000a2e <.L75>:
-				if (!shownValid || shownValue != active) display();
-     a2e:	20 91 bd 00 	lds	r18, 0x00BD	; 0x8000bd <shownValid>
+				if (!g_shownValid || g_shownValue != active) DisplayShow();
+     a2e:	20 91 bd 00 	lds	r18, 0x00BD	; 0x8000bd <g_shownValid>
      a32:	20 30       	cpi	r18, 0x00	; 0
      a34:	41 f0       	breq	.+16     	; 0xa46 <.L76>
 
 00000a36 <.Loc.515>:
-     a36:	20 91 be 00 	lds	r18, 0x00BE	; 0x8000be <shownValue>
-     a3a:	30 91 bf 00 	lds	r19, 0x00BF	; 0x8000bf <shownValue+0x1>
+     a36:	20 91 be 00 	lds	r18, 0x00BE	; 0x8000be <g_shownValue>
+     a3a:	30 91 bf 00 	lds	r19, 0x00BF	; 0x8000bf <g_shownValue+0x1>
      a3e:	28 17       	cp	r18, r24
      a40:	39 07       	cpc	r19, r25
      a42:	09 f4       	brne	.+2      	; 0xa46 <.L76>
@@ -2506,7 +2506,7 @@ void wdt_enable(const uint8_t value)
      a44:	44 cf       	rjmp	.-376    	; 0x8ce <.L67>
 
 00000a46 <.L76>:
-     a46:	f7 dd       	rcall	.-1042   	; 0x636 <display>
+     a46:	f7 dd       	rcall	.-1042   	; 0x636 <DisplayShow>
 
 00000a48 <.LVL116>:
      a48:	42 cf       	rjmp	.-380    	; 0x8ce <.L67>
@@ -2521,14 +2521,14 @@ void wdt_enable(const uint8_t value)
      a50:	e4 cf       	rjmp	.-56     	; 0xa1a <.L73>
 
 00000a52 <.L74>:
-				const uint16_t active = editMode ? g_cfg.tecSetpoint
-     a52:	80 91 bb 00 	lds	r24, 0x00BB	; 0x8000bb <rampedSetLdI>
-     a56:	90 91 bc 00 	lds	r25, 0x00BC	; 0x8000bc <rampedSetLdI+0x1>
+				const uint16_t active = g_editMode ? g_cfg.tecSetpoint
+     a52:	80 91 bb 00 	lds	r24, 0x00BB	; 0x8000bb <g_rampedSetLdI>
+     a56:	90 91 bc 00 	lds	r25, 0x00BC	; 0x8000bc <g_rampedSetLdI+0x1>
      a5a:	e9 cf       	rjmp	.-46     	; 0xa2e <.L75>
 
 00000a5c <.L52>:
-	int16_t delta = (int16_t)((int16_t)enc - (int16_t)maxEditBaseEnc);
-     a5c:	20 91 af 00 	lds	r18, 0x00AF	; 0x8000af <maxEditBaseEnc>
+	int16_t delta = (int16_t)((int16_t)enc - (int16_t)g_maxEditBaseEnc);
+     a5c:	20 91 af 00 	lds	r18, 0x00AF	; 0x8000af <g_maxEditBaseEnc>
 
 00000a60 <.Loc.531>:
      a60:	8e 2d       	mov	r24, r14
@@ -2539,11 +2539,11 @@ void wdt_enable(const uint8_t value)
      a66:	9c 01       	movw	r18, r24
 
 00000a68 <.Loc.533>:
-	int32_t value = (int32_t)maxEditBaseVal + (int32_t)delta;
-     a68:	80 91 ad 00 	lds	r24, 0x00AD	; 0x8000ad <maxEditBaseVal>
+	int32_t value = (int32_t)g_maxEditBaseVal + (int32_t)delta;
+     a68:	80 91 ad 00 	lds	r24, 0x00AD	; 0x8000ad <g_maxEditBaseVal>
 
 00000a6c <.Loc.534>:
-     a6c:	90 91 ae 00 	lds	r25, 0x00AE	; 0x8000ae <maxEditBaseVal+0x1>
+     a6c:	90 91 ae 00 	lds	r25, 0x00AE	; 0x8000ae <g_maxEditBaseVal+0x1>
      a70:	a0 e0       	ldi	r26, 0x00	; 0
      a72:	b0 e0       	ldi	r27, 0x00	; 0
 
@@ -2567,13 +2567,13 @@ void wdt_enable(const uint8_t value)
      a8e:	90 e0       	ldi	r25, 0x00	; 0
 
 00000a90 <.L78>:
-		deviceCb.maxLdI = (uint16_t)value;
-     a90:	80 93 69 00 	sts	0x0069, r24	; 0x800069 <deviceCb+0x7>
-     a94:	90 93 6a 00 	sts	0x006A, r25	; 0x80006a <deviceCb+0x8>
+		g_deviceCb.maxLdI = (uint16_t)value;
+     a90:	80 93 69 00 	sts	0x0069, r24	; 0x800069 <g_deviceCb+0x7>
+     a94:	90 93 6a 00 	sts	0x006A, r25	; 0x80006a <g_deviceCb+0x8>
 
 00000a98 <.L174>:
-	display_out((uint16_t)value);
-     a98:	9a dd       	rcall	.-1228   	; 0x5ce <display_out>
+	DisplayOut((uint16_t)value);
+     a98:	9a dd       	rcall	.-1228   	; 0x5ce <DisplayOut>
 
 00000a9a <.LVL124>:
 				if ((event != BUTTON_NO_PRESS) ||
@@ -2581,14 +2581,14 @@ void wdt_enable(const uint8_t value)
      a9c:	15 c0       	rjmp	.+42     	; 0xac8 <.L82>
 
 00000a9e <.Loc.544>:
-				    ((uint32_t)(st_millis() - stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
-     a9e:	4f dc       	rcall	.-1890   	; 0x33e <st_millis>
+				    ((uint32_t)(StMillis() - g_stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
+     a9e:	4f dc       	rcall	.-1890   	; 0x33e <StMillis>
 
 00000aa0 <.LVL125>:
-     aa0:	80 90 b0 00 	lds	r8, 0x00B0	; 0x8000b0 <stateEnteredMs>
-     aa4:	90 90 b1 00 	lds	r9, 0x00B1	; 0x8000b1 <stateEnteredMs+0x1>
-     aa8:	a0 90 b2 00 	lds	r10, 0x00B2	; 0x8000b2 <stateEnteredMs+0x2>
-     aac:	b0 90 b3 00 	lds	r11, 0x00B3	; 0x8000b3 <stateEnteredMs+0x3>
+     aa0:	80 90 b0 00 	lds	r8, 0x00B0	; 0x8000b0 <g_stateEnteredMs>
+     aa4:	90 90 b1 00 	lds	r9, 0x00B1	; 0x8000b1 <g_stateEnteredMs+0x1>
+     aa8:	a0 90 b2 00 	lds	r10, 0x00B2	; 0x8000b2 <g_stateEnteredMs+0x2>
+     aac:	b0 90 b3 00 	lds	r11, 0x00B3	; 0x8000b3 <g_stateEnteredMs+0x3>
      ab0:	dc 01       	movw	r26, r24
      ab2:	cb 01       	movw	r24, r22
      ab4:	88 19       	sub	r24, r8
@@ -2608,16 +2608,16 @@ void wdt_enable(const uint8_t value)
      ac6:	03 cf       	rjmp	.-506    	; 0x8ce <.L67>
 
 00000ac8 <.L82>:
-					CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-     ac8:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <deviceCb+0x9>
-     acc:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <deviceCb+0xa>
-     ad0:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <deviceCb+0x7>
-     ad4:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <deviceCb+0x8>
+					CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+     ac8:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <g_deviceCb+0x9>
+     acc:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <g_deviceCb+0xa>
+     ad0:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <g_deviceCb+0x7>
+     ad4:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <g_deviceCb+0x8>
      ad8:	71 d2       	rcall	.+1250   	; 0xfbc <CfgSave>
 
 00000ada <.L43>:
-				enter_control_from_fault();
-     ada:	fd dc       	rcall	.-1542   	; 0x4d6 <enter_control_from_fault>
+				EnterControlFromFault();
+     ada:	fd dc       	rcall	.-1542   	; 0x4d6 <EnterControlFromFault>
 
 00000adc <.LVL127>:
 				break;
@@ -2636,8 +2636,8 @@ void wdt_enable(const uint8_t value)
      aea:	d2 cf       	rjmp	.-92     	; 0xa90 <.L78>
 
 00000aec <.L51>:
-	int16_t delta = (int16_t)((int16_t)enc - (int16_t)maxEditBaseEnc);
-     aec:	20 91 af 00 	lds	r18, 0x00AF	; 0x8000af <maxEditBaseEnc>
+	int16_t delta = (int16_t)((int16_t)enc - (int16_t)g_maxEditBaseEnc);
+     aec:	20 91 af 00 	lds	r18, 0x00AF	; 0x8000af <g_maxEditBaseEnc>
 
 00000af0 <.Loc.563>:
      af0:	8e 2d       	mov	r24, r14
@@ -2648,11 +2648,11 @@ void wdt_enable(const uint8_t value)
      af6:	9c 01       	movw	r18, r24
 
 00000af8 <.Loc.565>:
-	int32_t value = (int32_t)maxEditBaseVal + (int32_t)delta;
-     af8:	80 91 ad 00 	lds	r24, 0x00AD	; 0x8000ad <maxEditBaseVal>
+	int32_t value = (int32_t)g_maxEditBaseVal + (int32_t)delta;
+     af8:	80 91 ad 00 	lds	r24, 0x00AD	; 0x8000ad <g_maxEditBaseVal>
 
 00000afc <.Loc.566>:
-     afc:	90 91 ae 00 	lds	r25, 0x00AE	; 0x8000ae <maxEditBaseVal+0x1>
+     afc:	90 91 ae 00 	lds	r25, 0x00AE	; 0x8000ae <g_maxEditBaseVal+0x1>
      b00:	a0 e0       	ldi	r26, 0x00	; 0
      b02:	b0 e0       	ldi	r27, 0x00	; 0
 
@@ -2676,9 +2676,9 @@ void wdt_enable(const uint8_t value)
      b1e:	90 e0       	ldi	r25, 0x00	; 0
 
 00000b20 <.L81>:
-		deviceCb.maxLdV = (uint16_t)value;
-     b20:	80 93 6b 00 	sts	0x006B, r24	; 0x80006b <deviceCb+0x9>
-     b24:	90 93 6c 00 	sts	0x006C, r25	; 0x80006c <deviceCb+0xa>
+		g_deviceCb.maxLdV = (uint16_t)value;
+     b20:	80 93 6b 00 	sts	0x006B, r24	; 0x80006b <g_deviceCb+0x9>
+     b24:	90 93 6c 00 	sts	0x006C, r25	; 0x80006c <g_deviceCb+0xa>
      b28:	b7 cf       	rjmp	.-146    	; 0xa98 <.L174>
 
 00000b2a <.L80>:
@@ -2704,17 +2704,17 @@ void wdt_enable(const uint8_t value)
      b3e:	1a bc       	out	0x2a, r1	; 42
 
 00000b40 <.LBE236>:
-				if (!shownValid) display_error(LD_OVERCURRENT_ERROR); /* Eoc */
-     b40:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <shownValid>
+				if (!g_shownValid) DisplayError(LD_OVERCURRENT_ERROR); /* Eoc */
+     b40:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <g_shownValid>
      b44:	81 11       	cpse	r24, r1
      b46:	02 c0       	rjmp	.+4      	; 0xb4c <.L83>
 
 00000b48 <.Loc.582>:
      b48:	8d e0       	ldi	r24, 0x0D	; 13
-     b4a:	d0 dc       	rcall	.-1632   	; 0x4ec <display_error>
+     b4a:	d0 dc       	rcall	.-1632   	; 0x4ec <DisplayError>
 
 00000b4c <.L83>:
-				if (event != BUTTON_NO_PRESS) enter_set_max(SET_MAX_CURENT);
+				if (event != BUTTON_NO_PRESS) EnterSetMax(SET_MAX_CURENT);
      b4c:	10 30       	cpi	r17, 0x00	; 0
      b4e:	09 f4       	brne	.+2      	; 0xb52 <.LBB238>
 
@@ -2722,25 +2722,25 @@ void wdt_enable(const uint8_t value)
      b50:	be ce       	rjmp	.-644    	; 0x8ce <.L67>
 
 00000b52 <.LBB238>:
-	enter_state(state);
+	EnterState(state);
      b52:	8b e0       	ldi	r24, 0x0B	; 11
-     b54:	b2 dc       	rcall	.-1692   	; 0x4ba <enter_state>
+     b54:	b2 dc       	rcall	.-1692   	; 0x4ba <EnterState>
 
 00000b56 <.LVL140>:
-	maxEditBaseEnc = encoder_scan(); /* текущее положение энкодера = база */
-     b56:	0a dc       	rcall	.-2028   	; 0x36c <encoder_scan>
+	g_maxEditBaseEnc = EncoderScan(); /* текущее положение энкодера = база */
+     b56:	0a dc       	rcall	.-2028   	; 0x36c <EncoderScan>
 
 00000b58 <.LVL141>:
-     b58:	80 93 af 00 	sts	0x00AF, r24	; 0x8000af <maxEditBaseEnc>
+     b58:	80 93 af 00 	sts	0x00AF, r24	; 0x8000af <g_maxEditBaseEnc>
 
 00000b5c <.Loc.591>:
-	maxEditBaseVal = (state == SET_MAX_CURENT) ? deviceCb.maxLdI : deviceCb.maxLdV;
-     b5c:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <deviceCb+0x7>
-     b60:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <deviceCb+0x8>
+	g_maxEditBaseVal = (state == SET_MAX_CURENT) ? g_deviceCb.maxLdI : g_deviceCb.maxLdV;
+     b5c:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <g_deviceCb+0x7>
+     b60:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <g_deviceCb+0x8>
 
 00000b64 <.L164>:
-     b64:	80 93 ad 00 	sts	0x00AD, r24	; 0x8000ad <maxEditBaseVal>
-     b68:	90 93 ae 00 	sts	0x00AE, r25	; 0x8000ae <maxEditBaseVal+0x1>
+     b64:	80 93 ad 00 	sts	0x00AD, r24	; 0x8000ad <g_maxEditBaseVal>
+     b68:	90 93 ae 00 	sts	0x00AE, r25	; 0x8000ae <g_maxEditBaseVal+0x1>
      b6c:	b0 ce       	rjmp	.-672    	; 0x8ce <.L67>
 
 00000b6e <.L49>:
@@ -2752,17 +2752,17 @@ void wdt_enable(const uint8_t value)
      b70:	1a bc       	out	0x2a, r1	; 42
 
 00000b72 <.LBE243>:
-				if (!shownValid) display_error(LD_OVERVOLTAGE_ERROR); /* Evo */
-     b72:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <shownValid>
+				if (!g_shownValid) DisplayError(LD_OVERVOLTAGE_ERROR); /* Evo */
+     b72:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <g_shownValid>
      b76:	81 11       	cpse	r24, r1
      b78:	02 c0       	rjmp	.+4      	; 0xb7e <.L84>
 
 00000b7a <.Loc.604>:
      b7a:	8e e0       	ldi	r24, 0x0E	; 14
-     b7c:	b7 dc       	rcall	.-1682   	; 0x4ec <display_error>
+     b7c:	b7 dc       	rcall	.-1682   	; 0x4ec <DisplayError>
 
 00000b7e <.L84>:
-				if (event != BUTTON_NO_PRESS) enter_set_max(SET_MAX_VOLTAGE);
+				if (event != BUTTON_NO_PRESS) EnterSetMax(SET_MAX_VOLTAGE);
      b7e:	10 30       	cpi	r17, 0x00	; 0
      b80:	09 f4       	brne	.+2      	; 0xb84 <.LBI240>
 
@@ -2770,21 +2770,21 @@ void wdt_enable(const uint8_t value)
      b82:	a5 ce       	rjmp	.-694    	; 0x8ce <.L67>
 
 00000b84 <.LBI240>:
-	enter_state(state);
+	EnterState(state);
      b84:	8c e0       	ldi	r24, 0x0C	; 12
-     b86:	99 dc       	rcall	.-1742   	; 0x4ba <enter_state>
+     b86:	99 dc       	rcall	.-1742   	; 0x4ba <EnterState>
 
 00000b88 <.LVL147>:
-	maxEditBaseEnc = encoder_scan(); /* текущее положение энкодера = база */
-     b88:	f1 db       	rcall	.-2078   	; 0x36c <encoder_scan>
+	g_maxEditBaseEnc = EncoderScan(); /* текущее положение энкодера = база */
+     b88:	f1 db       	rcall	.-2078   	; 0x36c <EncoderScan>
 
 00000b8a <.LVL148>:
-     b8a:	80 93 af 00 	sts	0x00AF, r24	; 0x8000af <maxEditBaseEnc>
+     b8a:	80 93 af 00 	sts	0x00AF, r24	; 0x8000af <g_maxEditBaseEnc>
 
 00000b8e <.Loc.613>:
-	maxEditBaseVal = (state == SET_MAX_CURENT) ? deviceCb.maxLdI : deviceCb.maxLdV;
-     b8e:	80 91 6b 00 	lds	r24, 0x006B	; 0x80006b <deviceCb+0x9>
-     b92:	90 91 6c 00 	lds	r25, 0x006C	; 0x80006c <deviceCb+0xa>
+	g_maxEditBaseVal = (state == SET_MAX_CURENT) ? g_deviceCb.maxLdI : g_deviceCb.maxLdV;
+     b8e:	80 91 6b 00 	lds	r24, 0x006B	; 0x80006b <g_deviceCb+0x9>
+     b92:	90 91 6c 00 	lds	r25, 0x006C	; 0x80006c <g_deviceCb+0xa>
      b96:	e6 cf       	rjmp	.-52     	; 0xb64 <.L164>
 
 00000b98 <.L48>:
@@ -2796,8 +2796,8 @@ void wdt_enable(const uint8_t value)
      b9a:	1a bc       	out	0x2a, r1	; 42
 
 00000b9c <.LBE246>:
-				if (!shownValid) display_error(LD_OPEN_ERROR); /* Eop */
-     b9c:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <shownValid>
+				if (!g_shownValid) DisplayError(LD_OPEN_ERROR); /* Eop */
+     b9c:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <g_shownValid>
      ba0:	81 11       	cpse	r24, r1
      ba2:	02 c0       	rjmp	.+4      	; 0xba8 <.L85>
 
@@ -2805,10 +2805,10 @@ void wdt_enable(const uint8_t value)
      ba4:	8f e0       	ldi	r24, 0x0F	; 15
 
 00000ba6 <.L169>:
-     ba6:	a2 dc       	rcall	.-1724   	; 0x4ec <display_error>
+     ba6:	a2 dc       	rcall	.-1724   	; 0x4ec <DisplayError>
 
 00000ba8 <.L85>:
-				if (event != BUTTON_NO_PRESS) enter_control_from_fault();
+				if (event != BUTTON_NO_PRESS) EnterControlFromFault();
      ba8:	10 30       	cpi	r17, 0x00	; 0
      baa:	09 f4       	brne	.+2      	; 0xbae <L0^A+0x2>
 
@@ -2825,8 +2825,8 @@ void wdt_enable(const uint8_t value)
      bb2:	1a bc       	out	0x2a, r1	; 42
 
 00000bb4 <.LBE248>:
-				if (!shownValid) display_error(TEC_SENSOR_ERROR); /* Etn */
-     bb4:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <shownValid>
+				if (!g_shownValid) DisplayError(TEC_SENSOR_ERROR); /* Etn */
+     bb4:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <g_shownValid>
      bb8:	81 11       	cpse	r24, r1
      bba:	f6 cf       	rjmp	.-20     	; 0xba8 <.L85>
 
@@ -2843,8 +2843,8 @@ void wdt_enable(const uint8_t value)
      bc2:	1a bc       	out	0x2a, r1	; 42
 
 00000bc4 <.LBE250>:
-				if (!shownValid) display_error(TEC_OVERTEMP_ERROR); /* Eot */
-     bc4:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <shownValid>
+				if (!g_shownValid) DisplayError(TEC_OVERTEMP_ERROR); /* Eot */
+     bc4:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <g_shownValid>
      bc8:	81 11       	cpse	r24, r1
      bca:	ee cf       	rjmp	.-36     	; 0xba8 <.L85>
 
@@ -2861,8 +2861,8 @@ void wdt_enable(const uint8_t value)
      bd2:	1a bc       	out	0x2a, r1	; 42
 
 00000bd4 <.LBE252>:
-				if (!shownValid) display_error(ABNORMAL_BOOT_ERROR); /* E-- */
-     bd4:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <shownValid>
+				if (!g_shownValid) DisplayError(ABNORMAL_BOOT_ERROR); /* E-- */
+     bd4:	80 91 bd 00 	lds	r24, 0x00BD	; 0x8000bd <g_shownValid>
      bd8:	81 11       	cpse	r24, r1
      bda:	e6 cf       	rjmp	.-52     	; 0xba8 <.L85>
 
@@ -2871,18 +2871,18 @@ void wdt_enable(const uint8_t value)
      bde:	e3 cf       	rjmp	.-58     	; 0xba6 <.L169>
 
 00000be0 <.L90>:
-	tecRampTickCount = 0;
-     be0:	10 92 b5 00 	sts	0x00B5, r1	; 0x8000b5 <tecRampTickCount>
-     be4:	10 92 b6 00 	sts	0x00B6, r1	; 0x8000b6 <tecRampTickCount+0x1>
+	g_tecRampTickCount = 0;
+     be0:	10 92 b5 00 	sts	0x00B5, r1	; 0x8000b5 <g_tecRampTickCount>
+     be4:	10 92 b6 00 	sts	0x00B6, r1	; 0x8000b6 <g_tecRampTickCount+0x1>
 
 00000be8 <.Loc.661>:
-	if (rampedTecSetpoint < (int16_t)g_cfg.tecSetpoint) {
+	if (g_rampedTecSetpoint < (int16_t)g_cfg.tecSetpoint) {
      be8:	20 91 fc 00 	lds	r18, 0x00FC	; 0x8000fc <g_cfg+0x6>
      bec:	30 91 fd 00 	lds	r19, 0x00FD	; 0x8000fd <g_cfg+0x7>
 
 00000bf0 <.Loc.663>:
-     bf0:	80 91 b7 00 	lds	r24, 0x00B7	; 0x8000b7 <rampedTecSetpoint>
-     bf4:	90 91 b8 00 	lds	r25, 0x00B8	; 0x8000b8 <rampedTecSetpoint+0x1>
+     bf0:	80 91 b7 00 	lds	r24, 0x00B7	; 0x8000b7 <g_rampedTecSetpoint>
+     bf4:	90 91 b8 00 	lds	r25, 0x00B8	; 0x8000b8 <g_rampedTecSetpoint+0x1>
 
 00000bf8 <.Loc.664>:
      bf8:	82 17       	cp	r24, r18
@@ -2890,26 +2890,26 @@ void wdt_enable(const uint8_t value)
      bfc:	4c f4       	brge	.+18     	; 0xc10 <.L92>
 
 00000bfe <.Loc.665>:
-		rampedTecSetpoint = (int16_t)(rampedTecSetpoint + TEC_SETPOINT_RAMP_C_PER_TICK);
+		g_rampedTecSetpoint = (int16_t)(g_rampedTecSetpoint + TEC_SETPOINT_RAMP_C_PER_TICK);
      bfe:	01 96       	adiw	r24, 0x01	; 1
 
 00000c00 <.Loc.667>:
-		if (rampedTecSetpoint > (int16_t)g_cfg.tecSetpoint)
+		if (g_rampedTecSetpoint > (int16_t)g_cfg.tecSetpoint)
      c00:	28 17       	cp	r18, r24
      c02:	39 07       	cpc	r19, r25
 
 00000c04 <.L171>:
-		if (rampedTecSetpoint < (int16_t)g_cfg.tecSetpoint)
+		if (g_rampedTecSetpoint < (int16_t)g_cfg.tecSetpoint)
      c04:	64 f0       	brlt	.+24     	; 0xc1e <.L94>
 
 00000c06 <.Loc.670>:
-		rampedTecSetpoint = (int16_t)(rampedTecSetpoint - TEC_SETPOINT_RAMP_C_PER_TICK);
-     c06:	80 93 b7 00 	sts	0x00B7, r24	; 0x8000b7 <rampedTecSetpoint>
-     c0a:	90 93 b8 00 	sts	0x00B8, r25	; 0x8000b8 <rampedTecSetpoint+0x1>
+		g_rampedTecSetpoint = (int16_t)(g_rampedTecSetpoint - TEC_SETPOINT_RAMP_C_PER_TICK);
+     c06:	80 93 b7 00 	sts	0x00B7, r24	; 0x8000b7 <g_rampedTecSetpoint>
+     c0a:	90 93 b8 00 	sts	0x00B8, r25	; 0x8000b8 <g_rampedTecSetpoint+0x1>
      c0e:	6d ce       	rjmp	.-806    	; 0x8ea <.L91>
 
 00000c10 <.L92>:
-	} else if (rampedTecSetpoint > (int16_t)g_cfg.tecSetpoint) {
+	} else if (g_rampedTecSetpoint > (int16_t)g_cfg.tecSetpoint) {
      c10:	09 f0       	breq	.+2      	; 0xc14 <L0^A>
 
 00000c12 <L0^A>:
@@ -2919,45 +2919,45 @@ void wdt_enable(const uint8_t value)
      c14:	6a ce       	rjmp	.-812    	; 0x8ea <.L91>
 
 00000c16 <.Loc.673>:
-		rampedTecSetpoint = (int16_t)(rampedTecSetpoint - TEC_SETPOINT_RAMP_C_PER_TICK);
+		g_rampedTecSetpoint = (int16_t)(g_rampedTecSetpoint - TEC_SETPOINT_RAMP_C_PER_TICK);
      c16:	01 97       	sbiw	r24, 0x01	; 1
 
 00000c18 <.Loc.675>:
-		if (rampedTecSetpoint < (int16_t)g_cfg.tecSetpoint)
+		if (g_rampedTecSetpoint < (int16_t)g_cfg.tecSetpoint)
      c18:	82 17       	cp	r24, r18
      c1a:	93 07       	cpc	r25, r19
      c1c:	f3 cf       	rjmp	.-26     	; 0xc04 <.L171>
 
 00000c1e <.L94>:
-			rampedTecSetpoint = (int16_t)g_cfg.tecSetpoint;
-     c1e:	20 93 b7 00 	sts	0x00B7, r18	; 0x8000b7 <rampedTecSetpoint>
-     c22:	30 93 b8 00 	sts	0x00B8, r19	; 0x8000b8 <rampedTecSetpoint+0x1>
+			g_rampedTecSetpoint = (int16_t)g_cfg.tecSetpoint;
+     c1e:	20 93 b7 00 	sts	0x00B7, r18	; 0x8000b7 <g_rampedTecSetpoint>
+     c22:	30 93 b8 00 	sts	0x00B8, r19	; 0x8000b8 <g_rampedTecSetpoint+0x1>
      c26:	61 ce       	rjmp	.-830    	; 0x8ea <.L91>
 
 00000c28 <.L96>:
-	if (!tecSensorOk) { /* датчик вернулся: интегратор от прошлой жизни невалиден */
-     c28:	80 91 a7 00 	lds	r24, 0x00A7	; 0x8000a7 <tecSensorOk>
+	if (!g_tecSensorOk) { /* датчик вернулся: интегратор от прошлой жизни невалиден */
+     c28:	80 91 a7 00 	lds	r24, 0x00A7	; 0x8000a7 <g_tecSensorOk>
      c2c:	81 11       	cpse	r24, r1
      c2e:	08 c0       	rjmp	.+16     	; 0xc40 <.L98>
 
 00000c30 <.Loc.682>:
-		pid_Reset_Integrator(&pidTec);
+		pid_Reset_Integrator(&g_pidTec);
      c30:	82 ed       	ldi	r24, 0xD2	; 210
      c32:	90 e0       	ldi	r25, 0x00	; 0
      c34:	b8 d5       	rcall	.+2928   	; 0x17a6 <pid_Reset_Integrator>
 
 00000c36 <.LVL159>:
-		tecPidDiv = TEC_PID_TICK_DIV; /* посчитать PID на ближайшем тике */
+		g_tecPidDiv = TEC_PID_TICK_DIV; /* посчитать PID на ближайшем тике */
      c36:	84 e6       	ldi	r24, 0x64	; 100
-     c38:	80 93 a8 00 	sts	0x00A8, r24	; 0x8000a8 <tecPidDiv>
+     c38:	80 93 a8 00 	sts	0x00A8, r24	; 0x8000a8 <g_tecPidDiv>
 
 00000c3c <.Loc.685>:
-		tecSensorOk = 1;
-     c3c:	f0 92 a7 00 	sts	0x00A7, r15	; 0x8000a7 <tecSensorOk>
+		g_tecSensorOk = 1;
+     c3c:	f0 92 a7 00 	sts	0x00A7, r15	; 0x8000a7 <g_tecSensorOk>
 
 00000c40 <.L98>:
-	if (++tecPidDiv < TEC_PID_TICK_DIV) return;
-     c40:	80 91 a8 00 	lds	r24, 0x00A8	; 0x8000a8 <tecPidDiv>
+	if (++g_tecPidDiv < TEC_PID_TICK_DIV) return;
+     c40:	80 91 a8 00 	lds	r24, 0x00A8	; 0x8000a8 <g_tecPidDiv>
      c44:	8f 5f       	subi	r24, 0xFF	; 255
 
 00000c46 <.Loc.689>:
@@ -2968,15 +2968,15 @@ void wdt_enable(const uint8_t value)
      c4a:	5a c0       	rjmp	.+180    	; 0xd00 <.L99>
 
 00000c4c <.Loc.690>:
-	tecPidDiv = 0;
-     c4c:	10 92 a8 00 	sts	0x00A8, r1	; 0x8000a8 <tecPidDiv>
+	g_tecPidDiv = 0;
+     c4c:	10 92 a8 00 	sts	0x00A8, r1	; 0x8000a8 <g_tecPidDiv>
 
 00000c50 <.Loc.692>:
-	const int16_t setpoint = rampedTecSetpoint;
-     c50:	00 91 b7 00 	lds	r16, 0x00B7	; 0x8000b7 <rampedTecSetpoint>
+	const int16_t setpoint = g_rampedTecSetpoint;
+     c50:	00 91 b7 00 	lds	r16, 0x00B7	; 0x8000b7 <g_rampedTecSetpoint>
 
 00000c54 <.Loc.694>:
-     c54:	10 91 b8 00 	lds	r17, 0x00B8	; 0x8000b8 <rampedTecSetpoint+0x1>
+     c54:	10 91 b8 00 	lds	r17, 0x00B8	; 0x8000b8 <g_rampedTecSetpoint+0x1>
 
 00000c58 <.LVL161>:
 	const int16_t dutyMax = (int16_t)g_cfg.tecMaxDuty;
@@ -2984,9 +2984,9 @@ void wdt_enable(const uint8_t value)
      c5c:	e0 90 ff 00 	lds	r14, 0x00FF	; 0x8000ff <g_cfg+0x9>
 
 00000c60 <.LVL162>:
-	const int16_t err = (int16_t)(tecTempC - setpoint);
-     c60:	80 91 ab 00 	lds	r24, 0x00AB	; 0x8000ab <tecTempC>
-     c64:	90 91 ac 00 	lds	r25, 0x00AC	; 0x8000ac <tecTempC+0x1>
+	const int16_t err = (int16_t)(g_tecTempC - setpoint);
+     c60:	80 91 ab 00 	lds	r24, 0x00AB	; 0x8000ab <g_tecTempC>
+     c64:	90 91 ac 00 	lds	r25, 0x00AC	; 0x8000ac <g_tecTempC+0x1>
      c68:	80 1b       	sub	r24, r16
      c6a:	91 0b       	sbc	r25, r17
 
@@ -2999,22 +2999,22 @@ void wdt_enable(const uint8_t value)
      c70:	18 f0       	brcs	.+6      	; 0xc78 <.L100>
 
 00000c72 <.Loc.702>:
-		pid_Reset_Integrator(&pidTec);
+		pid_Reset_Integrator(&g_pidTec);
      c72:	82 ed       	ldi	r24, 0xD2	; 210
      c74:	90 e0       	ldi	r25, 0x00	; 0
      c76:	97 d5       	rcall	.+2862   	; 0x17a6 <pid_Reset_Integrator>
 
 00000c78 <.L100>:
-	const int32_t sumBefore = pidTec.sumError;
-     c78:	80 90 d4 00 	lds	r8, 0x00D4	; 0x8000d4 <pidTec+0x2>
-     c7c:	90 90 d5 00 	lds	r9, 0x00D5	; 0x8000d5 <pidTec+0x3>
-     c80:	a0 90 d6 00 	lds	r10, 0x00D6	; 0x8000d6 <pidTec+0x4>
-     c84:	b0 90 d7 00 	lds	r11, 0x00D7	; 0x8000d7 <pidTec+0x5>
+	const int32_t sumBefore = g_pidTec.sumError;
+     c78:	80 90 d4 00 	lds	r8, 0x00D4	; 0x8000d4 <g_pidTec+0x2>
+     c7c:	90 90 d5 00 	lds	r9, 0x00D5	; 0x8000d5 <g_pidTec+0x3>
+     c80:	a0 90 d6 00 	lds	r10, 0x00D6	; 0x8000d6 <g_pidTec+0x4>
+     c84:	b0 90 d7 00 	lds	r11, 0x00D7	; 0x8000d7 <g_pidTec+0x5>
 
 00000c88 <.LVL164>:
-	const int16_t out = pid_Controller(setpoint, tecTempC, &pidTec);
-     c88:	60 91 ab 00 	lds	r22, 0x00AB	; 0x8000ab <tecTempC>
-     c8c:	70 91 ac 00 	lds	r23, 0x00AC	; 0x8000ac <tecTempC+0x1>
+	const int16_t out = pid_Controller(setpoint, g_tecTempC, &g_pidTec);
+     c88:	60 91 ab 00 	lds	r22, 0x00AB	; 0x8000ab <g_tecTempC>
+     c8c:	70 91 ac 00 	lds	r23, 0x00AC	; 0x8000ac <g_tecTempC+0x1>
      c90:	42 ed       	ldi	r20, 0xD2	; 210
      c92:	50 e0       	ldi	r21, 0x00	; 0
      c94:	c8 01       	movw	r24, r16
@@ -3027,43 +3027,43 @@ void wdt_enable(const uint8_t value)
      c9c:	bc f4       	brge	.+46     	; 0xccc <.L101>
 
 00000c9e <.LVL166>:
-		pidTec.sumError = sumBefore;
-     c9e:	80 92 d4 00 	sts	0x00D4, r8	; 0x8000d4 <pidTec+0x2>
-     ca2:	90 92 d5 00 	sts	0x00D5, r9	; 0x8000d5 <pidTec+0x3>
-     ca6:	a0 92 d6 00 	sts	0x00D6, r10	; 0x8000d6 <pidTec+0x4>
-     caa:	b0 92 d7 00 	sts	0x00D7, r11	; 0x8000d7 <pidTec+0x5>
+		g_pidTec.sumError = sumBefore;
+     c9e:	80 92 d4 00 	sts	0x00D4, r8	; 0x8000d4 <g_pidTec+0x2>
+     ca2:	90 92 d5 00 	sts	0x00D5, r9	; 0x8000d5 <g_pidTec+0x3>
+     ca6:	a0 92 d6 00 	sts	0x00D6, r10	; 0x8000d6 <g_pidTec+0x4>
+     caa:	b0 92 d7 00 	sts	0x00D7, r11	; 0x8000d7 <g_pidTec+0x5>
 
 00000cae <.Loc.713>:
 		duty = 0;
      cae:	20 e0       	ldi	r18, 0x00	; 0
 
 00000cb0 <.L102>:
-	tec_pwm((uint8_t)duty);
+	TecPwm((uint8_t)duty);
      cb0:	82 2f       	mov	r24, r18
 
 00000cb2 <.Loc.715>:
-     cb2:	27 dc       	rcall	.-1970   	; 0x502 <tec_pwm>
+     cb2:	27 dc       	rcall	.-1970   	; 0x502 <TecPwm>
 
 00000cb4 <.L104>:
-	if (++fanPidDiv < FAN_PID_TICK_DIV) return;
-     cb4:	80 91 a6 00 	lds	r24, 0x00A6	; 0x8000a6 <fanPidDiv>
+	if (++g_fanPidDiv < FAN_PID_TICK_DIV) return;
+     cb4:	80 91 a6 00 	lds	r24, 0x00A6	; 0x8000a6 <g_fanPidDiv>
      cb8:	8f 5f       	subi	r24, 0xFF	; 255
 
 00000cba <.Loc.722>:
      cba:	84 36       	cpi	r24, 0x64	; 100
      cbc:	20 f5       	brcc	.+72     	; 0xd06 <.L106>
-     cbe:	80 93 a6 00 	sts	0x00A6, r24	; 0x8000a6 <fanPidDiv>
+     cbe:	80 93 a6 00 	sts	0x00A6, r24	; 0x8000a6 <g_fanPidDiv>
 
 00000cc2 <.L105>:
-			const uint8_t btn = encoder_button();
-     cc2:	9d db       	rcall	.-2246   	; 0x3fe <encoder_button>
+			const uint8_t btn = EncoderButton();
+     cc2:	9d db       	rcall	.-2246   	; 0x3fe <EncoderButton>
 
 00000cc4 <.LVL170>:
      cc4:	18 2f       	mov	r17, r24
 
 00000cc6 <.LVL171>:
-			encValue = encoder_scan();
-     cc6:	52 db       	rcall	.-2396   	; 0x36c <encoder_scan>
+			encValue = EncoderScan();
+     cc6:	52 db       	rcall	.-2396   	; 0x36c <EncoderScan>
 
 00000cc8 <.LVL172>:
      cc8:	e8 2e       	mov	r14, r24
@@ -3087,11 +3087,11 @@ void wdt_enable(const uint8_t value)
      cdc:	4c f4       	brge	.+18     	; 0xcf0 <.L103>
 
 00000cde <.Loc.733>:
-		pidTec.sumError = sumBefore;
-     cde:	80 92 d4 00 	sts	0x00D4, r8	; 0x8000d4 <pidTec+0x2>
-     ce2:	90 92 d5 00 	sts	0x00D5, r9	; 0x8000d5 <pidTec+0x3>
-     ce6:	a0 92 d6 00 	sts	0x00D6, r10	; 0x8000d6 <pidTec+0x4>
-     cea:	b0 92 d7 00 	sts	0x00D7, r11	; 0x8000d7 <pidTec+0x5>
+		g_pidTec.sumError = sumBefore;
+     cde:	80 92 d4 00 	sts	0x00D4, r8	; 0x8000d4 <g_pidTec+0x2>
+     ce2:	90 92 d5 00 	sts	0x00D5, r9	; 0x8000d5 <g_pidTec+0x3>
+     ce6:	a0 92 d6 00 	sts	0x00D6, r10	; 0x8000d6 <g_pidTec+0x4>
+     cea:	b0 92 d7 00 	sts	0x00D7, r11	; 0x8000d7 <g_pidTec+0x5>
      cee:	e0 cf       	rjmp	.-64     	; 0xcb0 <.L102>
 
 00000cf0 <.L103>:
@@ -3109,13 +3109,13 @@ void wdt_enable(const uint8_t value)
      cfe:	00 ce       	rjmp	.-1024   	; 0x900 <.L166>
 
 00000d00 <.L99>:
-	if (++tecPidDiv < TEC_PID_TICK_DIV) return;
-     d00:	80 93 a8 00 	sts	0x00A8, r24	; 0x8000a8 <tecPidDiv>
+	if (++g_tecPidDiv < TEC_PID_TICK_DIV) return;
+     d00:	80 93 a8 00 	sts	0x00A8, r24	; 0x8000a8 <g_tecPidDiv>
      d04:	d7 cf       	rjmp	.-82     	; 0xcb4 <.L104>
 
 00000d06 <.L106>:
-	fanPidDiv = 0;
-     d06:	10 92 a6 00 	sts	0x00A6, r1	; 0x8000a6 <fanPidDiv>
+	g_fanPidDiv = 0;
+     d06:	10 92 a6 00 	sts	0x00A6, r1	; 0x8000a6 <g_fanPidDiv>
 
 00000d0a <.Loc.748>:
 	const int16_t setpoint = (int16_t)g_cfg.fanSetpoint;
@@ -3123,9 +3123,9 @@ void wdt_enable(const uint8_t value)
      d0e:	70 91 09 01 	lds	r23, 0x0109	; 0x800109 <g_cfg+0x13>
 
 00000d12 <.LVL179>:
-	if (tecTempC < (int16_t)(setpoint - FAN_HYSTERESIS_C)) {
-     d12:	80 91 ab 00 	lds	r24, 0x00AB	; 0x8000ab <tecTempC>
-     d16:	90 91 ac 00 	lds	r25, 0x00AC	; 0x8000ac <tecTempC+0x1>
+	if (g_tecTempC < (int16_t)(setpoint - FAN_HYSTERESIS_C)) {
+     d12:	80 91 ab 00 	lds	r24, 0x00AB	; 0x8000ab <g_tecTempC>
+     d16:	90 91 ac 00 	lds	r25, 0x00AC	; 0x8000ac <g_tecTempC+0x1>
 
 00000d1a <.Loc.752>:
      d1a:	9b 01       	movw	r18, r22
@@ -3151,7 +3151,7 @@ void wdt_enable(const uint8_t value)
      d32:	11 24       	eor	r1, r1
 
 00000d34 <.LVL180>:
-	int16_t out = pid_Controller((int16_t)tecTempC, setpoint, &pidFan);
+	int16_t out = pid_Controller((int16_t)g_tecTempC, setpoint, &g_pidFan);
      d34:	40 ec       	ldi	r20, 0xC0	; 192
      d36:	50 e0       	ldi	r21, 0x00	; 0
      d38:	a7 d4       	rcall	.+2382   	; 0x1688 <pid_Controller>
@@ -3163,7 +3163,7 @@ void wdt_enable(const uint8_t value)
      d3e:	2c f0       	brlt	.+10     	; 0xd4a <.L108>
 
 00000d40 <.Loc.761>:
-		pid_Reset_Integrator(&pidFan);
+		pid_Reset_Integrator(&g_pidFan);
      d40:	80 ec       	ldi	r24, 0xC0	; 192
      d42:	90 e0       	ldi	r25, 0x00	; 0
      d44:	30 d5       	rcall	.+2656   	; 0x17a6 <pid_Reset_Integrator>
@@ -3188,17 +3188,17 @@ void wdt_enable(const uint8_t value)
      d5a:	08 2f       	mov	r16, r24
 
 00000d5c <.L109>:
-	fanDuty = (uint8_t)out;
-     d5c:	00 93 92 00 	sts	0x0092, r16	; 0x800092 <fanDuty>
+	g_fanDuty = (uint8_t)out;
+     d5c:	00 93 92 00 	sts	0x0092, r16	; 0x800092 <g_fanDuty>
      d60:	b0 cf       	rjmp	.-160    	; 0xcc2 <.L105>
 
-00000d62 <cfg_crc8.constprop.0>:
+00000d62 <Crc8.constprop.0>:
  * @brief CRC-8/MAXIM по массиву байт
  * @param p_data начало данных
  * @param p_len длина
  * @return контрольная сумма
  */
-static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len) {
+static uint8_t Crc8(const uint8_t *p_data, uint8_t p_len) {
      d62:	9c 01       	movw	r18, r24
 
 00000d64 <.LVL1>:
@@ -3307,7 +3307,7 @@ void CfgLoad(void) {
      dc6:	a1 2e       	mov	r10, r17
 
 00000dc8 <.L9>:
-		p[i] = eeprom_read_byte((const uint8_t *)(EEPROM_CFG_ADDR + i));
+		p_bytes[i] = eeprom_read_byte((const uint8_t *)(EEPROM_CFG_ADDR + i));
      dc8:	c7 01       	movw	r24, r14
      dca:	0b d6       	rcall	.+3094   	; 0x19e2 <eeprom_read_byte>
 
@@ -3331,20 +3331,20 @@ void CfgLoad(void) {
 00000de0 <.Loc.43>:
 	EepromCfg raw;
 
-	cfg_read_raw(&raw);
+	ReadRaw(&raw);
 	if (raw.magic != EEPROM_CFG_MAGIC ||
      de0:	89 81       	ldd	r24, Y+1	; 0x01
      de2:	89 3a       	cpi	r24, 0xA9	; 169
      de4:	39 f4       	brne	.+14     	; 0xdf4 <.L10>
 
 00000de6 <.Loc.46>:
-	    raw.crc != cfg_crc8((const uint8_t *)&raw,
+	    raw.crc != Crc8((const uint8_t *)&raw,
      de6:	fc 8c       	ldd	r15, Y+28	; 0x1c
 
 00000de8 <.Loc.47>:
      de8:	8b 2d       	mov	r24, r11
      dea:	9a 2d       	mov	r25, r10
-     dec:	ba df       	rcall	.-140    	; 0xd62 <cfg_crc8.constprop.0>
+     dec:	ba df       	rcall	.-140    	; 0xd62 <Crc8.constprop.0>
 
 00000dee <.LVL18>:
 	if (raw.magic != EEPROM_CFG_MAGIC ||
@@ -3466,7 +3466,7 @@ void CfgLoad(void) {
      e8a:	08 95       	ret
 
 00000e8c <.L11>:
-	g_cfg.maxLdI = cfg_clamp(raw.maxLdI, 1u, LD_MAX_CURRENT_LIMIT_MA);
+	g_cfg.maxLdI = Clamp(raw.maxLdI, 1u, LD_MAX_CURRENT_LIMIT_MA);
      e8c:	8a 81       	ldd	r24, Y+2	; 0x02
      e8e:	9b 81       	ldd	r25, Y+3	; 0x03
 
@@ -3488,12 +3488,12 @@ void CfgLoad(void) {
      e9c:	93 e0       	ldi	r25, 0x03	; 3
 
 00000e9e <.L13>:
-	g_cfg.maxLdI = cfg_clamp(raw.maxLdI, 1u, LD_MAX_CURRENT_LIMIT_MA);
+	g_cfg.maxLdI = Clamp(raw.maxLdI, 1u, LD_MAX_CURRENT_LIMIT_MA);
      e9e:	80 93 f6 00 	sts	0x00F6, r24	; 0x8000f6 <g_cfg>
      ea2:	90 93 f7 00 	sts	0x00F7, r25	; 0x8000f7 <g_cfg+0x1>
 
 00000ea6 <.Loc.97>:
-	g_cfg.maxLdV = cfg_clamp(raw.maxLdV, 1u, LD_MAX_VOLTAGE_LIMIT_MV);
+	g_cfg.maxLdV = Clamp(raw.maxLdV, 1u, LD_MAX_VOLTAGE_LIMIT_MV);
      ea6:	8c 81       	ldd	r24, Y+4	; 0x04
      ea8:	9d 81       	ldd	r25, Y+5	; 0x05
 
@@ -3517,7 +3517,7 @@ void CfgLoad(void) {
      eba:	9b e0       	ldi	r25, 0x0B	; 11
 
 00000ebc <.L15>:
-	g_cfg.maxLdV = cfg_clamp(raw.maxLdV, 1u, LD_MAX_VOLTAGE_LIMIT_MV);
+	g_cfg.maxLdV = Clamp(raw.maxLdV, 1u, LD_MAX_VOLTAGE_LIMIT_MV);
      ebc:	80 93 f8 00 	sts	0x00F8, r24	; 0x8000f8 <g_cfg+0x2>
      ec0:	90 93 f9 00 	sts	0x00F9, r25	; 0x8000f9 <g_cfg+0x3>
 
@@ -3532,7 +3532,7 @@ void CfgLoad(void) {
      ed0:	90 e0       	ldi	r25, 0x00	; 0
 
 00000ed2 <.L17>:
-	g_cfg.ldThreshold = cfg_clamp(raw.ldThreshold, 0u, 254u);
+	g_cfg.ldThreshold = Clamp(raw.ldThreshold, 0u, 254u);
      ed2:	80 93 fa 00 	sts	0x00FA, r24	; 0x8000fa <g_cfg+0x4>
      ed6:	90 93 fb 00 	sts	0x00FB, r25	; 0x8000fb <g_cfg+0x5>
 
@@ -3550,12 +3550,12 @@ void CfgLoad(void) {
      ee8:	90 e0       	ldi	r25, 0x00	; 0
 
 00000eea <.L19>:
-	g_cfg.tecSetpoint = cfg_clamp(raw.tecSetpoint, TEC_SETPOINT_LIMIT_MIN_C,
+	g_cfg.tecSetpoint = Clamp(raw.tecSetpoint, TEC_SETPOINT_LIMIT_MIN_C,
      eea:	80 93 fc 00 	sts	0x00FC, r24	; 0x8000fc <g_cfg+0x6>
      eee:	90 93 fd 00 	sts	0x00FD, r25	; 0x8000fd <g_cfg+0x7>
 
 00000ef2 <.Loc.118>:
-	g_cfg.tecMaxDuty = cfg_clamp(raw.tecMaxDuty, TEC_DUTY_LIMIT_MIN,
+	g_cfg.tecMaxDuty = Clamp(raw.tecMaxDuty, TEC_DUTY_LIMIT_MIN,
      ef2:	8a 85       	ldd	r24, Y+10	; 0x0a
      ef4:	9b 85       	ldd	r25, Y+11	; 0x0b
 
@@ -3577,7 +3577,7 @@ void CfgLoad(void) {
      f02:	90 e0       	ldi	r25, 0x00	; 0
 
 00000f04 <.L20>:
-	g_cfg.tecMaxDuty = cfg_clamp(raw.tecMaxDuty, TEC_DUTY_LIMIT_MIN,
+	g_cfg.tecMaxDuty = Clamp(raw.tecMaxDuty, TEC_DUTY_LIMIT_MIN,
      f04:	80 93 fe 00 	sts	0x00FE, r24	; 0x8000fe <g_cfg+0x8>
      f08:	90 93 ff 00 	sts	0x00FF, r25	; 0x8000ff <g_cfg+0x9>
 
@@ -3592,7 +3592,7 @@ void CfgLoad(void) {
      f18:	90 e0       	ldi	r25, 0x00	; 0
 
 00000f1a <.L23>:
-	g_cfg.tecMaxTemp = cfg_clamp(raw.tecMaxTemp, TEC_TEMP_LIMIT_MIN_C,
+	g_cfg.tecMaxTemp = Clamp(raw.tecMaxTemp, TEC_TEMP_LIMIT_MIN_C,
      f1a:	80 93 00 01 	sts	0x0100, r24	; 0x800100 <g_cfg+0xa>
      f1e:	90 93 01 01 	sts	0x0101, r25	; 0x800101 <g_cfg+0xb>
 
@@ -3606,7 +3606,7 @@ void CfgLoad(void) {
      f2c:	1f 4f       	sbci	r17, 0xFF	; 255
 
 00000f2e <.L26>:
-		(&g_cfg.ldP)[i] = cfg_clamp_pid((&raw.ldP)[i]);
+		(&g_cfg.ldP)[i] = ClampPid((&raw.ldP)[i]);
      f2e:	81 91       	ld	r24, Z+
 
 00000f30 <.LBB72>:
@@ -3616,7 +3616,7 @@ void CfgLoad(void) {
      f34:	83 e6       	ldi	r24, 0x63	; 99
 
 00000f36 <.L25>:
-		(&g_cfg.ldP)[i] = cfg_clamp_pid((&raw.ldP)[i]);
+		(&g_cfg.ldP)[i] = ClampPid((&raw.ldP)[i]);
      f36:	8d 93       	st	X+, r24
 
 00000f38 <.Loc.142>:
@@ -3636,7 +3636,7 @@ void CfgLoad(void) {
      f4a:	90 e0       	ldi	r25, 0x00	; 0
 
 00000f4c <.L28>:
-	g_cfg.fanSetpoint = cfg_clamp(raw.fanSetpoint, FAN_SETPOINT_LIMIT_MIN_C,
+	g_cfg.fanSetpoint = Clamp(raw.fanSetpoint, FAN_SETPOINT_LIMIT_MIN_C,
      f4c:	80 93 08 01 	sts	0x0108, r24	; 0x800108 <g_cfg+0x12>
      f50:	90 93 09 01 	sts	0x0109, r25	; 0x800109 <g_cfg+0x13>
 
@@ -3774,7 +3774,7 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
 
 00000fe4 <.Loc.183>:
 	EepromCfg raw;
-	const uint8_t *p = (const uint8_t *)&raw;
+	const uint8_t *p_bytes = (const uint8_t *)&raw;
 
 	raw.magic = EEPROM_CFG_MAGIC;
      fe4:	89 ea       	ldi	r24, 0xA9	; 169
@@ -3871,12 +3871,12 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
     1054:	8b 8f       	std	Y+27, r24	; 0x1b
 
 00001056 <.Loc.219>:
-	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
+	raw.crc = Crc8(p_bytes, (uint8_t)offsetof(EepromCfg, crc));
     1056:	ce 01       	movw	r24, r28
     1058:	01 96       	adiw	r24, 0x01	; 1
 
 0000105a <.LVL58>:
-    105a:	83 de       	rcall	.-762    	; 0xd62 <cfg_crc8.constprop.0>
+    105a:	83 de       	rcall	.-762    	; 0xd62 <Crc8.constprop.0>
 
 0000105c <.LVL59>:
     105c:	8c 8f       	std	Y+28, r24	; 0x1c
@@ -3889,12 +3889,12 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
     1062:	8c 01       	movw	r16, r24
 
 00001064 <.Loc.226>:
-	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
+	raw.crc = Crc8(p_bytes, (uint8_t)offsetof(EepromCfg, crc));
     1064:	e1 2c       	mov	r14, r1
     1066:	f1 2c       	mov	r15, r1
 
 00001068 <.L49>:
-		eeprom_update_byte((uint8_t *)(EEPROM_CFG_ADDR + i), p[i]);
+		eeprom_update_byte((uint8_t *)(EEPROM_CFG_ADDR + i), p_bytes[i]);
     1068:	f8 01       	movw	r30, r16
     106a:	61 91       	ld	r22, Z+
     106c:	8f 01       	movw	r16, r30
@@ -3955,14 +3955,14 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
 000010b6 <.Loc.240>:
     10b6:	08 95       	ret
 
-000010b8 <cli_putc>:
+000010b8 <PutC>:
 /**
  * @brief Добавить символ в буфер отчёта
  * @param p_c символ; при переполнении тихо отбрасывается
  */
-static void cli_putc(char p_c) {
-	if (cliLen < sizeof(cliOut)) cliOut[cliLen++] = p_c;
-    10b8:	e0 91 0d 01 	lds	r30, 0x010D	; 0x80010d <cliLen>
+static void PutC(char p_c) {
+	if (g_cliLen < sizeof(g_cliOut)) g_cliOut[g_cliLen++] = p_c;
+    10b8:	e0 91 0d 01 	lds	r30, 0x010D	; 0x80010d <g_cliLen>
 
 000010bc <.Loc.3>:
     10bc:	e0 34       	cpi	r30, 0x40	; 64
@@ -3971,7 +3971,7 @@ static void cli_putc(char p_c) {
 000010c0 <.Loc.4>:
     10c0:	9e 2f       	mov	r25, r30
     10c2:	9f 5f       	subi	r25, 0xFF	; 255
-    10c4:	90 93 0d 01 	sts	0x010D, r25	; 0x80010d <cliLen>
+    10c4:	90 93 0d 01 	sts	0x010D, r25	; 0x80010d <g_cliLen>
     10c8:	f0 e0       	ldi	r31, 0x00	; 0
 
 000010ca <.Loc.6>:
@@ -3983,13 +3983,13 @@ static void cli_putc(char p_c) {
 }
     10d0:	08 95       	ret
 
-000010d2 <cli_putu16>:
+000010d2 <PutU16>:
  * общий __udivmodhi4 (~40 Б) только ради ASCII-форматтера. Помощник
  * 16x16->32 уже слинкован кодом ПИД.
  *
  * @param p_value число
  */
-static void cli_putu16(uint16_t p_value) {
+static void PutU16(uint16_t p_value) {
     10d2:	ef 92       	push	r14
     10d4:	ff 92       	push	r15
     10d6:	1f 93       	push	r17
@@ -4067,7 +4067,7 @@ static void cli_putu16(uint16_t p_value) {
     1122:	39 f7       	brne	.-50     	; 0x10f2 <.L4>
 
 00001124 <.L5>:
-	while (n != 0u) cli_putc(digits[--n]);
+	while (n != 0u) PutC(digits[--n]);
     1124:	11 11       	cpse	r17, r1
     1126:	0b c0       	rjmp	.+22     	; 0x113e <.L6>
 
@@ -4088,7 +4088,7 @@ static void cli_putu16(uint16_t p_value) {
     113c:	08 95       	ret
 
 0000113e <.L6>:
-	while (n != 0u) cli_putc(digits[--n]);
+	while (n != 0u) PutC(digits[--n]);
     113e:	11 50       	subi	r17, 0x01	; 1
 
 00001140 <.Loc.30>:
@@ -4096,7 +4096,7 @@ static void cli_putu16(uint16_t p_value) {
     1142:	e1 0f       	add	r30, r17
     1144:	f1 1d       	adc	r31, r1
     1146:	80 81       	ld	r24, Z
-    1148:	b7 df       	rcall	.-146    	; 0x10b8 <cli_putc>
+    1148:	b7 df       	rcall	.-146    	; 0x10b8 <PutC>
 
 0000114a <.LVL11>:
     114a:	ec cf       	rjmp	.-40     	; 0x1124 <.L5>
@@ -4211,19 +4211,19 @@ void CliPoll(void) {
     11a2:	de b7       	in	r29, 0x3e	; 62
 
 000011a4 <.Loc.62>:
-	const char *line = UartLine();
+	const char *p_line = UartLine();
     11a4:	14 d2       	rcall	.+1064   	; 0x15ce <UartLine>
 
 000011a6 <.LVL22>:
     11a6:	7c 01       	movw	r14, r24
 
 000011a8 <.LVL23>:
-	const char cmd = line[0];
+	const char cmd = p_line[0];
     11a8:	fc 01       	movw	r30, r24
     11aa:	10 81       	ld	r17, Z
 
 000011ac <.LVL24>:
-	const char *arg = line + 1;
+	const char *p_arg = p_line + 1;
 	uint16_t value;
 
 	if (UartLineOverflow()) {
@@ -4234,7 +4234,7 @@ void CliPoll(void) {
     11b0:	51 f0       	breq	.+20     	; 0x11c6 <.L17>
 
 000011b2 <.Loc.71>:
-		UartSendP(cli_err);
+		UartSendP(CLI_ERR);
     11b2:	86 e3       	ldi	r24, 0x36	; 54
     11b4:	90 e0       	ldi	r25, 0x00	; 0
 
@@ -4243,7 +4243,7 @@ void CliPoll(void) {
 		default:
 			break;
 	}
-	UartSendP(cli_err);
+	UartSendP(CLI_ERR);
 }
     11b6:	0f 90       	pop	r0
     11b8:	0f 90       	pop	r0
@@ -4256,7 +4256,7 @@ void CliPoll(void) {
     11c2:	ef 90       	pop	r14
 
 000011c4 <.Loc.74>:
-				UartSendP(cli_ok);
+				UartSendP(CLI_OK);
     11c4:	0a c2       	rjmp	.+1044   	; 0x15da <UartSendP>
 
 000011c6 <.L17>:
@@ -4268,7 +4268,7 @@ void CliPoll(void) {
     11ca:	a9 c0       	rjmp	.+338    	; 0x131e <.L16>
 
 000011cc <.Loc.77>:
-	const char *arg = line + 1;
+	const char *p_arg = p_line + 1;
     11cc:	c7 01       	movw	r24, r14
     11ce:	01 96       	adiw	r24, 0x01	; 1
 
@@ -4289,215 +4289,215 @@ void CliPoll(void) {
     11e4:	09 94       	ijmp
 
 000011e6 <.L34>:
-			if (arg[0] == '\0') {
+			if (p_arg[0] == '\0') {
     11e6:	f7 01       	movw	r30, r14
     11e8:	81 81       	ldd	r24, Z+1	; 0x01
     11ea:	81 11       	cpse	r24, r1
     11ec:	84 c1       	rjmp	.+776    	; 0x14f6 <.L19>
 
 000011ee <.Loc.81>:
-				UartSendP(cli_help);
+				UartSendP(CLI_HELP);
     11ee:	84 e4       	ldi	r24, 0x44	; 68
     11f0:	90 e0       	ldi	r25, 0x00	; 0
     11f2:	e1 cf       	rjmp	.-62     	; 0x11b6 <.L90>
 
 000011f4 <.L22>:
-			if (arg[0] == '\0') {
+			if (p_arg[0] == '\0') {
     11f4:	f7 01       	movw	r30, r14
     11f6:	81 81       	ldd	r24, Z+1	; 0x01
     11f8:	81 11       	cpse	r24, r1
     11fa:	7d c1       	rjmp	.+762    	; 0x14f6 <.L19>
 
 000011fc <.Loc.84>:
-				UartSendP(cli_ver);
+				UartSendP(CLI_VER);
     11fc:	8e e3       	ldi	r24, 0x3E	; 62
     11fe:	90 e0       	ldi	r25, 0x00	; 0
     1200:	da cf       	rjmp	.-76     	; 0x11b6 <.L90>
 
 00001202 <.L25>:
-			if (arg[0] == '\0') {
+			if (p_arg[0] == '\0') {
     1202:	f7 01       	movw	r30, r14
     1204:	81 81       	ldd	r24, Z+1	; 0x01
     1206:	81 11       	cpse	r24, r1
     1208:	76 c1       	rjmp	.+748    	; 0x14f6 <.L19>
 
 0000120a <.LBB58>:
-	cliLen = 0;
-    120a:	10 92 0d 01 	sts	0x010D, r1	; 0x80010d <cliLen>
+	g_cliLen = 0;
+    120a:	10 92 0d 01 	sts	0x010D, r1	; 0x80010d <g_cliLen>
 
 0000120e <.Loc.91>:
-	cli_putc('I');
+	PutC('I');
     120e:	89 e4       	ldi	r24, 0x49	; 73
-    1210:	53 df       	rcall	.-346    	; 0x10b8 <cli_putc>
+    1210:	53 df       	rcall	.-346    	; 0x10b8 <PutC>
 
 00001212 <.LVL29>:
-	cli_putu16(deviceCb.setLdI);
-    1212:	80 91 63 00 	lds	r24, 0x0063	; 0x800063 <deviceCb+0x1>
-    1216:	90 91 64 00 	lds	r25, 0x0064	; 0x800064 <deviceCb+0x2>
-    121a:	5b df       	rcall	.-330    	; 0x10d2 <cli_putu16>
+	PutU16(g_deviceCb.setLdI);
+    1212:	80 91 63 00 	lds	r24, 0x0063	; 0x800063 <g_deviceCb+0x1>
+    1216:	90 91 64 00 	lds	r25, 0x0064	; 0x800064 <g_deviceCb+0x2>
+    121a:	5b df       	rcall	.-330    	; 0x10d2 <PutU16>
 
 0000121c <.LVL30>:
-	cli_putc(' ');
+	PutC(' ');
     121c:	80 e2       	ldi	r24, 0x20	; 32
-    121e:	4c df       	rcall	.-360    	; 0x10b8 <cli_putc>
+    121e:	4c df       	rcall	.-360    	; 0x10b8 <PutC>
 
 00001220 <.LVL31>:
-	cli_putc('C');
+	PutC('C');
     1220:	83 e4       	ldi	r24, 0x43	; 67
-    1222:	4a df       	rcall	.-364    	; 0x10b8 <cli_putc>
+    1222:	4a df       	rcall	.-364    	; 0x10b8 <PutC>
 
 00001224 <.LVL32>:
-	cli_putu16(deviceCb.currentLdI);
-    1224:	80 91 65 00 	lds	r24, 0x0065	; 0x800065 <deviceCb+0x3>
-    1228:	90 91 66 00 	lds	r25, 0x0066	; 0x800066 <deviceCb+0x4>
-    122c:	52 df       	rcall	.-348    	; 0x10d2 <cli_putu16>
+	PutU16(g_deviceCb.currentLdI);
+    1224:	80 91 65 00 	lds	r24, 0x0065	; 0x800065 <g_deviceCb+0x3>
+    1228:	90 91 66 00 	lds	r25, 0x0066	; 0x800066 <g_deviceCb+0x4>
+    122c:	52 df       	rcall	.-348    	; 0x10d2 <PutU16>
 
 0000122e <.LVL33>:
-	cli_putc(' ');
+	PutC(' ');
     122e:	80 e2       	ldi	r24, 0x20	; 32
-    1230:	43 df       	rcall	.-378    	; 0x10b8 <cli_putc>
+    1230:	43 df       	rcall	.-378    	; 0x10b8 <PutC>
 
 00001232 <.LVL34>:
-	cli_putc('V');
+	PutC('V');
     1232:	86 e5       	ldi	r24, 0x56	; 86
-    1234:	41 df       	rcall	.-382    	; 0x10b8 <cli_putc>
+    1234:	41 df       	rcall	.-382    	; 0x10b8 <PutC>
 
 00001236 <.LVL35>:
-	cli_putu16(deviceCb.currentLdV);
-    1236:	80 91 67 00 	lds	r24, 0x0067	; 0x800067 <deviceCb+0x5>
-    123a:	90 91 68 00 	lds	r25, 0x0068	; 0x800068 <deviceCb+0x6>
-    123e:	49 df       	rcall	.-366    	; 0x10d2 <cli_putu16>
+	PutU16(g_deviceCb.currentLdV);
+    1236:	80 91 67 00 	lds	r24, 0x0067	; 0x800067 <g_deviceCb+0x5>
+    123a:	90 91 68 00 	lds	r25, 0x0068	; 0x800068 <g_deviceCb+0x6>
+    123e:	49 df       	rcall	.-366    	; 0x10d2 <PutU16>
 
 00001240 <.LVL36>:
-	cli_putc(' ');
+	PutC(' ');
     1240:	80 e2       	ldi	r24, 0x20	; 32
-    1242:	3a df       	rcall	.-396    	; 0x10b8 <cli_putc>
+    1242:	3a df       	rcall	.-396    	; 0x10b8 <PutC>
 
 00001244 <.LVL37>:
-	cli_putc('D');
+	PutC('D');
     1244:	84 e4       	ldi	r24, 0x44	; 68
-    1246:	38 df       	rcall	.-400    	; 0x10b8 <cli_putc>
+    1246:	38 df       	rcall	.-400    	; 0x10b8 <PutC>
 
 00001248 <.LVL38>:
-	cli_putu16((uint16_t)OCR1AL);
+	PutU16((uint16_t)OCR1AL);
     1248:	8a b5       	in	r24, 0x2a	; 42
 
 0000124a <.Loc.103>:
     124a:	90 e0       	ldi	r25, 0x00	; 0
-    124c:	42 df       	rcall	.-380    	; 0x10d2 <cli_putu16>
+    124c:	42 df       	rcall	.-380    	; 0x10d2 <PutU16>
 
 0000124e <.LVL39>:
-	cli_putc(' ');
+	PutC(' ');
     124e:	80 e2       	ldi	r24, 0x20	; 32
-    1250:	33 df       	rcall	.-410    	; 0x10b8 <cli_putc>
+    1250:	33 df       	rcall	.-410    	; 0x10b8 <PutC>
 
 00001252 <.LVL40>:
-	cli_putc('S');
+	PutC('S');
     1252:	83 e5       	ldi	r24, 0x53	; 83
-    1254:	31 df       	rcall	.-414    	; 0x10b8 <cli_putc>
+    1254:	31 df       	rcall	.-414    	; 0x10b8 <PutC>
 
 00001256 <.LVL41>:
-	cli_putu16(deviceCb.deviceState);
-    1256:	80 91 62 00 	lds	r24, 0x0062	; 0x800062 <deviceCb>
+	PutU16(g_deviceCb.deviceState);
+    1256:	80 91 62 00 	lds	r24, 0x0062	; 0x800062 <g_deviceCb>
     125a:	90 e0       	ldi	r25, 0x00	; 0
-    125c:	3a df       	rcall	.-396    	; 0x10d2 <cli_putu16>
+    125c:	3a df       	rcall	.-396    	; 0x10d2 <PutU16>
 
 0000125e <.LVL42>:
-	cli_putc(' ');
+	PutC(' ');
     125e:	80 e2       	ldi	r24, 0x20	; 32
-    1260:	2b df       	rcall	.-426    	; 0x10b8 <cli_putc>
+    1260:	2b df       	rcall	.-426    	; 0x10b8 <PutC>
 
 00001262 <.LVL43>:
-	cli_putc('L');
+	PutC('L');
     1262:	8c e4       	ldi	r24, 0x4C	; 76
-    1264:	29 df       	rcall	.-430    	; 0x10b8 <cli_putc>
+    1264:	29 df       	rcall	.-430    	; 0x10b8 <PutC>
 
 00001266 <.LVL44>:
-	cli_putu16(deviceCb.maxLdI);
-    1266:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <deviceCb+0x7>
-    126a:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <deviceCb+0x8>
-    126e:	31 df       	rcall	.-414    	; 0x10d2 <cli_putu16>
+	PutU16(g_deviceCb.maxLdI);
+    1266:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <g_deviceCb+0x7>
+    126a:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <g_deviceCb+0x8>
+    126e:	31 df       	rcall	.-414    	; 0x10d2 <PutU16>
 
 00001270 <.LVL45>:
-	cli_putc(' ');
+	PutC(' ');
     1270:	80 e2       	ldi	r24, 0x20	; 32
-    1272:	22 df       	rcall	.-444    	; 0x10b8 <cli_putc>
+    1272:	22 df       	rcall	.-444    	; 0x10b8 <PutC>
 
 00001274 <.LVL46>:
-	cli_putu16(deviceCb.maxLdV);
-    1274:	80 91 6b 00 	lds	r24, 0x006B	; 0x80006b <deviceCb+0x9>
-    1278:	90 91 6c 00 	lds	r25, 0x006C	; 0x80006c <deviceCb+0xa>
-    127c:	2a df       	rcall	.-428    	; 0x10d2 <cli_putu16>
+	PutU16(g_deviceCb.maxLdV);
+    1274:	80 91 6b 00 	lds	r24, 0x006B	; 0x80006b <g_deviceCb+0x9>
+    1278:	90 91 6c 00 	lds	r25, 0x006C	; 0x80006c <g_deviceCb+0xa>
+    127c:	2a df       	rcall	.-428    	; 0x10d2 <PutU16>
 
 0000127e <.LVL47>:
-	cli_putc(' ');
+	PutC(' ');
     127e:	80 e2       	ldi	r24, 0x20	; 32
-    1280:	1b df       	rcall	.-458    	; 0x10b8 <cli_putc>
+    1280:	1b df       	rcall	.-458    	; 0x10b8 <PutC>
 
 00001282 <.LVL48>:
-	cli_putc('T');
+	PutC('T');
     1282:	84 e5       	ldi	r24, 0x54	; 84
-    1284:	19 df       	rcall	.-462    	; 0x10b8 <cli_putc>
+    1284:	19 df       	rcall	.-462    	; 0x10b8 <PutC>
 
 00001286 <.LVL49>:
-	cli_putu16(g_cfg.ldThreshold);
+	PutU16(g_cfg.ldThreshold);
     1286:	80 91 fa 00 	lds	r24, 0x00FA	; 0x8000fa <g_cfg+0x4>
     128a:	90 91 fb 00 	lds	r25, 0x00FB	; 0x8000fb <g_cfg+0x5>
-    128e:	21 df       	rcall	.-446    	; 0x10d2 <cli_putu16>
+    128e:	21 df       	rcall	.-446    	; 0x10d2 <PutU16>
 
 00001290 <.LVL50>:
-	cli_putc(' ');
+	PutC(' ');
     1290:	80 e2       	ldi	r24, 0x20	; 32
-    1292:	12 df       	rcall	.-476    	; 0x10b8 <cli_putc>
+    1292:	12 df       	rcall	.-476    	; 0x10b8 <PutC>
 
 00001294 <.LVL51>:
-	cli_putc('X');
+	PutC('X');
     1294:	88 e5       	ldi	r24, 0x58	; 88
-    1296:	10 df       	rcall	.-480    	; 0x10b8 <cli_putc>
+    1296:	10 df       	rcall	.-480    	; 0x10b8 <PutC>
 
 00001298 <.LVL52>:
-	cli_putu16(g_cfg.tecSetpoint);
+	PutU16(g_cfg.tecSetpoint);
     1298:	80 91 fc 00 	lds	r24, 0x00FC	; 0x8000fc <g_cfg+0x6>
     129c:	90 91 fd 00 	lds	r25, 0x00FD	; 0x8000fd <g_cfg+0x7>
-    12a0:	18 df       	rcall	.-464    	; 0x10d2 <cli_putu16>
+    12a0:	18 df       	rcall	.-464    	; 0x10d2 <PutU16>
 
 000012a2 <.LVL53>:
-	cli_putc(' ');
+	PutC(' ');
     12a2:	80 e2       	ldi	r24, 0x20	; 32
-    12a4:	09 df       	rcall	.-494    	; 0x10b8 <cli_putc>
+    12a4:	09 df       	rcall	.-494    	; 0x10b8 <PutC>
 
 000012a6 <.LVL54>:
-	cli_putc('H');
+	PutC('H');
     12a6:	88 e4       	ldi	r24, 0x48	; 72
-    12a8:	07 df       	rcall	.-498    	; 0x10b8 <cli_putc>
+    12a8:	07 df       	rcall	.-498    	; 0x10b8 <PutC>
 
 000012aa <.LVL55>:
-	cli_putu16((uint16_t)OCR1BL);
+	PutU16((uint16_t)OCR1BL);
     12aa:	88 b5       	in	r24, 0x28	; 40
 
 000012ac <.Loc.122>:
     12ac:	90 e0       	ldi	r25, 0x00	; 0
-    12ae:	11 df       	rcall	.-478    	; 0x10d2 <cli_putu16>
+    12ae:	11 df       	rcall	.-478    	; 0x10d2 <PutU16>
 
 000012b0 <.LVL56>:
-	cli_putc(' ');
+	PutC(' ');
     12b0:	80 e2       	ldi	r24, 0x20	; 32
-    12b2:	02 df       	rcall	.-508    	; 0x10b8 <cli_putc>
+    12b2:	02 df       	rcall	.-508    	; 0x10b8 <PutC>
 
 000012b4 <.LVL57>:
-	cli_putc('B');
+	PutC('B');
     12b4:	82 e4       	ldi	r24, 0x42	; 66
-    12b6:	00 df       	rcall	.-512    	; 0x10b8 <cli_putc>
+    12b6:	00 df       	rcall	.-512    	; 0x10b8 <PutC>
 
 000012b8 <.LVL58>:
-	cli_puti16(tecTempC);
-    12b8:	e0 90 ab 00 	lds	r14, 0x00AB	; 0x8000ab <tecTempC>
+	PutI16(g_tecTempC);
+    12b8:	e0 90 ab 00 	lds	r14, 0x00AB	; 0x8000ab <g_tecTempC>
 
 000012bc <.Loc.126>:
-    12bc:	f0 90 ac 00 	lds	r15, 0x00AC	; 0x8000ac <tecTempC+0x1>
+    12bc:	f0 90 ac 00 	lds	r15, 0x00AC	; 0x8000ac <g_tecTempC+0x1>
 
 000012c0 <.LBB60>:
-		cli_putu16((uint16_t)p_value);
+		PutU16((uint16_t)p_value);
     12c0:	c7 01       	movw	r24, r14
 
 000012c2 <.Loc.130>:
@@ -4506,29 +4506,29 @@ void CliPoll(void) {
     12c4:	06 c0       	rjmp	.+12     	; 0x12d2 <.L88>
 
 000012c6 <.Loc.131>:
-		cli_putc('-');
+		PutC('-');
     12c6:	8d e2       	ldi	r24, 0x2D	; 45
-    12c8:	f7 de       	rcall	.-530    	; 0x10b8 <cli_putc>
+    12c8:	f7 de       	rcall	.-530    	; 0x10b8 <PutC>
 
 000012ca <.LVL61>:
-		cli_putu16((uint16_t)(-(int32_t)p_value));
+		PutU16((uint16_t)(-(int32_t)p_value));
     12ca:	88 27       	eor	r24, r24
     12cc:	99 27       	eor	r25, r25
     12ce:	8e 19       	sub	r24, r14
     12d0:	9f 09       	sbc	r25, r15
 
 000012d2 <.L88>:
-		cli_putu16((uint16_t)p_value);
-    12d2:	ff de       	rcall	.-514    	; 0x10d2 <cli_putu16>
+		PutU16((uint16_t)p_value);
+    12d2:	ff de       	rcall	.-514    	; 0x10d2 <PutU16>
 
 000012d4 <.LBE60>:
-	cli_putc('\n');
+	PutC('\n');
     12d4:	8a e0       	ldi	r24, 0x0A	; 10
-    12d6:	f0 de       	rcall	.-544    	; 0x10b8 <cli_putc>
+    12d6:	f0 de       	rcall	.-544    	; 0x10b8 <PutC>
 
 000012d8 <.LVL63>:
-	UartSendBuf((const uint8_t *)cliOut, cliLen);
-    12d8:	60 91 0d 01 	lds	r22, 0x010D	; 0x80010d <cliLen>
+	UartSendBuf((const uint8_t *)g_cliOut, g_cliLen);
+    12d8:	60 91 0d 01 	lds	r22, 0x010D	; 0x80010d <g_cliLen>
     12dc:	8e e0       	ldi	r24, 0x0E	; 14
     12de:	91 e0       	ldi	r25, 0x01	; 1
 
@@ -4545,11 +4545,11 @@ void CliPoll(void) {
     12ec:	ef 90       	pop	r14
 
 000012ee <.Loc.139>:
-	UartSendBuf((const uint8_t *)cliOut, cliLen);
+	UartSendBuf((const uint8_t *)g_cliOut, g_cliLen);
     12ee:	82 c1       	rjmp	.+772    	; 0x15f4 <UartSendBuf>
 
 000012f0 <.L24>:
-			if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(p_arg, &value) &&
     12f0:	be 01       	movw	r22, r28
     12f2:	6f 5f       	subi	r22, 0xFF	; 255
     12f4:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4563,7 +4563,7 @@ void CliPoll(void) {
     12fc:	fc c0       	rjmp	.+504    	; 0x14f6 <.L19>
 
 000012fe <.Loc.144>:
-			    cli_in_range(value, 1u, LD_ENC_MAX_MA)) {
+			    InRange(value, 1u, LD_ENC_MAX_MA)) {
     12fe:	89 81       	ldd	r24, Y+1	; 0x01
     1300:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4580,17 +4580,17 @@ void CliPoll(void) {
     130e:	f3 c0       	rjmp	.+486    	; 0x14f6 <.L19>
 
 00001310 <.LBE64>:
-				deviceCb.setLdI = value; /* рампа смягчит ступень */
-    1310:	80 93 63 00 	sts	0x0063, r24	; 0x800063 <deviceCb+0x1>
-    1314:	90 93 64 00 	sts	0x0064, r25	; 0x800064 <deviceCb+0x2>
+				g_deviceCb.setLdI = value; /* рампа смягчит ступень */
+    1310:	80 93 63 00 	sts	0x0063, r24	; 0x800063 <g_deviceCb+0x1>
+    1314:	90 93 64 00 	sts	0x0064, r25	; 0x800064 <g_deviceCb+0x2>
 
 00001318 <.L91>:
-				UartSendP(cli_ok);
+				UartSendP(CLI_OK);
     1318:	8a e3       	ldi	r24, 0x3A	; 58
     131a:	90 e0       	ldi	r25, 0x00	; 0
 
 0000131c <.L89>:
-	UartSendP(cli_err);
+	UartSendP(CLI_ERR);
     131c:	5e d1       	rcall	.+700    	; 0x15da <UartSendP>
 
 0000131e <.L16>:
@@ -4605,7 +4605,7 @@ void CliPoll(void) {
     132c:	08 95       	ret
 
 0000132e <.L28>:
-			if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(p_arg, &value) &&
     132e:	be 01       	movw	r22, r28
     1330:	6f 5f       	subi	r22, 0xFF	; 255
     1332:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4619,7 +4619,7 @@ void CliPoll(void) {
     133a:	dd c0       	rjmp	.+442    	; 0x14f6 <.L19>
 
 0000133c <.Loc.158>:
-			    cli_in_range(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
+			    InRange(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
     133c:	89 81       	ldd	r24, Y+1	; 0x01
     133e:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4636,25 +4636,25 @@ void CliPoll(void) {
     134c:	d4 c0       	rjmp	.+424    	; 0x14f6 <.L19>
 
 0000134e <.LBE67>:
-				deviceCb.maxLdI = value;
-    134e:	80 93 69 00 	sts	0x0069, r24	; 0x800069 <deviceCb+0x7>
-    1352:	90 93 6a 00 	sts	0x006A, r25	; 0x80006a <deviceCb+0x8>
+				g_deviceCb.maxLdI = value;
+    134e:	80 93 69 00 	sts	0x0069, r24	; 0x800069 <g_deviceCb+0x7>
+    1352:	90 93 6a 00 	sts	0x006A, r25	; 0x80006a <g_deviceCb+0x8>
 
 00001356 <.Loc.165>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-    1356:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <deviceCb+0x9>
-    135a:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <deviceCb+0xa>
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+    1356:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <g_deviceCb+0x9>
+    135a:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <g_deviceCb+0xa>
 
 0000135e <.L92>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
     135e:	2e de       	rcall	.-932    	; 0xfbc <CfgSave>
 
 00001360 <.LVL76>:
-				UartSendP(cli_ok);
+				UartSendP(CLI_OK);
     1360:	db cf       	rjmp	.-74     	; 0x1318 <.L91>
 
 00001362 <.L27>:
-			if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(p_arg, &value) &&
     1362:	be 01       	movw	r22, r28
     1364:	6f 5f       	subi	r22, 0xFF	; 255
     1366:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4668,7 +4668,7 @@ void CliPoll(void) {
     136e:	c3 c0       	rjmp	.+390    	; 0x14f6 <.L19>
 
 00001370 <.Loc.171>:
-			    cli_in_range(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
+			    InRange(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
     1370:	69 81       	ldd	r22, Y+1	; 0x01
     1372:	7a 81       	ldd	r23, Y+2	; 0x02
 
@@ -4684,18 +4684,18 @@ void CliPoll(void) {
     137e:	bb c0       	rjmp	.+374    	; 0x14f6 <.L19>
 
 00001380 <.LBE69>:
-				deviceCb.maxLdV = value;
-    1380:	60 93 6b 00 	sts	0x006B, r22	; 0x80006b <deviceCb+0x9>
-    1384:	70 93 6c 00 	sts	0x006C, r23	; 0x80006c <deviceCb+0xa>
+				g_deviceCb.maxLdV = value;
+    1380:	60 93 6b 00 	sts	0x006B, r22	; 0x80006b <g_deviceCb+0x9>
+    1384:	70 93 6c 00 	sts	0x006C, r23	; 0x80006c <g_deviceCb+0xa>
 
 00001388 <.L94>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-    1388:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <deviceCb+0x7>
-    138c:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <deviceCb+0x8>
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+    1388:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <g_deviceCb+0x7>
+    138c:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <g_deviceCb+0x8>
     1390:	e6 cf       	rjmp	.-52     	; 0x135e <.L92>
 
 00001392 <.L23>:
-			if (AsciiToU16(arg, &value) && cli_in_range(value, 0u, 254u)) {
+			if (AsciiToU16(p_arg, &value) && InRange(value, 0u, 254u)) {
     1392:	be 01       	movw	r22, r28
     1394:	6f 5f       	subi	r22, 0xFF	; 255
     1396:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4727,13 +4727,13 @@ void CliPoll(void) {
     13b0:	90 93 fb 00 	sts	0x00FB, r25	; 0x8000fb <g_cfg+0x5>
 
 000013b4 <.L93>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-    13b4:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <deviceCb+0x9>
-    13b8:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <deviceCb+0xa>
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+    13b4:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <g_deviceCb+0x9>
+    13b8:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <g_deviceCb+0xa>
     13bc:	e5 cf       	rjmp	.-54     	; 0x1388 <.L94>
 
 000013be <.L32>:
-			if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(p_arg, &value) &&
     13be:	be 01       	movw	r22, r28
     13c0:	6f 5f       	subi	r22, 0xFF	; 255
     13c2:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4747,7 +4747,7 @@ void CliPoll(void) {
     13ca:	95 c0       	rjmp	.+298    	; 0x14f6 <.L19>
 
 000013cc <.Loc.195>:
-			    cli_in_range(value, TEC_SETPOINT_LIMIT_MIN_C,
+			    InRange(value, TEC_SETPOINT_LIMIT_MIN_C,
     13cc:	89 81       	ldd	r24, Y+1	; 0x01
     13ce:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4769,11 +4769,11 @@ void CliPoll(void) {
     13e2:	90 93 fd 00 	sts	0x00FD, r25	; 0x8000fd <g_cfg+0x7>
 
 000013e6 <.Loc.202>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
     13e6:	e6 cf       	rjmp	.-52     	; 0x13b4 <.L93>
 
 000013e8 <.L26>:
-			if (arg[0] == '\0') {
+			if (p_arg[0] == '\0') {
     13e8:	f7 01       	movw	r30, r14
     13ea:	81 81       	ldd	r24, Z+1	; 0x01
     13ec:	81 11       	cpse	r24, r1
@@ -4784,13 +4784,13 @@ void CliPoll(void) {
     13f0:	30 d9       	rcall	.-3488   	; 0x652 <EditModeToggle>
 
 000013f2 <.LVL91>:
-				UartSendP(cli_ok);
+				UartSendP(CLI_OK);
     13f2:	8a e3       	ldi	r24, 0x3A	; 58
     13f4:	90 e0       	ldi	r25, 0x00	; 0
     13f6:	df ce       	rjmp	.-578    	; 0x11b6 <.L90>
 
 000013f8 <.L29>:
-			if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(p_arg, &value) &&
     13f8:	be 01       	movw	r22, r28
     13fa:	6f 5f       	subi	r22, 0xFF	; 255
     13fc:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4804,7 +4804,7 @@ void CliPoll(void) {
     1404:	78 c0       	rjmp	.+240    	; 0x14f6 <.L19>
 
 00001406 <.Loc.210>:
-			    cli_in_range(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
+			    InRange(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
     1406:	89 81       	ldd	r24, Y+1	; 0x01
     1408:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4826,11 +4826,11 @@ void CliPoll(void) {
     141c:	90 93 ff 00 	sts	0x00FF, r25	; 0x8000ff <g_cfg+0x9>
 
 00001420 <.Loc.217>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
     1420:	c9 cf       	rjmp	.-110    	; 0x13b4 <.L93>
 
 00001422 <.L30>:
-			if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(p_arg, &value) &&
     1422:	be 01       	movw	r22, r28
     1424:	6f 5f       	subi	r22, 0xFF	; 255
     1426:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4844,7 +4844,7 @@ void CliPoll(void) {
     142e:	63 c0       	rjmp	.+198    	; 0x14f6 <.L19>
 
 00001430 <.Loc.221>:
-			    cli_in_range(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
+			    InRange(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
     1430:	89 81       	ldd	r24, Y+1	; 0x01
     1432:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4866,7 +4866,7 @@ void CliPoll(void) {
     1446:	90 93 01 01 	sts	0x0101, r25	; 0x800101 <g_cfg+0xb>
 
 0000144a <.Loc.228>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
     144a:	b4 cf       	rjmp	.-152    	; 0x13b4 <.L93>
 
 0000144c <.L31>:
@@ -4889,7 +4889,7 @@ void CliPoll(void) {
     145a:	f1 2c       	mov	r15, r1
 
 0000145c <.L37>:
-			if (AsciiToU16(arg, &value) && cli_in_range(value, lo, hi)) {
+			if (AsciiToU16(p_arg, &value) && InRange(value, lo, hi)) {
     145c:	be 01       	movw	r22, r28
     145e:	6f 5f       	subi	r22, 0xFF	; 255
     1460:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4936,11 +4936,11 @@ void CliPoll(void) {
     148a:	80 93 0a 01 	sts	0x010A, r24	; 0x80010a <g_cfg+0x14>
 
 0000148e <.Loc.250>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
     148e:	92 cf       	rjmp	.-220    	; 0x13b4 <.L93>
 
 00001490 <.L33>:
-			if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(p_arg, &value) &&
     1490:	be 01       	movw	r22, r28
     1492:	6f 5f       	subi	r22, 0xFF	; 255
     1494:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4951,7 +4951,7 @@ void CliPoll(void) {
     149a:	69 f1       	breq	.+90     	; 0x14f6 <.L19>
 
 0000149c <.Loc.255>:
-			    cli_in_range(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
+			    InRange(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
     149c:	89 81       	ldd	r24, Y+1	; 0x01
     149e:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4979,7 +4979,7 @@ void CliPoll(void) {
     14b6:	11 54       	subi	r17, 0x41	; 65
 
 000014b8 <.L41>:
-			if (AsciiToU16(arg, &value) && value <= PID_LIMIT) {
+			if (AsciiToU16(p_arg, &value) && value <= PID_LIMIT) {
     14b8:	be 01       	movw	r22, r28
     14ba:	6f 5f       	subi	r22, 0xFF	; 255
     14bc:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -5011,11 +5011,11 @@ void CliPoll(void) {
     14d6:	80 83       	st	Z, r24
 
 000014d8 <.Loc.276>:
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-    14d8:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <deviceCb+0x9>
-    14dc:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <deviceCb+0xa>
-    14e0:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <deviceCb+0x7>
-    14e4:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <deviceCb+0x8>
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+    14d8:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <g_deviceCb+0x9>
+    14dc:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <g_deviceCb+0xa>
+    14e0:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <g_deviceCb+0x7>
+    14e4:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <g_deviceCb+0x8>
     14e8:	69 dd       	rcall	.-1326   	; 0xfbc <CfgSave>
 
 000014ea <.LVL110>:
@@ -5037,20 +5037,20 @@ void CliPoll(void) {
     14f4:	e1 cf       	rjmp	.-62     	; 0x14b8 <.L41>
 
 000014f6 <.L19>:
-	UartSendP(cli_err);
+	UartSendP(CLI_ERR);
     14f6:	86 e3       	ldi	r24, 0x36	; 54
     14f8:	90 e0       	ldi	r25, 0x00	; 0
     14fa:	10 cf       	rjmp	.-480    	; 0x131c <.L89>
 
-000014fc <uart_put>:
+000014fc <Put>:
  * main, ~1 мс на байт при 9600 — приемлемая блокировка.
  *
  * @param p_byte байт для передачи
  */
-static void uart_put(uint8_t p_byte) {
+static void Put(uint8_t p_byte) {
 	while (!(UCSRA & _BV(UDRE))) {
     14fc:	5d 9b       	sbis	0x0b, 5	; 11
-    14fe:	fe cf       	rjmp	.-4      	; 0x14fc <uart_put>
+    14fe:	fe cf       	rjmp	.-4      	; 0x14fc <Put>
 
 00001500 <.Loc.3>:
 	}
@@ -5099,24 +5099,24 @@ ISR(USART_RXC_vect) {
     1522:	9c b1       	in	r25, 0x0c	; 12
 
 00001524 <.LVL1>:
-	const uint8_t next = (uint8_t)((uartHead + 1u) & UART_RX_RING_MASK);
-    1524:	80 91 6b 01 	lds	r24, 0x016B	; 0x80016b <uartHead>
+	const uint8_t next = (uint8_t)((g_uartHead + 1u) & UART_RX_RING_MASK);
+    1524:	80 91 6b 01 	lds	r24, 0x016B	; 0x80016b <g_uartHead>
     1528:	8f 5f       	subi	r24, 0xFF	; 255
 
 0000152a <.Loc.21>:
     152a:	8f 71       	andi	r24, 0x1F	; 31
 
 0000152c <.LVL2>:
-	if (next == uartTail) return; /* full: младший байт отбрасываем */
-    152c:	20 91 6a 01 	lds	r18, 0x016A	; 0x80016a <uartTail>
+	if (next == g_uartTail) return; /* full: младший байт отбрасываем */
+    152c:	20 91 6a 01 	lds	r18, 0x016A	; 0x80016a <g_uartTail>
 
 00001530 <.Loc.24>:
     1530:	28 17       	cp	r18, r24
     1532:	41 f0       	breq	.+16     	; 0x1544 <.L6>
 
 00001534 <.Loc.25>:
-	uartRing[uartHead] = c;
-    1534:	e0 91 6b 01 	lds	r30, 0x016B	; 0x80016b <uartHead>
+	g_uartRing[g_uartHead] = c;
+    1534:	e0 91 6b 01 	lds	r30, 0x016B	; 0x80016b <g_uartHead>
     1538:	f0 e0       	ldi	r31, 0x00	; 0
 
 0000153a <.Loc.27>:
@@ -5125,8 +5125,8 @@ ISR(USART_RXC_vect) {
     153e:	90 83       	st	Z, r25
 
 00001540 <.Loc.28>:
-	uartHead = next;
-    1540:	80 93 6b 01 	sts	0x016B, r24	; 0x80016b <uartHead>
+	g_uartHead = next;
+    1540:	80 93 6b 01 	sts	0x016B, r24	; 0x80016b <g_uartHead>
 
 00001544 <.L6>:
 }
@@ -5144,9 +5144,9 @@ ISR(USART_RXC_vect) {
     1552:	18 95       	reti
 
 00001554 <UartRxPending>:
-	return (uint8_t)(uartHead != uartTail);
-    1554:	20 91 6b 01 	lds	r18, 0x016B	; 0x80016b <uartHead>
-    1558:	90 91 6a 01 	lds	r25, 0x016A	; 0x80016a <uartTail>
+	return (uint8_t)(g_uartHead != g_uartTail);
+    1554:	20 91 6b 01 	lds	r18, 0x016B	; 0x80016b <g_uartHead>
+    1558:	90 91 6a 01 	lds	r25, 0x016A	; 0x80016a <g_uartTail>
     155c:	81 e0       	ldi	r24, 0x01	; 1
     155e:	29 13       	cpse	r18, r25
     1560:	01 c0       	rjmp	.+2      	; 0x1564 <.L9>
@@ -5157,24 +5157,24 @@ ISR(USART_RXC_vect) {
     1564:	08 95       	ret
 
 00001566 <UartPollLine>:
-	while (uart_pop(&c)) {
-    1566:	e0 91 50 01 	lds	r30, 0x0150	; 0x800150 <uartLineLen>
-    156a:	90 91 4f 01 	lds	r25, 0x014F	; 0x80014f <uartLineOverflow>
+	while (Pop(&c)) {
+    1566:	e0 91 50 01 	lds	r30, 0x0150	; 0x800150 <g_uartLineLen>
+    156a:	90 91 4f 01 	lds	r25, 0x014F	; 0x80014f <g_uartLineOverflow>
 
 0000156e <.L11>:
-	const uint8_t tail = uartTail;
-    156e:	80 91 6a 01 	lds	r24, 0x016A	; 0x80016a <uartTail>
+	const uint8_t tail = g_uartTail;
+    156e:	80 91 6a 01 	lds	r24, 0x016A	; 0x80016a <g_uartTail>
 
 00001572 <.LVL6>:
-	if (tail == uartHead) return 0;
-    1572:	20 91 6b 01 	lds	r18, 0x016B	; 0x80016b <uartHead>
+	if (tail == g_uartHead) return 0;
+    1572:	20 91 6b 01 	lds	r18, 0x016B	; 0x80016b <g_uartHead>
 
 00001576 <.Loc.46>:
     1576:	82 17       	cp	r24, r18
     1578:	21 f1       	breq	.+72     	; 0x15c2 <.L15>
 
 0000157a <.Loc.47>:
-	*p_byte = uartRing[tail];
+	*p_byte = g_uartRing[tail];
     157a:	a8 2f       	mov	r26, r24
     157c:	b0 e0       	ldi	r27, 0x00	; 0
     157e:	a4 59       	subi	r26, 0x94	; 148
@@ -5182,14 +5182,14 @@ ISR(USART_RXC_vect) {
     1582:	2c 91       	ld	r18, X
 
 00001584 <.LVL7>:
-	uartTail = (uint8_t)((tail + 1u) & UART_RX_RING_MASK);
+	g_uartTail = (uint8_t)((tail + 1u) & UART_RX_RING_MASK);
     1584:	8f 5f       	subi	r24, 0xFF	; 255
 
 00001586 <.Loc.51>:
     1586:	8f 71       	andi	r24, 0x1F	; 31
 
 00001588 <.Loc.52>:
-    1588:	80 93 6a 01 	sts	0x016A, r24	; 0x80016a <uartTail>
+    1588:	80 93 6a 01 	sts	0x016A, r24	; 0x80016a <g_uartTail>
 
 0000158c <.LBE4>:
 		if (c == '\r') continue; /* CRLF от терминала: CR игнорируем */
@@ -5202,7 +5202,7 @@ ISR(USART_RXC_vect) {
     1592:	61 f4       	brne	.+24     	; 0x15ac <.L12>
 
 00001594 <.Loc.59>:
-			uartLine[uartLineLen] = '\0';
+			g_uartLine[g_uartLineLen] = '\0';
     1594:	f0 e0       	ldi	r31, 0x00	; 0
 
 00001596 <.Loc.61>:
@@ -5211,16 +5211,16 @@ ISR(USART_RXC_vect) {
     159a:	10 82       	st	Z, r1
 
 0000159c <.Loc.62>:
-			uartLastOverflow = uartLineOverflow;
-    159c:	90 93 4e 01 	sts	0x014E, r25	; 0x80014e <uartLastOverflow>
+			g_uartLastOverflow = g_uartLineOverflow;
+    159c:	90 93 4e 01 	sts	0x014E, r25	; 0x80014e <g_uartLastOverflow>
 
 000015a0 <.Loc.64>:
-			uartLineLen = 0;
-    15a0:	10 92 50 01 	sts	0x0150, r1	; 0x800150 <uartLineLen>
+			g_uartLineLen = 0;
+    15a0:	10 92 50 01 	sts	0x0150, r1	; 0x800150 <g_uartLineLen>
 
 000015a4 <.Loc.66>:
-			uartLineOverflow = 0;
-    15a4:	10 92 4f 01 	sts	0x014F, r1	; 0x80014f <uartLineOverflow>
+			g_uartLineOverflow = 0;
+    15a4:	10 92 4f 01 	sts	0x014F, r1	; 0x80014f <g_uartLineOverflow>
 
 000015a8 <.Loc.68>:
 			return 1;
@@ -5228,12 +5228,12 @@ ISR(USART_RXC_vect) {
     15aa:	08 95       	ret
 
 000015ac <.L12>:
-		if (uartLineLen < UART_LINE_MAX) {
+		if (g_uartLineLen < UART_LINE_MAX) {
     15ac:	e8 31       	cpi	r30, 0x18	; 24
     15ae:	38 f4       	brcc	.+14     	; 0x15be <.L17>
 
 000015b0 <.Loc.72>:
-			uartLine[uartLineLen++] = (char)c;
+			g_uartLine[g_uartLineLen++] = (char)c;
     15b0:	ae 2f       	mov	r26, r30
     15b2:	b0 e0       	ldi	r27, 0x00	; 0
 
@@ -5247,13 +5247,13 @@ ISR(USART_RXC_vect) {
     15bc:	d8 cf       	rjmp	.-80     	; 0x156e <.L11>
 
 000015be <.L17>:
-			uartLineOverflow = 1; /* лишние байты до '\n' отбрасываем */
+			g_uartLineOverflow = 1; /* лишние байты до '\n' отбрасываем */
     15be:	91 e0       	ldi	r25, 0x01	; 1
     15c0:	d6 cf       	rjmp	.-84     	; 0x156e <.L11>
 
 000015c2 <.L15>:
-    15c2:	90 93 4f 01 	sts	0x014F, r25	; 0x80014f <uartLineOverflow>
-    15c6:	e0 93 50 01 	sts	0x0150, r30	; 0x800150 <uartLineLen>
+    15c2:	90 93 4f 01 	sts	0x014F, r25	; 0x80014f <g_uartLineOverflow>
+    15c6:	e0 93 50 01 	sts	0x0150, r30	; 0x800150 <g_uartLineLen>
 
 000015ca <.Loc.78>:
 	return 0;
@@ -5271,7 +5271,7 @@ ISR(USART_RXC_vect) {
 
 000015d4 <UartLineOverflow>:
 }
-    15d4:	80 91 4e 01 	lds	r24, 0x014E	; 0x80014e <uartLastOverflow>
+    15d4:	80 91 4e 01 	lds	r24, 0x014E	; 0x80014e <g_uartLastOverflow>
     15d8:	08 95       	ret
 
 000015da <UartSendP>:
@@ -5288,7 +5288,7 @@ void UartSendP(const char *p_str) {
 000015e0 <.L28>:
 	char c;
 
-	while ((c = (char)pgm_read_byte(p_str++)) != '\0') uart_put((uint8_t)c);
+	while ((c = (char)pgm_read_byte(p_str++)) != '\0') Put((uint8_t)c);
     15e0:	fe 01       	movw	r30, r28
     15e2:	84 91       	lpm	r24, Z
 
@@ -5305,11 +5305,11 @@ void UartSendP(const char *p_str) {
     15ec:	08 95       	ret
 
 000015ee <.L29>:
-	while ((c = (char)pgm_read_byte(p_str++)) != '\0') uart_put((uint8_t)c);
+	while ((c = (char)pgm_read_byte(p_str++)) != '\0') Put((uint8_t)c);
     15ee:	21 96       	adiw	r28, 0x01	; 1
 
 000015f0 <.Loc.109>:
-    15f0:	85 df       	rcall	.-246    	; 0x14fc <uart_put>
+    15f0:	85 df       	rcall	.-246    	; 0x14fc <Put>
 
 000015f2 <.LVL25>:
     15f2:	f6 cf       	rjmp	.-20     	; 0x15e0 <.L28>
@@ -5326,7 +5326,7 @@ void UartSendBuf(const uint8_t *p_buf, uint8_t p_len) {
     15fa:	16 2f       	mov	r17, r22
 
 000015fc <.L31>:
-	while (p_len--) uart_put(*p_buf++);
+	while (p_len--) Put(*p_buf++);
     15fc:	11 11       	cpse	r17, r1
     15fe:	04 c0       	rjmp	.+8      	; 0x1608 <.L32>
 
@@ -5340,7 +5340,7 @@ void UartSendBuf(const uint8_t *p_buf, uint8_t p_len) {
     1606:	08 95       	ret
 
 00001608 <.L32>:
-	while (p_len--) uart_put(*p_buf++);
+	while (p_len--) Put(*p_buf++);
     1608:	11 50       	subi	r17, 0x01	; 1
 
 0000160a <.Loc.120>:
@@ -5350,7 +5350,7 @@ void UartSendBuf(const uint8_t *p_buf, uint8_t p_len) {
     160c:	89 91       	ld	r24, Y+
 
 0000160e <.Loc.123>:
-    160e:	76 df       	rcall	.-276    	; 0x14fc <uart_put>
+    160e:	76 df       	rcall	.-276    	; 0x14fc <Put>
 
 00001610 <.LVL33>:
     1610:	ce 01       	movw	r24, r28
@@ -5758,14 +5758,14 @@ void pid_Reset_Integrator(pidData_t *pid_st) {
 }
     17b0:	08 95       	ret
 
-000017b2 <seg_isr>:
+000017b2 <SegIsr>:
  * PORTB маскируется только ~CC2_CC3_MASK: PB1 (ШИМ ЛД) и подтяжки
  * PB3..PB5 должны пережить каждый шаг (иначе паразитная подсветка).
  * PORTC маскируется ~SEG_LOW_MASK, чтобы не трогать входы АЦП PC0..PC3.
  */
-void seg_isr(void) {
-	uint8_t d = segDigit;
-    17b2:	80 91 8c 01 	lds	r24, 0x018C	; 0x80018c <segDigit>
+void SegIsr(void) {
+	uint8_t d = g_segDigit;
+    17b2:	80 91 8c 01 	lds	r24, 0x018C	; 0x80018c <g_segDigit>
 
 000017b6 <.LVL0>:
 	uint8_t pb = (uint8_t)(LCD_PORT_2 & (uint8_t)~CC2_CC3_MASK); /* cathodes off */
@@ -5793,14 +5793,14 @@ void seg_isr(void) {
 
 000017c4 <.LBB11>:
 
-	uint8_t segments = digit(SCR_D[d]);
+	uint8_t segments = Digit(g_scrD[d]);
     17c4:	e8 2f       	mov	r30, r24
     17c6:	f0 e0       	ldi	r31, 0x00	; 0
     17c8:	e3 57       	subi	r30, 0x73	; 115
     17ca:	fe 4f       	sbci	r31, 0xFE	; 254
 
 000017cc <.Loc.20>:
-	return pgm_read_byte(&digits[d]);
+	return pgm_read_byte(&DIGITS[d]);
     17cc:	e0 81       	ld	r30, Z
     17ce:	f0 e0       	ldi	r31, 0x00	; 0
     17d0:	e3 59       	subi	r30, 0x93	; 147
@@ -5864,8 +5864,8 @@ void seg_isr(void) {
 
 000017fc <.L4>:
 	if (d >= SCR_SIZE) d = 0;
-	segDigit = d;
-    17fc:	80 93 8c 01 	sts	0x018C, r24	; 0x80018c <segDigit>
+	g_segDigit = d;
+    17fc:	80 93 8c 01 	sts	0x018C, r24	; 0x80018c <g_segDigit>
 
 00001800 <.Loc.44>:
 }
@@ -5898,13 +5898,13 @@ void seg_isr(void) {
     1812:	d8 f7       	brcc	.-10     	; 0x180a <.L10>
     1814:	f3 cf       	rjmp	.-26     	; 0x17fc <.L4>
 
-00001816 <utoa_fast_div>:
- * display_out). Завершающий '\0' не пишется — это не строка, а кадр.
+00001816 <DisplayUtoaFastDiv>:
+ * DisplayOut). Завершающий '\0' не пишется — это не строка, а кадр.
  *
- * value — число, buffer — буфер минимум на SCR_SIZE байт (пишется с
+ * value — число, p_buffer — буфер минимум на SCR_SIZE байт (пишется с
  * конца); возврат — указатель на первый записанный глиф.
  */
-char *utoa_fast_div(uint32_t value, char *buffer) {
+char *DisplayUtoaFastDiv(uint32_t value, char *p_buffer) {
     1816:	8f 92       	push	r8
     1818:	9f 92       	push	r9
     181a:	af 92       	push	r10
@@ -5921,7 +5921,7 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
 
 00001830 <.LVL14>:
 	uint8_t i = 0;
-	buffer += SCR_SIZE;
+	p_buffer += SCR_SIZE;
     1830:	da 01       	movw	r26, r20
     1832:	13 96       	adiw	r26, 0x03	; 3
 
@@ -6055,8 +6055,8 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
 000018c4 <.L12>:
 	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
 	while (i < SCR_SIZE) {
-		struct divmod10_t res = divmodu10(value);
-		*--buffer = res.rem;
+		struct DisplayDivMod10 res = DivMod10(value);
+		*--p_buffer = res.rem;
     18c4:	9e 93       	st	-X, r25
 
 000018c6 <.LBE18>:
@@ -6072,7 +6072,7 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
 		value = res.quot;
 		i++;
 	}
-	return buffer;
+	return p_buffer;
 }
     18ce:	cf 01       	movw	r24, r30
     18d0:	1f 91       	pop	r17
@@ -6089,7 +6089,7 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
     18e2:	8f 90       	pop	r8
     18e4:	08 95       	ret
 
-000018e6 <display_error_code>:
+000018e6 <DisplayErrorCode>:
 		case LD_OPEN_ERROR: /* E o p */
 			glyph[1] = DISP_GLYPH_O;
 			glyph[2] = DISP_GLYPH_P;
@@ -6161,15 +6161,15 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
     1910:	f8 94       	cli
 
 00001912 <.LBB24>:
-		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = glyph[i];
+		for (uint8_t i = 0; i < SCR_SIZE; i++) g_scrD[i] = glyph[i];
     1912:	3a e0       	ldi	r19, 0x0A	; 10
-    1914:	30 93 8d 01 	sts	0x018D, r19	; 0x80018d <SCR_D>
+    1914:	30 93 8d 01 	sts	0x018D, r19	; 0x80018d <g_scrD>
 
 00001918 <.Loc.133>:
-    1918:	90 93 8e 01 	sts	0x018E, r25	; 0x80018e <SCR_D+0x1>
+    1918:	90 93 8e 01 	sts	0x018E, r25	; 0x80018e <g_scrD+0x1>
 
 0000191c <.Loc.137>:
-    191c:	80 93 8f 01 	sts	0x018F, r24	; 0x80018f <SCR_D+0x2>
+    191c:	80 93 8f 01 	sts	0x018F, r24	; 0x80018f <g_scrD+0x2>
 
 00001920 <.LBB25>:
     SREG = *__s;
@@ -6493,7 +6493,7 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
     1a16:	ff cf       	rjmp	.-2      	; 0x1a16 <__stop_program>
 
 00001a18 <.L45>:
-    1a18:	18 c7       	rjmp	.+3632   	; 0x284a <.Ldebug_info0+0xa6>
+    1a18:	18 c7       	rjmp	.+3632   	; 0x284a <.Ldebug_info0+0xab>
     1a1a:	20 c8       	rjmp	.-4032   	; 0xa5c <.L52>
     1a1c:	67 c8       	rjmp	.-3890   	; 0xaec <.L51>
     1a1e:	8e c8       	rjmp	.-3812   	; 0xb3c <.L50>

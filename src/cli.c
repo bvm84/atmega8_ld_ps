@@ -7,13 +7,13 @@
  *   V        версия прошивки: "v" FW_VERSION "\n" (FW_VERSION из CFLAGS)
  *   R        CSV-статус: I(set) C(cur) V(mV) D(duty) S(state) L(maxI) (maxV)
  *            T(thr) X(tecSet) H(tecDuty) B(tecTemp)
- *   S<mA>    уставка ЛД 1..999 (deviceCb.setLdI, смягчается рампой)
+ *   S<mA>    уставка ЛД 1..999 (g_deviceCb.setLdI, смягчается рампой)
  *   M<mA>    лимит тока 1..1023 + CfgSave
  *   N<mV>    лимит напряжения 1..3000 + CfgSave
  *   T<mA>    пороговый ток 0..254 в конфиг + CfgSave
  *   G<C>     уставка TEC 5..60 + CfgSave (режим правки не трогает; энкодер
  *            в TEC правит ту же цель live, без сохранения)
- *   O        переключить editMode ЛД/TEC (эквивалент длинного нажатия)
+ *   O        переключить g_editMode ЛД/TEC (эквивалент длинного нажатия)
  *   K<duty>  кламп ШИМ TEC 1..255 + CfgSave
  *   J<C>     порог перегрева ЛД 30..80 + CfgSave
  *   F<C>     уставка вентилятора 20..60 + CfgSave
@@ -34,10 +34,10 @@
 #include "uart.h"
 #include "cli.h"
 
-/** deviceCb живёт в main.c (не static, чтобы CLI видел уставку/лимиты). */
-extern device_cb deviceCb;
+/** g_deviceCb живёт в main.c (не static, чтобы CLI видел уставку/лимиты). */
+extern DeviceCb g_deviceCb;
 /** Температура NTC1 из main.c (°C, может быть отрицательной) для поля B отчёта. */
-extern int16_t tecTempC;
+extern int16_t g_tecTempC;
 /** Переключение режима правки из main.c (общая реализация с длинным нажатием). */
 extern void EditModeToggle(void);
 /** Пересчёт ПИД обеих петель из g_cfg (main.c), вызывается после правки коэффициентов. */
@@ -48,10 +48,10 @@ extern void PidApply(void);
  * и чисел, поэтому отдельных строк там нет. */
 /** @cond CLI_PROGMEM_STRINGS */
 /* Строка справки (команда ?), ответ на V, OK и ER — данные, не API. */
-static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n";
-static const char cli_ver[] PROGMEM = "v" FW_VERSION "\n";
-static const char cli_ok[] PROGMEM = "OK\n";
-static const char cli_err[] PROGMEM = "ER\n";
+static const char CLI_HELP[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n";
+static const char CLI_VER[] PROGMEM = "v" FW_VERSION "\n";
+static const char CLI_OK[] PROGMEM = "OK\n";
+static const char CLI_ERR[] PROGMEM = "ER\n";
 /** @endcond */
 
 /* За границы железа: S 999, M 1023, N 3000 — всё максимум 4 цифры,
@@ -59,17 +59,17 @@ static const char cli_err[] PROGMEM = "ER\n";
 #define CLI_DIGITS_MAX 4u /**< Максимум цифр в аргументе команды. */
 
 /* 64 B: самый длинный отчёт R ~55 символов, есть запас под будущие поля.
- * cli_putc() ограничивает запись sizeof(cliOut), поэтому переполнение
+ * PutC() ограничивает запись sizeof(g_cliOut), поэтому переполнение
  * безопасно усекается. */
-static char cliOut[64]; /**< Буфер сборки CSV-отчёта. */
-static uint8_t cliLen; /**< Текущая длина cliOut. */
+static char g_cliOut[64]; /**< Буфер сборки CSV-отчёта. */
+static uint8_t g_cliLen; /**< Текущая длина g_cliOut. */
 
 /**
  * @brief Добавить символ в буфер отчёта
  * @param p_c символ; при переполнении тихо отбрасывается
  */
-static void cli_putc(char p_c) {
-	if (cliLen < sizeof(cliOut)) cliOut[cliLen++] = p_c;
+static void PutC(char p_c) {
+	if (g_cliLen < sizeof(g_cliOut)) g_cliOut[g_cliLen++] = p_c;
 }
 
 /**
@@ -81,7 +81,7 @@ static void cli_putc(char p_c) {
  *
  * @param p_value число
  */
-static void cli_putu16(uint16_t p_value) {
+static void PutU16(uint16_t p_value) {
 	char digits[5];
 	uint8_t n = 0;
 
@@ -93,7 +93,7 @@ static void cli_putu16(uint16_t p_value) {
 		digits[n++] = (char)('0' + (p_value - q * 10u));
 		p_value = q;
 	} while (p_value != 0u);
-	while (n != 0u) cli_putc(digits[--n]);
+	while (n != 0u) PutC(digits[--n]);
 }
 
 /**
@@ -103,12 +103,12 @@ static void cli_putu16(uint16_t p_value) {
  *
  * @param p_value число
  */
-static void cli_puti16(int16_t p_value) {
+static void PutI16(int16_t p_value) {
 	if (p_value < 0) {
-		cli_putc('-');
-		cli_putu16((uint16_t)(-(int32_t)p_value));
+		PutC('-');
+		PutU16((uint16_t)(-(int32_t)p_value));
 	} else {
-		cli_putu16((uint16_t)p_value);
+		PutU16((uint16_t)p_value);
 	}
 }
 
@@ -141,44 +141,44 @@ static uint8_t AsciiToU16(const char *p_str, uint16_t *p_out) {
 /**
  * @brief Собрать и отправить CSV-отчёт по команде R
  *
- * Отчёт собирается из одиночных символов и чисел в cliOut, затем уходит
+ * Отчёт собирается из одиночных символов и чисел в g_cliOut, затем уходит
  * одним UartSendBuf.
  */
 static void CliReport(void) {
-	cliLen = 0;
-	cli_putc('I');
-	cli_putu16(deviceCb.setLdI);
-	cli_putc(' ');
-	cli_putc('C');
-	cli_putu16(deviceCb.currentLdI);
-	cli_putc(' ');
-	cli_putc('V');
-	cli_putu16(deviceCb.currentLdV);
-	cli_putc(' ');
-	cli_putc('D');
-	cli_putu16((uint16_t)OCR1AL);
-	cli_putc(' ');
-	cli_putc('S');
-	cli_putu16(deviceCb.deviceState);
-	cli_putc(' ');
-	cli_putc('L');
-	cli_putu16(deviceCb.maxLdI);
-	cli_putc(' ');
-	cli_putu16(deviceCb.maxLdV);
-	cli_putc(' ');
-	cli_putc('T');
-	cli_putu16(g_cfg.ldThreshold);
-	cli_putc(' ');
-	cli_putc('X');
-	cli_putu16(g_cfg.tecSetpoint);
-	cli_putc(' ');
-	cli_putc('H');
-	cli_putu16((uint16_t)OCR1BL);
-	cli_putc(' ');
-	cli_putc('B');
-	cli_puti16(tecTempC);
-	cli_putc('\n');
-	UartSendBuf((const uint8_t *)cliOut, cliLen);
+	g_cliLen = 0;
+	PutC('I');
+	PutU16(g_deviceCb.setLdI);
+	PutC(' ');
+	PutC('C');
+	PutU16(g_deviceCb.currentLdI);
+	PutC(' ');
+	PutC('V');
+	PutU16(g_deviceCb.currentLdV);
+	PutC(' ');
+	PutC('D');
+	PutU16((uint16_t)OCR1AL);
+	PutC(' ');
+	PutC('S');
+	PutU16(g_deviceCb.deviceState);
+	PutC(' ');
+	PutC('L');
+	PutU16(g_deviceCb.maxLdI);
+	PutC(' ');
+	PutU16(g_deviceCb.maxLdV);
+	PutC(' ');
+	PutC('T');
+	PutU16(g_cfg.ldThreshold);
+	PutC(' ');
+	PutC('X');
+	PutU16(g_cfg.tecSetpoint);
+	PutC(' ');
+	PutC('H');
+	PutU16((uint16_t)OCR1BL);
+	PutC(' ');
+	PutC('B');
+	PutI16(g_tecTempC);
+	PutC('\n');
+	UartSendBuf((const uint8_t *)g_cliOut, g_cliLen);
 }
 
 /**
@@ -188,7 +188,7 @@ static void CliReport(void) {
  * @param p_max верхняя граница
  * @return 1, если p_min <= p_value <= p_max
  */
-static uint8_t cli_in_range(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
+static uint8_t InRange(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
 	return (uint8_t)(p_value >= p_min && p_value <= p_max);
 }
 
@@ -199,106 +199,106 @@ static uint8_t cli_in_range(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
  * OK / ER / справка / CSV-отчёт; пустая строка — молчание.
  */
 void CliPoll(void) {
-	const char *line = UartLine();
-	const char cmd = line[0];
-	const char *arg = line + 1;
+	const char *p_line = UartLine();
+	const char cmd = p_line[0];
+	const char *p_arg = p_line + 1;
 	uint16_t value;
 
 	if (UartLineOverflow()) {
-		UartSendP(cli_err);
+		UartSendP(CLI_ERR);
 		return;
 	}
 	if (cmd == '\0') return; /* пустая строка: тишина */
 
 	switch (cmd) {
 		case '?':
-			if (arg[0] == '\0') {
-				UartSendP(cli_help);
+			if (p_arg[0] == '\0') {
+				UartSendP(CLI_HELP);
 				return;
 			}
 			break;
 		case 'V':
-			if (arg[0] == '\0') {
-				UartSendP(cli_ver);
+			if (p_arg[0] == '\0') {
+				UartSendP(CLI_VER);
 				return;
 			}
 			break;
 		case 'R':
-			if (arg[0] == '\0') {
+			if (p_arg[0] == '\0') {
 				CliReport();
 				return;
 			}
 			break;
 		case 'S':
-			if (AsciiToU16(arg, &value) &&
-			    cli_in_range(value, 1u, LD_ENC_MAX_MA)) {
-				deviceCb.setLdI = value; /* рампа смягчит ступень */
-				UartSendP(cli_ok);
+			if (AsciiToU16(p_arg, &value) &&
+			    InRange(value, 1u, LD_ENC_MAX_MA)) {
+				g_deviceCb.setLdI = value; /* рампа смягчит ступень */
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
 		case 'M':
-			if (AsciiToU16(arg, &value) &&
-			    cli_in_range(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
-				deviceCb.maxLdI = value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-				UartSendP(cli_ok);
+			if (AsciiToU16(p_arg, &value) &&
+			    InRange(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
+				g_deviceCb.maxLdI = value;
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
 		case 'N':
-			if (AsciiToU16(arg, &value) &&
-			    cli_in_range(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
-				deviceCb.maxLdV = value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-				UartSendP(cli_ok);
+			if (AsciiToU16(p_arg, &value) &&
+			    InRange(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
+				g_deviceCb.maxLdV = value;
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
 		case 'T':
-			if (AsciiToU16(arg, &value) && cli_in_range(value, 0u, 254u)) {
+			if (AsciiToU16(p_arg, &value) && InRange(value, 0u, 254u)) {
 				g_cfg.ldThreshold = value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-				UartSendP(cli_ok);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
 		case 'G':
 			/* Явная команда пользователя: в отличие от live-правки энкодером
 		 * (без CfgSave), G сразу сохраняет уставку, чтобы она пережила
-		 * reset. editMode не меняется — TEC-петля читает g_cfg каждый тик
+		 * reset. g_editMode не меняется — TEC-петля читает g_cfg каждый тик
 		 * (slew в main.c). */
-			if (AsciiToU16(arg, &value) &&
-			    cli_in_range(value, TEC_SETPOINT_LIMIT_MIN_C,
-					 TEC_SETPOINT_LIMIT_MAX_C)) {
+			if (AsciiToU16(p_arg, &value) &&
+			    InRange(value, TEC_SETPOINT_LIMIT_MIN_C,
+				    TEC_SETPOINT_LIMIT_MAX_C)) {
 				g_cfg.tecSetpoint = value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-				UartSendP(cli_ok);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
 		case 'O':
-			if (arg[0] == '\0') {
+			if (p_arg[0] == '\0') {
 				EditModeToggle();
-				UartSendP(cli_ok);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
 		case 'K':
-			if (AsciiToU16(arg, &value) &&
-			    cli_in_range(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
+			if (AsciiToU16(p_arg, &value) &&
+			    InRange(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
 				g_cfg.tecMaxDuty = value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-				UartSendP(cli_ok);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
 		case 'J':
-			if (AsciiToU16(arg, &value) &&
-			    cli_in_range(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
+			if (AsciiToU16(p_arg, &value) &&
+			    InRange(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
 				g_cfg.tecMaxTemp = value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-				UartSendP(cli_ok);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
@@ -310,13 +310,13 @@ void CliPoll(void) {
 							 : FAN_DUTY_LIMIT_MIN;
 			const uint16_t hi = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MAX_C
 							 : FAN_DUTY_LIMIT_MAX;
-			if (AsciiToU16(arg, &value) && cli_in_range(value, lo, hi)) {
+			if (AsciiToU16(p_arg, &value) && InRange(value, lo, hi)) {
 				if (cmd == 'F')
 					g_cfg.fanSetpoint = value;
 				else
 					g_cfg.fanMinDuty = (uint8_t)value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-				UartSendP(cli_ok);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
@@ -324,11 +324,11 @@ void CliPoll(void) {
 		case 'E':
 			/* Шаг энкодера: мА на детент в режиме ЛД, сохраняется и
 		 * применяется на следующем щелчке (сброс live-состояния не нужен). */
-			if (AsciiToU16(arg, &value) &&
-			    cli_in_range(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
+			if (AsciiToU16(p_arg, &value) &&
+			    InRange(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
 				g_cfg.encStepMa = (uint8_t)value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-				UartSendP(cli_ok);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
@@ -349,11 +349,11 @@ void CliPoll(void) {
 				idx = (uint8_t)(cmd - 'A');
 			else
 				idx = (uint8_t)(3u + ((cmd - 'U') >> 1));
-			if (AsciiToU16(arg, &value) && value <= PID_LIMIT) {
+			if (AsciiToU16(p_arg, &value) && value <= PID_LIMIT) {
 				*(&g_cfg.ldP + idx) = (int8_t)value;
-				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(g_deviceCb.maxLdI, g_deviceCb.maxLdV);
 				PidApply();
-				UartSendP(cli_ok);
+				UartSendP(CLI_OK);
 				return;
 			}
 			break;
@@ -361,5 +361,5 @@ void CliPoll(void) {
 		default:
 			break;
 	}
-	UartSendP(cli_err);
+	UartSendP(CLI_ERR);
 }

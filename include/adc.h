@@ -10,29 +10,29 @@
 #define ADC_MAX 1024 /**< Полная шкала 10-битного АЦП. */
 
 /** Снимок усреднённых значений по каналам в «сырых» counts. */
-typedef struct adc_cb {
+typedef struct AdcCb {
 	uint16_t adcLdI; /**< Канал 0: ток ЛД. */
 	uint16_t adcLdV; /**< Канал 1: напряжение ЛД. */
 	uint16_t adcTecTemp; /**< Канал 2: NTC1 (температура). */
 	uint16_t adcTecI; /**< Канал 3: бывший NTC2/выход ШИМ вентилятора, мусор. */
-} adc_cb;
+} AdcCb;
 
 /**
  * @brief Запустить непрерывную цепочку по 4 каналам
  *
  * ADC-ISR сам перезапускает ADSC.
  */
-void adc_init(void);
+void AdcInit(void);
 /**
  * @brief Забрать готовый пакет усреднения (неблокирующе)
- * @param out приёмник снимка
+ * @param p_out приёмник снимка
  * @return 1, если опубликован новый пакет за 32 прохода
  */
-uint8_t adc_poll(adc_cb *out);
+uint8_t AdcPoll(AdcCb *p_out);
 /**
  * @brief Проверить готовность пакета без потребления (гейт сна)
  * @return 1, если пакет опубликован и ещё не забран
  */
-uint8_t adc_pending(void);
+uint8_t AdcPending(void);
 
 #endif

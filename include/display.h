@@ -7,7 +7,7 @@
 
 #include "board.h"
 //Тип семисегментного индикатора
-#define common_anode 0 /**< 1 — общий анод, 0 — общий катод. */
+#define COMMON_ANODE 0 /**< 1 — общий анод, 0 — общий катод. */
 //Маска транзисторов катодов на PORTB
 #define CC2_CC3_MASK 0xC0 /**< PB6/PB7 — катоды CA2/CA3. */
 //Количество цифр в индикаторе
@@ -19,15 +19,15 @@
 #define LCD_PORT_C PORTC /**< Сегменты d,e на PC4/PC5. */
 #define SEG_LOW_MASK 0x30 /**< PC4/PC5: младшие сегменты d,e. */
 /** Результат быстрого деления: частное и остаток. */
-struct divmod10_t {
+struct DisplayDivMod10 {
 	uint32_t quot; /**< Частное. */
 	uint8_t rem; /**< Остаток 0..9. */
 };
-/* SCR_D[] хранит ИНДЕКСЫ глифов таблицы PROGMEM в src/display.c: 0..9 —
- * цифры (пишет utoa_fast_div), 10.. — мнемоника ошибок E/o/c/V/p/t/n.
+/* g_scrD[] хранит ИНДЕКСЫ глифов таблицы PROGMEM в src/display.c: 0..9 —
+ * цифры (пишет DisplayUtoaFastDiv), 10.. — мнемоника ошибок E/o/c/V/p/t/n.
  * ISR Timer0 превращает индекс в маску сегментов. */
-/** Индексы специальных глифов в таблице digits[] (после цифр 0..9). */
-enum {
+/** Индексы специальных глифов в таблице DIGITS[] (после цифр 0..9). */
+enum DisplayGlyph {
 	DISP_GLYPH_E = 10, /**< 'E'. */
 	DISP_GLYPH_O, /**< строчная 'o'. */
 	DISP_GLYPH_C, /**< строчная 'c'. */
@@ -41,18 +41,18 @@ enum {
 /**
  * @brief Один шаг мультиплекса (вызывается из ISR Timer0, 1 кГц на разряд)
  */
-void seg_isr(void);
+void SegIsr(void);
 /**
  * @brief Перевести число в глифы индикатора
  * @param value число
- * @param buffer буфер минимум на SCR_SIZE байт
+ * @param p_buffer буфер минимум на SCR_SIZE байт
  * @return указатель на первый записанный глиф
  */
-char *utoa_fast_div(uint32_t value, char *buffer);
+char *DisplayUtoaFastDiv(uint32_t value, char *p_buffer);
 /**
  * @brief Показать мнемонику ошибки (Eoc/Evo/Eop/Etn/Eot/E--)
  * @param deviceState состояние автомата
  */
-void display_error_code(uint8_t deviceState);
+void DisplayErrorCode(uint8_t deviceState);
 
 #endif

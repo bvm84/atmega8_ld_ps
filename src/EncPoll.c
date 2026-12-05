@@ -5,32 +5,32 @@
  * Энкодер читается по уровню линий A/B с фильтром устойчивости
  * (ENC_FILTER_SAMPLES идентичных выборок на пин), декодируется
  * классической таблицей четверть-шагов в счётчик 1..254. Кнопка
- * обрабатывается через st_millis(): дребезг, короткое и длинное нажатие.
+ * обрабатывается через StMillis(): дребезг, короткое и длинное нажатие.
  * Модуль не блокирует главный цикл и не теряет фронты.
  */
 #include "board.h"
 /* Реализация agree-mask ниже — только случай N=2; ручка в board.h и код
  * должны совпадать (для N>2 нужны отдельные счётчики на пин). */
 #if ENC_FILTER_SAMPLES != 2u
-#error "encoder_scan implements the 2-sample persistence filter only"
+#error "EncoderScan implements the 2-sample persistence filter only"
 #endif
 /** Текущее положение ручки, 1..254; сдвигается на подтверждённый детент. */
-static uint8_t EncoderValue = 1;
+static uint8_t g_encoderValue = 1;
 
 /* Таблица переходов квадратурного декодера: индекс =
  * (предыдущий уровень A/B << 2) | текущий уровень, bit0 = B (PB3),
  * bit1 = A (PB4). Значение — четверть-шаг: +1/-1 или 0. */
-const int8_t EncState[] PROGMEM = { /**< Таблица четверть-шагов квадратурного декодера. */
-	0, 1, -1, 0,
-	-1, 0, 0, 1,
-	1, 0, 0, -1,
-	0, -1, 1, 0
+const int8_t ENC_STATE[] PROGMEM = { /**< Таблица четверть-шагов квадратурного декодера. */
+				     0, 1, -1, 0,
+				     -1, 0, 0, 1,
+				     1, 0, 0, -1,
+				     0, -1, 1, 0
 };
 
 /**
  * @brief Опросить энкодер и вернуть новое положение
  *
- * Фильтр устойчивости на пин: encoder_scan вызывается из суперцикла ~1 кГц
+ * Фильтр устойчивости на пин: EncoderScan вызывается из суперцикла ~1 кГц
  * (такт управления доминирует в проходе), поэтому одна выборка ~1.1 мс, а
  * целевые 1-2 мс фильтра — это 2 выборки, не 8-16. Бит уровня принимается
  * только после ENC_FILTER_SAMPLES одинаковых выборок подряд, поэтому глитч
@@ -52,7 +52,7 @@ const int8_t EncState[] PROGMEM = { /**< Таблица четверть-шаг�
  *
  * @return положение 1..254 (растёт при вращении вправо)
  */
-uint8_t encoder_scan(void) {
+uint8_t EncoderScan(void) {
 	static uint8_t prevLevel;
 	static int8_t quarter;
 	static uint8_t stableLevel;
@@ -69,20 +69,20 @@ uint8_t encoder_scan(void) {
 	stableLevel = (uint8_t)((stableLevel & (uint8_t)~agree) | (raw & agree));
 	rawPrev = raw;
 
-	const int8_t delta = (int8_t)pgm_read_byte(&(EncState[(prevLevel << 2) | stableLevel]));
+	const int8_t delta = (int8_t)pgm_read_byte(&(ENC_STATE[(prevLevel << 2) | stableLevel]));
 
 	prevLevel = stableLevel;
 	if (delta) {
 		quarter = (int8_t)(quarter + delta);
 		if (quarter >= 4) {
 			quarter = (int8_t)(quarter - 4);
-			if (EncoderValue < 254) EncoderValue++;
+			if (g_encoderValue < 254) g_encoderValue++;
 		} else if (quarter <= -4) {
 			quarter = (int8_t)(quarter + 4);
-			if (EncoderValue > 1) EncoderValue--;
+			if (g_encoderValue > 1) g_encoderValue--;
 		}
 	}
-	return EncoderValue;
+	return g_encoderValue;
 }
 /*
  * Принудительно задать положение энкодера.
@@ -93,13 +93,13 @@ uint8_t encoder_scan(void) {
  *
  * p_value — желаемое положение, клемпится в 1..254.
  */
-void encoder_set(uint8_t p_value) {
+void EncoderSet(uint8_t p_value) {
 	if (p_value < 1) p_value = 1;
 	if (p_value > 254) p_value = 254;
-	EncoderValue = p_value;
+	g_encoderValue = p_value;
 }
 /**
- * @brief Неблокирующая кнопка с антидребезгом на st_millis()
+ * @brief Неблокирующая кнопка с антидребезгом на StMillis()
  *
  * Нажатый уровень (0) принимается, только когда продержался
  * BUTTON_DEBOUNCE_MS; событие выдаётся один раз, на отпускании, и
@@ -109,13 +109,13 @@ void encoder_set(uint8_t p_value) {
  *
  * @return BUTTON_NO_PRESS / BUTTON_SHORT_PRESS / BUTTON_LONG_PRESS
  */
-uint8_t encoder_button(void) {
+uint8_t EncoderButton(void) {
 	static uint8_t rawPrev = 0;
 	static uint8_t stableDown = 0;
 	static uint32_t rawChangeMs = 0;
 	static uint32_t pressStartMs = 0;
 
-	const uint32_t now = st_millis();
+	const uint32_t now = StMillis();
 	const uint8_t raw = ((PIN(ENCBUT_PORT) & (_BV(ENCBUT_PIN))) == 0) ? 1u : 0u;
 
 	if (raw != rawPrev) {

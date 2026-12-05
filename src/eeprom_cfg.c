@@ -26,7 +26,7 @@ EepromCfgData g_cfg;
  * @param p_len длина
  * @return контрольная сумма
  */
-static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len) {
+static uint8_t Crc8(const uint8_t *p_data, uint8_t p_len) {
 	uint8_t crc = 0;
 
 	while (p_len--) {
@@ -46,11 +46,11 @@ static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len) {
  *
  * @param p_raw приёмник сырой записи
  */
-static void cfg_read_raw(EepromCfg *p_raw) {
-	uint8_t *p = (uint8_t *)p_raw;
+static void ReadRaw(EepromCfg *p_raw) {
+	uint8_t *p_bytes = (uint8_t *)p_raw;
 
 	for (uint8_t i = 0; i < sizeof(*p_raw); i++)
-		p[i] = eeprom_read_byte((const uint8_t *)(EEPROM_CFG_ADDR + i));
+		p_bytes[i] = eeprom_read_byte((const uint8_t *)(EEPROM_CFG_ADDR + i));
 }
 
 /**
@@ -65,7 +65,7 @@ static void cfg_read_raw(EepromCfg *p_raw) {
  * @param p_max верхняя граница
  * @return значение в пределах [p_min, p_max]
  */
-static uint16_t cfg_clamp(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
+static uint16_t Clamp(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
 	if (p_value < p_min) return p_min;
 	if (p_value > p_max) return p_max;
 	return p_value;
@@ -80,7 +80,7 @@ static uint16_t cfg_clamp(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
  * @param p_value значение из EEPROM
  * @return значение в пределах 0..PID_LIMIT
  */
-static int8_t cfg_clamp_pid(int8_t p_value) {
+static int8_t ClampPid(int8_t p_value) {
 	if (p_value < 0) return 0;
 	if (p_value > PID_LIMIT) return PID_LIMIT;
 	return p_value;
@@ -92,7 +92,7 @@ static int8_t cfg_clamp_pid(int8_t p_value) {
  * Используется, когда запись в EEPROM отсутствует или не прошла
  * magic/CRC-проверку.
  */
-static void cfg_defaults(void) {
+static void Defaults(void) {
 	g_cfg.maxLdI = LD_MAX_CURRENT_MA;
 	g_cfg.maxLdV = LD_MAX_VOLTAGE_MV;
 	g_cfg.ldThreshold = 0;
@@ -121,34 +121,34 @@ static void cfg_defaults(void) {
 void CfgLoad(void) {
 	EepromCfg raw;
 
-	cfg_read_raw(&raw);
+	ReadRaw(&raw);
 	if (raw.magic != EEPROM_CFG_MAGIC ||
-	    raw.crc != cfg_crc8((const uint8_t *)&raw,
-				(uint8_t)offsetof(EepromCfg, crc))) {
-		cfg_defaults();
+	    raw.crc != Crc8((const uint8_t *)&raw,
+			    (uint8_t)offsetof(EepromCfg, crc))) {
+		Defaults();
 		return;
 	}
 
-	g_cfg.maxLdI = cfg_clamp(raw.maxLdI, 1u, LD_MAX_CURRENT_LIMIT_MA);
-	g_cfg.maxLdV = cfg_clamp(raw.maxLdV, 1u, LD_MAX_VOLTAGE_LIMIT_MV);
+	g_cfg.maxLdI = Clamp(raw.maxLdI, 1u, LD_MAX_CURRENT_LIMIT_MA);
+	g_cfg.maxLdV = Clamp(raw.maxLdV, 1u, LD_MAX_VOLTAGE_LIMIT_MV);
 	/* У порога пока нет аппаратного предела (резерв, 0..254 мА). */
-	g_cfg.ldThreshold = cfg_clamp(raw.ldThreshold, 0u, 254u);
-	g_cfg.tecSetpoint = cfg_clamp(raw.tecSetpoint, TEC_SETPOINT_LIMIT_MIN_C,
-				      TEC_SETPOINT_LIMIT_MAX_C);
-	g_cfg.tecMaxDuty = cfg_clamp(raw.tecMaxDuty, TEC_DUTY_LIMIT_MIN,
-				     TEC_DUTY_LIMIT_MAX);
-	g_cfg.tecMaxTemp = cfg_clamp(raw.tecMaxTemp, TEC_TEMP_LIMIT_MIN_C,
-				     TEC_TEMP_LIMIT_MAX_C);
+	g_cfg.ldThreshold = Clamp(raw.ldThreshold, 0u, 254u);
+	g_cfg.tecSetpoint = Clamp(raw.tecSetpoint, TEC_SETPOINT_LIMIT_MIN_C,
+				  TEC_SETPOINT_LIMIT_MAX_C);
+	g_cfg.tecMaxDuty = Clamp(raw.tecMaxDuty, TEC_DUTY_LIMIT_MIN,
+				 TEC_DUTY_LIMIT_MAX);
+	g_cfg.tecMaxTemp = Clamp(raw.tecMaxTemp, TEC_TEMP_LIMIT_MIN_C,
+				 TEC_TEMP_LIMIT_MAX_C);
 	/* Коэффициенты ПИД в EEPROM — int8, клемпятся все шесть одним циклом
 	 * (цикл короче шести развёрнутых последовательностей min/max). */
 	for (uint8_t i = 0; i < 6; i++)
-		(&g_cfg.ldP)[i] = cfg_clamp_pid((&raw.ldP)[i]);
+		(&g_cfg.ldP)[i] = ClampPid((&raw.ldP)[i]);
 	/* Поля вентилятора (v4). Уставка намеренно независима от TEC:
 	 * fanSetpoint > tecSetpoint — только рекомендация (см. board.h). */
-	g_cfg.fanSetpoint = cfg_clamp(raw.fanSetpoint, FAN_SETPOINT_LIMIT_MIN_C,
-				      FAN_SETPOINT_LIMIT_MAX_C);
+	g_cfg.fanSetpoint = Clamp(raw.fanSetpoint, FAN_SETPOINT_LIMIT_MIN_C,
+				  FAN_SETPOINT_LIMIT_MAX_C);
 	/* fanMinDuty — 8-битное поле: клемпим в 8-битной арифметике
-	 * (cfg_clamp работает с 16 битами). */
+	 * (Clamp работает с 16 битами). */
 	uint8_t minDuty = raw.fanMinDuty;
 	if (minDuty < FAN_DUTY_LIMIT_MIN)
 		minDuty = FAN_DUTY_LIMIT_MIN;
@@ -176,7 +176,7 @@ void CfgLoad(void) {
  */
 void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
 	EepromCfg raw;
-	const uint8_t *p = (const uint8_t *)&raw;
+	const uint8_t *p_bytes = (const uint8_t *)&raw;
 
 	raw.magic = EEPROM_CFG_MAGIC;
 	raw.maxLdI = maxLdI;
@@ -194,10 +194,10 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
 	raw.reserved3 = 0;
 	raw.reserved4 = 0;
 	raw.encStepMa = g_cfg.encStepMa;
-	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
+	raw.crc = Crc8(p_bytes, (uint8_t)offsetof(EepromCfg, crc));
 
 	for (uint8_t i = 0; i < sizeof(raw); i++)
-		eeprom_update_byte((uint8_t *)(EEPROM_CFG_ADDR + i), p[i]);
+		eeprom_update_byte((uint8_t *)(EEPROM_CFG_ADDR + i), p_bytes[i]);
 
 	g_cfg.maxLdI = maxLdI;
 	g_cfg.maxLdV = maxLdV;
