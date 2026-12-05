@@ -15,21 +15,21 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, READONLY, OCTETS
   5 .debug_aranges 00000360  00000000  00000000  00001b50  2**3
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  6 .debug_info   00003e36  00000000  00000000  00001eb0  2**0
+  6 .debug_info   00003e32  00000000  00000000  00001eb0  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  7 .debug_abbrev 00001965  00000000  00000000  00005ce6  2**0
+  7 .debug_abbrev 00001966  00000000  00000000  00005ce2  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  8 .debug_line   00004bce  00000000  00000000  0000764b  2**0
+  8 .debug_line   00004ba1  00000000  00000000  00007648  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  9 .debug_frame  000005a0  00000000  00000000  0000c21c  2**2
+  9 .debug_frame  000005a0  00000000  00000000  0000c1ec  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 10 .debug_str    00000c05  00000000  00000000  0000c7bc  2**0
+ 10 .debug_str    00000c05  00000000  00000000  0000c78c  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 11 .debug_line_str 000001dd  00000000  00000000  0000d3c1  2**0
+ 11 .debug_line_str 000001dd  00000000  00000000  0000d391  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 12 .debug_loclists 00001c4f  00000000  00000000  0000d59e  2**0
+ 12 .debug_loclists 00001c4f  00000000  00000000  0000d56e  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 13 .debug_rnglists 00000395  00000000  00000000  0000f1ed  2**0
+ 13 .debug_rnglists 00000395  00000000  00000000  0000f1bd  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
 
 Disassembly of section .text:
@@ -152,8 +152,8 @@ Disassembly of section .text:
 
 000000b8 <adc_init>:
 static volatile uint8_t AdcCounter; /* channel being converted now */
-static volatile uint8_t AdcPass;    /* completed 4-channel passes, 0..31 */
-static volatile uint8_t adcReady;   /* 32-pass average batch published */
+static volatile uint8_t AdcPass; /* completed 4-channel passes, 0..31 */
+static volatile uint8_t adcReady; /* 32-pass average batch published */
 
 void adc_init(void) {
 	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), ADC0
@@ -401,7 +401,7 @@ uint8_t adc_poll(adc_cb *out) {
 000001da <.LBB10>:
 	uint32_t sums[N_CHANNELS];
 	uint8_t ready;
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      1da:	9f b7       	in	r25, 0x3f	; 63
 
 000001dc <.LBB11>:
@@ -414,7 +414,6 @@ static __ATTR_ALWAYS_INLINE__ uint8_t __iCliRetVal(void)
      1dc:	f8 94       	cli
 
 000001de <.LBE11>:
-	{
 		ready = adcReady;
      1de:	80 91 6e 00 	lds	r24, 0x006E	; 0x80006e <adcReady>
 
@@ -695,7 +694,7 @@ ISR(TIMER0_OVF_vect) {
 /* Wrap-safe: callers must use only unsigned differences (now - before). */
 uint32_t st_millis(void) {
 	uint32_t m;
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      33e:	2f b7       	in	r18, 0x3f	; 63
 
 00000340 <.LBB13>:
@@ -703,7 +702,6 @@ uint32_t st_millis(void) {
      340:	f8 94       	cli
 
 00000342 <.LBE13>:
-	{
 		m = st_timer0_millis;
      342:	60 91 94 00 	lds	r22, 0x0094	; 0x800094 <st_timer0_millis>
      346:	70 91 95 00 	lds	r23, 0x0095	; 0x800095 <st_timer0_millis+0x1>
@@ -724,7 +722,7 @@ uint32_t st_millis(void) {
 /* Raised in the Timer0 ISR only, cleared here only: no lost tick. */
 uint8_t st_tick(void) {
 	uint8_t tick;
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      356:	9f b7       	in	r25, 0x3f	; 63
 
 00000358 <.LBB18>:
@@ -732,7 +730,6 @@ uint8_t st_tick(void) {
      358:	f8 94       	cli
 
 0000035a <.LBE18>:
-	{
 		tick = st_controlTick;
      35a:	80 91 93 00 	lds	r24, 0x0093	; 0x800093 <st_controlTick>
 
@@ -769,7 +766,7 @@ uint8_t st_tick_pending(void) {
      36c:	96 b3       	in	r25, 0x16	; 22
 
 0000036e <.Loc.7>:
-		((1<<ENCPOLL_A_PIN)|(1<<ENCPOLL_B_PIN)))>>3);
+				       ((1 << ENCPOLL_A_PIN) | (1 << ENCPOLL_B_PIN))) >>
      36e:	96 95       	lsr	r25
      370:	96 95       	lsr	r25
      372:	96 95       	lsr	r25
@@ -1205,7 +1202,7 @@ static void enter_control_from_fault(void) {
      524:	8f bd       	out	0x2f, r24	; 47
 
 00000526 <.LBB80>:
-			ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { CB(PORTB, PB2); }
+			ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      526:	8f b7       	in	r24, 0x3f	; 63
 
 00000528 <.LBB81>:
@@ -1213,6 +1210,7 @@ static void enter_control_from_fault(void) {
      528:	f8 94       	cli
 
 0000052a <.LBE81>:
+				CB(PORTB, PB2);
      52a:	c2 98       	cbi	0x18, 2	; 24
 
 0000052c <.LBB83>:
@@ -1264,7 +1262,7 @@ static void enter_control_from_fault(void) {
      54e:	80 93 b4 00 	sts	0x00B4, r24	; 0x8000b4 <tecLastEnc>
 
 00000552 <.LBB100>:
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      552:	8f b7       	in	r24, 0x3f	; 63
 
 00000554 <.LBB101>:
@@ -1272,7 +1270,7 @@ static void enter_control_from_fault(void) {
      554:	f8 94       	cli
 
 00000556 <.LBE101>:
-		if (p_on) SB(PORTB, PB0);
+			SB(PORTB, PB0);
      556:	c0 9a       	sbi	0x18, 0	; 24
 
 00000558 <.L18>:
@@ -1311,7 +1309,7 @@ static void enter_control_from_fault(void) {
      57a:	80 93 61 00 	sts	0x0061, r24	; 0x800061 <encValueApplied>
 
 0000057e <.LBI105>:
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      57e:	8f b7       	in	r24, 0x3f	; 63
 
 00000580 <.LBB109>:
@@ -1319,7 +1317,7 @@ static void enter_control_from_fault(void) {
      580:	f8 94       	cli
 
 00000582 <.LBE109>:
-		else CB(PORTB, PB0);
+			CB(PORTB, PB0);
      582:	c0 98       	cbi	0x18, 0	; 24
      584:	e9 cf       	rjmp	.-46     	; 0x558 <.L18>
 
@@ -1406,7 +1404,7 @@ void display_out(uint16_t value) {
      5fe:	8a 83       	std	Y+2, r24	; 0x02
 
 00000600 <.L21>:
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
      600:	8f b7       	in	r24, 0x3f	; 63
 
 00000602 <.LBB114>:
@@ -1478,12 +1476,12 @@ void display_out(uint16_t value) {
      654:	75 cf       	rjmp	.-278    	; 0x540 <toggle_edit_mode>
 
 00000656 <main>:
+		if (value > (int32_t)LD_MAX_VOLTAGE_LIMIT_MV) value = (int32_t)LD_MAX_VOLTAGE_LIMIT_MV;
 		deviceCb.maxLdV = (uint16_t)value;
 	}
 	display_out((uint16_t)value);
 }
-int main(void)
-{
+int main(void) {
      656:	cd b7       	in	r28, 0x3d	; 61
      658:	de b7       	in	r29, 0x3e	; 62
      65a:	28 97       	sbiw	r28, 0x08	; 8
@@ -1496,7 +1494,7 @@ int main(void)
 00000666 <.LVL43>:
 	uint8_t encValue = 1;
 	uint8_t btnEvent = BUTTON_NO_PRESS;
-	adc_cb adcCurrentValues = {0, 0, 0, 0};
+	adc_cb adcCurrentValues = { 0, 0, 0, 0 };
      666:	fe 01       	movw	r30, r28
      668:	31 96       	adiw	r30, 0x01	; 1
      66a:	df 01       	movw	r26, r30
@@ -1509,12 +1507,12 @@ int main(void)
 
 00000674 <.Loc.180>:
 	//initiate ports
-	DDRD=0xFC; //PD2..PD6 сегменты + PD7 CA1; PD0/PD1 = UART (входы, без pull-up)
+	DDRD = 0xFC; //PD2..PD6 сегменты + PD7 CA1; PD0/PD1 = UART (входы, без pull-up)
      674:	8c ef       	ldi	r24, 0xFC	; 252
      676:	81 bb       	out	0x11, r24	; 17
 
 00000678 <.Loc.182>:
-	DDRB=0b11000111;
+	DDRB = 0b11000111;
      678:	87 ec       	ldi	r24, 0xC7	; 199
      67a:	87 bb       	out	0x17, r24	; 23
 
@@ -1524,23 +1522,23 @@ int main(void)
 
 0000067e <.Loc.185>:
 	//PB0 - dp (7-seg ), PB1 - PWM LD (OC1A), PB2 - TEC PWM (OC1B), PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
-	DDRC=0b11111000;//PC4/PC5 = сегменты d,e; PC3 = Fan PWM (бывш. NTC2); PC0-PC2 - ADC входы
+	DDRC = 0b11111000; //PC4/PC5 = сегменты d,e; PC3 = Fan PWM (бывш. NTC2); PC0-PC2 - ADC входы
      67e:	88 ef       	ldi	r24, 0xF8	; 248
      680:	84 bb       	out	0x14, r24	; 20
 
 00000682 <.Loc.187>:
 	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2 (свободен), PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
 	//AREF - 5v, or internal 2.56V
-	PORTD=0; // Ставим нули на семисегментнике; PD0/PD1 без pull-up
+	PORTD = 0; // Ставим нули на семисегментнике; PD0/PD1 без pull-up
      682:	12 ba       	out	0x12, r1	; 18
 
 00000684 <.Loc.189>:
-	PORTB=0b00111000;// Ставим нули на семисегментнике
+	PORTB = 0b00111000; // Ставим нули на семисегментнике
      684:	88 e3       	ldi	r24, 0x38	; 56
      686:	88 bb       	out	0x18, r24	; 24
 
 00000688 <.Loc.191>:
-	PORTC=0;
+	PORTC = 0;
      688:	15 ba       	out	0x15, r1	; 21
 
 0000068a <.LBB176>:
@@ -1700,12 +1698,12 @@ int main(void)
      70c:	8f bd       	out	0x2f, r24	; 47
 
 0000070e <.Loc.248>:
-	TCCR1B=0b00001001; //clocked from CLK=8MHZ WGM12=1
+	TCCR1B = 0b00001001; //clocked from CLK=8MHZ WGM12=1
      70e:	89 e0       	ldi	r24, 0x09	; 9
      710:	8e bd       	out	0x2e, r24	; 46
 
 00000712 <.Loc.250>:
-	OCR1AH=0;
+	OCR1AH = 0;
      712:	1b bc       	out	0x2b, r1	; 43
 
 00000714 <.Loc.252>:
@@ -1723,15 +1721,15 @@ int main(void)
      71c:	8a bd       	out	0x2a, r24	; 42
 
 0000071e <.Loc.257>:
-	OCR1BH=0;
+	OCR1BH = 0;
      71e:	19 bc       	out	0x29, r1	; 41
 
 00000720 <.Loc.259>:
-	OCR1BL=0; /* TEC off: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
+	OCR1BL = 0; /* TEC off: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
      720:	18 bc       	out	0x28, r1	; 40
 
 00000722 <.Loc.261>:
-	TCNT1=0;
+	TCNT1 = 0;
      722:	1d bc       	out	0x2d, r1	; 45
      724:	1c bc       	out	0x2c, r1	; 44
 
@@ -1894,7 +1892,9 @@ void wdt_enable(const uint8_t value)
      7c4:	80 93 a9 00 	sts	0x00A9, r24	; 0x8000a9 <ntcOkLast>
 
 000007c8 <.Loc.302>:
-					       ntcCounts <= NTC_CNT_MAX) ? 1u : 0u);
+					       ntcCounts <= NTC_CNT_MAX)
+						      ? 1u
+						      : 0u);
 			tecTempC = TEC_C(ntcCounts);
      7c8:	87 2f       	mov	r24, r23
      7ca:	88 0f       	add	r24, r24
@@ -2219,7 +2219,7 @@ void wdt_enable(const uint8_t value)
      90a:	db c1       	rjmp	.+950    	; 0xcc2 <.L105>
 
 0000090c <.L57>:
-						if (s < 1) s = 1;
+						if (s < 1)
      90c:	18 16       	cp	r1, r24
      90e:	19 06       	cpc	r1, r25
      910:	0c f4       	brge	.+2      	; 0x914 <L0^A+0x2>
@@ -3186,11 +3186,10 @@ void wdt_enable(const uint8_t value)
 
 EepromCfgData g_cfg;
 
-static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len)
+static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len) {
      d62:	9c 01       	movw	r18, r24
 
 00000d64 <.LVL1>:
-{
 	uint8_t crc = 0;
 
 	while (p_len--) {
@@ -3256,12 +3255,12 @@ static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len)
      d92:	08 95       	ret
 
 00000d94 <CfgLoad>:
+	g_cfg.fanMinDuty = FAN_DEFAULT_MIN_DUTY;
 	g_cfg.encStepMa = LD_ENC_STEP_DEFAULT_MA;
 	g_cfg.valid = 0;
 }
 
-void CfgLoad(void)
-{
+void CfgLoad(void) {
      d94:	af 92       	push	r10
      d96:	bf 92       	push	r11
      d98:	cf 92       	push	r12
@@ -3288,7 +3287,7 @@ void CfgLoad(void)
      dbc:	1f 4f       	sbci	r17, 0xFF	; 255
 
 00000dbe <.LVL12>:
-{
+void CfgLoad(void) {
      dbe:	68 01       	movw	r12, r16
      dc0:	e1 2c       	mov	r14, r1
      dc2:	f1 2c       	mov	r15, r1
@@ -3422,11 +3421,11 @@ void CfgLoad(void)
      e60:	81 e0       	ldi	r24, 0x01	; 1
 
 00000e62 <.L12>:
-	g_cfg.fanMinDuty = minDuty;
-	/* Encoder step (v5) is 8-bit: clamp it in 8-bit arithmetic too. */
 	uint8_t encStep = raw.encStepMa;
-	if (encStep < LD_ENC_STEP_MA_MIN) encStep = LD_ENC_STEP_MA_MIN;
-	else if (encStep > LD_ENC_STEP_MA_MAX) encStep = LD_ENC_STEP_MA_MAX;
+	if (encStep < LD_ENC_STEP_MA_MIN)
+		encStep = LD_ENC_STEP_MA_MIN;
+	else if (encStep > LD_ENC_STEP_MA_MAX)
+		encStep = LD_ENC_STEP_MA_MAX;
 	g_cfg.encStepMa = encStep;
      e62:	80 93 0b 01 	sts	0x010B, r24	; 0x80010b <g_cfg+0x15>
 
@@ -3630,7 +3629,7 @@ void CfgLoad(void)
      f50:	90 93 09 01 	sts	0x0109, r25	; 0x800109 <g_cfg+0x13>
 
 00000f54 <.LVL37>:
-	else if (minDuty > FAN_DUTY_LIMIT_MAX) minDuty = FAN_DUTY_LIMIT_MAX;
+	else if (minDuty > FAN_DUTY_LIMIT_MAX)
      f54:	88 8d       	ldd	r24, Y+24	; 0x18
      f56:	81 35       	cpi	r24, 0x51	; 81
      f58:	58 f1       	brcs	.+86     	; 0xfb0 <.L29>
@@ -3645,18 +3644,18 @@ void CfgLoad(void)
      f60:	8b 8d       	ldd	r24, Y+27	; 0x1b
 
 00000f62 <.LVL38>:
-	if (encStep < LD_ENC_STEP_MA_MIN) encStep = LD_ENC_STEP_MA_MIN;
+	if (encStep < LD_ENC_STEP_MA_MIN)
      f62:	80 30       	cpi	r24, 0x00	; 0
      f64:	49 f1       	breq	.+82     	; 0xfb8 <.L35>
 
 00000f66 <.Loc.158>:
-	else if (encStep > LD_ENC_STEP_MA_MAX) encStep = LD_ENC_STEP_MA_MAX;
+	else if (encStep > LD_ENC_STEP_MA_MAX)
      f66:	8b 30       	cpi	r24, 0x0B	; 11
      f68:	08 f0       	brcs	.+2      	; 0xf6c <.L47>
      f6a:	8a e0       	ldi	r24, 0x0A	; 10
 
 00000f6c <.L47>:
-	if (encStep < LD_ENC_STEP_MA_MIN) encStep = LD_ENC_STEP_MA_MIN;
+	if (encStep < LD_ENC_STEP_MA_MIN)
      f6c:	91 e0       	ldi	r25, 0x01	; 1
      f6e:	79 cf       	rjmp	.-270    	; 0xe62 <.L12>
 
@@ -3718,7 +3717,7 @@ void CfgLoad(void)
      fae:	ce cf       	rjmp	.-100    	; 0xf4c <.L28>
 
 00000fb0 <.L29>:
-	if (minDuty < FAN_DUTY_LIMIT_MIN) minDuty = FAN_DUTY_LIMIT_MIN;
+	if (minDuty < FAN_DUTY_LIMIT_MIN)
      fb0:	84 31       	cpi	r24, 0x14	; 20
      fb2:	a0 f6       	brcc	.-88     	; 0xf5c <.L30>
      fb4:	84 e1       	ldi	r24, 0x14	; 20
@@ -3727,7 +3726,7 @@ void CfgLoad(void)
      fb6:	d2 cf       	rjmp	.-92     	; 0xf5c <.L30>
 
 00000fb8 <.L35>:
-	if (encStep < LD_ENC_STEP_MA_MIN) encStep = LD_ENC_STEP_MA_MIN;
+		encStep = LD_ENC_STEP_MA_MIN;
      fb8:	81 e0       	ldi	r24, 0x01	; 1
 
 00000fba <.Loc.180>:
@@ -3735,8 +3734,7 @@ void CfgLoad(void)
 
 00000fbc <CfgSave>:
 
-void CfgSave(uint16_t maxLdI, uint16_t maxLdV)
-{
+void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
      fbc:	af 92       	push	r10
      fbe:	bf 92       	push	r11
      fc0:	cf 92       	push	r12
@@ -4221,9 +4219,9 @@ void CliPoll(void) {
     11b4:	90 e0       	ldi	r25, 0x00	; 0
 
 000011b6 <.L90>:
-	}
-	default:
-		break;
+		}
+		default:
+			break;
 	}
 	UartSendP(cli_err);
 }
@@ -4238,7 +4236,7 @@ void CliPoll(void) {
     11c2:	ef 90       	pop	r14
 
 000011c4 <.Loc.74>:
-			UartSendP(cli_ok);
+				UartSendP(cli_ok);
     11c4:	0a c2       	rjmp	.+1044   	; 0x15da <UartSendP>
 
 000011c6 <.L17>:
@@ -4271,33 +4269,33 @@ void CliPoll(void) {
     11e4:	09 94       	ijmp
 
 000011e6 <.L34>:
-		if (arg[0] == '\0') {
+			if (arg[0] == '\0') {
     11e6:	f7 01       	movw	r30, r14
     11e8:	81 81       	ldd	r24, Z+1	; 0x01
     11ea:	81 11       	cpse	r24, r1
     11ec:	84 c1       	rjmp	.+776    	; 0x14f6 <.L19>
 
 000011ee <.Loc.81>:
-			UartSendP(cli_help);
+				UartSendP(cli_help);
     11ee:	84 e4       	ldi	r24, 0x44	; 68
     11f0:	90 e0       	ldi	r25, 0x00	; 0
     11f2:	e1 cf       	rjmp	.-62     	; 0x11b6 <.L90>
 
 000011f4 <.L22>:
-		if (arg[0] == '\0') {
+			if (arg[0] == '\0') {
     11f4:	f7 01       	movw	r30, r14
     11f6:	81 81       	ldd	r24, Z+1	; 0x01
     11f8:	81 11       	cpse	r24, r1
     11fa:	7d c1       	rjmp	.+762    	; 0x14f6 <.L19>
 
 000011fc <.Loc.84>:
-			UartSendP(cli_ver);
+				UartSendP(cli_ver);
     11fc:	8e e3       	ldi	r24, 0x3E	; 62
     11fe:	90 e0       	ldi	r25, 0x00	; 0
     1200:	da cf       	rjmp	.-76     	; 0x11b6 <.L90>
 
 00001202 <.L25>:
-		if (arg[0] == '\0') {
+			if (arg[0] == '\0') {
     1202:	f7 01       	movw	r30, r14
     1204:	81 81       	ldd	r24, Z+1	; 0x01
     1206:	81 11       	cpse	r24, r1
@@ -4531,7 +4529,7 @@ void CliPoll(void) {
     12ee:	82 c1       	rjmp	.+772    	; 0x15f4 <UartSendBuf>
 
 000012f0 <.L24>:
-		if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(arg, &value) &&
     12f0:	be 01       	movw	r22, r28
     12f2:	6f 5f       	subi	r22, 0xFF	; 255
     12f4:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4545,7 +4543,7 @@ void CliPoll(void) {
     12fc:	fc c0       	rjmp	.+504    	; 0x14f6 <.L19>
 
 000012fe <.Loc.144>:
-		    cli_in_range(value, 1u, LD_ENC_MAX_MA)) {
+			    cli_in_range(value, 1u, LD_ENC_MAX_MA)) {
     12fe:	89 81       	ldd	r24, Y+1	; 0x01
     1300:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4562,12 +4560,12 @@ void CliPoll(void) {
     130e:	f3 c0       	rjmp	.+486    	; 0x14f6 <.L19>
 
 00001310 <.LBE64>:
-			deviceCb.setLdI = value; /* рампа смягчит ступень */
+				deviceCb.setLdI = value; /* рампа смягчит ступень */
     1310:	80 93 63 00 	sts	0x0063, r24	; 0x800063 <deviceCb+0x1>
     1314:	90 93 64 00 	sts	0x0064, r25	; 0x800064 <deviceCb+0x2>
 
 00001318 <.L91>:
-			UartSendP(cli_ok);
+				UartSendP(cli_ok);
     1318:	8a e3       	ldi	r24, 0x3A	; 58
     131a:	90 e0       	ldi	r25, 0x00	; 0
 
@@ -4587,7 +4585,7 @@ void CliPoll(void) {
     132c:	08 95       	ret
 
 0000132e <.L28>:
-		if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(arg, &value) &&
     132e:	be 01       	movw	r22, r28
     1330:	6f 5f       	subi	r22, 0xFF	; 255
     1332:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4601,7 +4599,7 @@ void CliPoll(void) {
     133a:	dd c0       	rjmp	.+442    	; 0x14f6 <.L19>
 
 0000133c <.Loc.158>:
-		    cli_in_range(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
+			    cli_in_range(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
     133c:	89 81       	ldd	r24, Y+1	; 0x01
     133e:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4618,25 +4616,25 @@ void CliPoll(void) {
     134c:	d4 c0       	rjmp	.+424    	; 0x14f6 <.L19>
 
 0000134e <.LBE67>:
-			deviceCb.maxLdI = value;
+				deviceCb.maxLdI = value;
     134e:	80 93 69 00 	sts	0x0069, r24	; 0x800069 <deviceCb+0x7>
     1352:	90 93 6a 00 	sts	0x006A, r25	; 0x80006a <deviceCb+0x8>
 
 00001356 <.Loc.165>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     1356:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <deviceCb+0x9>
     135a:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <deviceCb+0xa>
 
 0000135e <.L92>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     135e:	2e de       	rcall	.-932    	; 0xfbc <CfgSave>
 
 00001360 <.LVL76>:
-			UartSendP(cli_ok);
+				UartSendP(cli_ok);
     1360:	db cf       	rjmp	.-74     	; 0x1318 <.L91>
 
 00001362 <.L27>:
-		if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(arg, &value) &&
     1362:	be 01       	movw	r22, r28
     1364:	6f 5f       	subi	r22, 0xFF	; 255
     1366:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4650,7 +4648,7 @@ void CliPoll(void) {
     136e:	c3 c0       	rjmp	.+390    	; 0x14f6 <.L19>
 
 00001370 <.Loc.171>:
-		    cli_in_range(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
+			    cli_in_range(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
     1370:	69 81       	ldd	r22, Y+1	; 0x01
     1372:	7a 81       	ldd	r23, Y+2	; 0x02
 
@@ -4666,18 +4664,18 @@ void CliPoll(void) {
     137e:	bb c0       	rjmp	.+374    	; 0x14f6 <.L19>
 
 00001380 <.LBE69>:
-			deviceCb.maxLdV = value;
+				deviceCb.maxLdV = value;
     1380:	60 93 6b 00 	sts	0x006B, r22	; 0x80006b <deviceCb+0x9>
     1384:	70 93 6c 00 	sts	0x006C, r23	; 0x80006c <deviceCb+0xa>
 
 00001388 <.L94>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     1388:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <deviceCb+0x7>
     138c:	90 91 6a 00 	lds	r25, 0x006A	; 0x80006a <deviceCb+0x8>
     1390:	e6 cf       	rjmp	.-52     	; 0x135e <.L92>
 
 00001392 <.L23>:
-		if (AsciiToU16(arg, &value) && cli_in_range(value, 0u, 254u)) {
+			if (AsciiToU16(arg, &value) && cli_in_range(value, 0u, 254u)) {
     1392:	be 01       	movw	r22, r28
     1394:	6f 5f       	subi	r22, 0xFF	; 255
     1396:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4704,18 +4702,18 @@ void CliPoll(void) {
     13aa:	a5 c0       	rjmp	.+330    	; 0x14f6 <.L19>
 
 000013ac <.LBE71>:
-			g_cfg.ldThreshold = value;
+				g_cfg.ldThreshold = value;
     13ac:	80 93 fa 00 	sts	0x00FA, r24	; 0x8000fa <g_cfg+0x4>
     13b0:	90 93 fb 00 	sts	0x00FB, r25	; 0x8000fb <g_cfg+0x5>
 
 000013b4 <.L93>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     13b4:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <deviceCb+0x9>
     13b8:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <deviceCb+0xa>
     13bc:	e5 cf       	rjmp	.-54     	; 0x1388 <.L94>
 
 000013be <.L32>:
-		if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(arg, &value) &&
     13be:	be 01       	movw	r22, r28
     13c0:	6f 5f       	subi	r22, 0xFF	; 255
     13c2:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4729,7 +4727,7 @@ void CliPoll(void) {
     13ca:	95 c0       	rjmp	.+298    	; 0x14f6 <.L19>
 
 000013cc <.Loc.195>:
-		    cli_in_range(value, TEC_SETPOINT_LIMIT_MIN_C,
+			    cli_in_range(value, TEC_SETPOINT_LIMIT_MIN_C,
     13cc:	89 81       	ldd	r24, Y+1	; 0x01
     13ce:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4746,33 +4744,33 @@ void CliPoll(void) {
     13dc:	8c c0       	rjmp	.+280    	; 0x14f6 <.L19>
 
 000013de <.LBE73>:
-			g_cfg.tecSetpoint = value;
+				g_cfg.tecSetpoint = value;
     13de:	80 93 fc 00 	sts	0x00FC, r24	; 0x8000fc <g_cfg+0x6>
     13e2:	90 93 fd 00 	sts	0x00FD, r25	; 0x8000fd <g_cfg+0x7>
 
 000013e6 <.Loc.202>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     13e6:	e6 cf       	rjmp	.-52     	; 0x13b4 <.L93>
 
 000013e8 <.L26>:
-		if (arg[0] == '\0') {
+			if (arg[0] == '\0') {
     13e8:	f7 01       	movw	r30, r14
     13ea:	81 81       	ldd	r24, Z+1	; 0x01
     13ec:	81 11       	cpse	r24, r1
     13ee:	83 c0       	rjmp	.+262    	; 0x14f6 <.L19>
 
 000013f0 <.Loc.205>:
-			EditModeToggle();
+				EditModeToggle();
     13f0:	30 d9       	rcall	.-3488   	; 0x652 <EditModeToggle>
 
 000013f2 <.LVL91>:
-			UartSendP(cli_ok);
+				UartSendP(cli_ok);
     13f2:	8a e3       	ldi	r24, 0x3A	; 58
     13f4:	90 e0       	ldi	r25, 0x00	; 0
     13f6:	df ce       	rjmp	.-578    	; 0x11b6 <.L90>
 
 000013f8 <.L29>:
-		if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(arg, &value) &&
     13f8:	be 01       	movw	r22, r28
     13fa:	6f 5f       	subi	r22, 0xFF	; 255
     13fc:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4786,7 +4784,7 @@ void CliPoll(void) {
     1404:	78 c0       	rjmp	.+240    	; 0x14f6 <.L19>
 
 00001406 <.Loc.210>:
-		    cli_in_range(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
+			    cli_in_range(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
     1406:	89 81       	ldd	r24, Y+1	; 0x01
     1408:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4803,16 +4801,16 @@ void CliPoll(void) {
     1416:	6f c0       	rjmp	.+222    	; 0x14f6 <.L19>
 
 00001418 <.LBE75>:
-			g_cfg.tecMaxDuty = value;
+				g_cfg.tecMaxDuty = value;
     1418:	80 93 fe 00 	sts	0x00FE, r24	; 0x8000fe <g_cfg+0x8>
     141c:	90 93 ff 00 	sts	0x00FF, r25	; 0x8000ff <g_cfg+0x9>
 
 00001420 <.Loc.217>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     1420:	c9 cf       	rjmp	.-110    	; 0x13b4 <.L93>
 
 00001422 <.L30>:
-		if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(arg, &value) &&
     1422:	be 01       	movw	r22, r28
     1424:	6f 5f       	subi	r22, 0xFF	; 255
     1426:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4826,7 +4824,7 @@ void CliPoll(void) {
     142e:	63 c0       	rjmp	.+198    	; 0x14f6 <.L19>
 
 00001430 <.Loc.221>:
-		    cli_in_range(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
+			    cli_in_range(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
     1430:	89 81       	ldd	r24, Y+1	; 0x01
     1432:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4843,16 +4841,16 @@ void CliPoll(void) {
     1440:	5a c0       	rjmp	.+180    	; 0x14f6 <.L19>
 
 00001442 <.LBE77>:
-			g_cfg.tecMaxTemp = value;
+				g_cfg.tecMaxTemp = value;
     1442:	80 93 00 01 	sts	0x0100, r24	; 0x800100 <g_cfg+0xa>
     1446:	90 93 01 01 	sts	0x0101, r25	; 0x800101 <g_cfg+0xb>
 
 0000144a <.Loc.228>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     144a:	b4 cf       	rjmp	.-152    	; 0x13b4 <.L93>
 
 0000144c <.L31>:
-		const uint16_t hi = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MAX_C
+			const uint16_t hi = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MAX_C
     144c:	3c e3       	ldi	r19, 0x3C	; 60
     144e:	e3 2e       	mov	r14, r19
 
@@ -4860,18 +4858,18 @@ void CliPoll(void) {
     1450:	f1 2c       	mov	r15, r1
 
 00001452 <.Loc.233>:
-						 : FAN_DUTY_LIMIT_MAX;
+							 : FAN_DUTY_LIMIT_MAX;
     1452:	16 34       	cpi	r17, 0x46	; 70
     1454:	19 f0       	breq	.+6      	; 0x145c <.L37>
 
 00001456 <.Loc.234>:
-		const uint16_t hi = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MAX_C
+			const uint16_t hi = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MAX_C
     1456:	20 e5       	ldi	r18, 0x50	; 80
     1458:	e2 2e       	mov	r14, r18
     145a:	f1 2c       	mov	r15, r1
 
 0000145c <.L37>:
-		if (AsciiToU16(arg, &value) && cli_in_range(value, lo, hi)) {
+			if (AsciiToU16(arg, &value) && cli_in_range(value, lo, hi)) {
     145c:	be 01       	movw	r22, r28
     145e:	6f 5f       	subi	r22, 0xFF	; 255
     1460:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4903,25 +4901,26 @@ void CliPoll(void) {
     147a:	e8 f1       	brcs	.+122    	; 0x14f6 <.L19>
 
 0000147c <.LBE80>:
-			if (cmd == 'F') g_cfg.fanSetpoint = value;
+				if (cmd == 'F')
     147c:	16 34       	cpi	r17, 0x46	; 70
     147e:	29 f4       	brne	.+10     	; 0x148a <.L38>
 
 00001480 <.Loc.246>:
+					g_cfg.fanSetpoint = value;
     1480:	80 93 08 01 	sts	0x0108, r24	; 0x800108 <g_cfg+0x12>
     1484:	90 93 09 01 	sts	0x0109, r25	; 0x800109 <g_cfg+0x13>
     1488:	95 cf       	rjmp	.-214    	; 0x13b4 <.L93>
 
 0000148a <.L38>:
-			else g_cfg.fanMinDuty = (uint8_t)value;
+					g_cfg.fanMinDuty = (uint8_t)value;
     148a:	80 93 0a 01 	sts	0x010A, r24	; 0x80010a <g_cfg+0x14>
 
 0000148e <.Loc.250>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     148e:	92 cf       	rjmp	.-220    	; 0x13b4 <.L93>
 
 00001490 <.L33>:
-		if (AsciiToU16(arg, &value) &&
+			if (AsciiToU16(arg, &value) &&
     1490:	be 01       	movw	r22, r28
     1492:	6f 5f       	subi	r22, 0xFF	; 255
     1494:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4932,7 +4931,7 @@ void CliPoll(void) {
     149a:	69 f1       	breq	.+90     	; 0x14f6 <.L19>
 
 0000149c <.Loc.255>:
-		    cli_in_range(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
+			    cli_in_range(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
     149c:	89 81       	ldd	r24, Y+1	; 0x01
     149e:	9a 81       	ldd	r25, Y+2	; 0x02
 
@@ -4946,21 +4945,21 @@ void CliPoll(void) {
     14aa:	28 f5       	brcc	.+74     	; 0x14f6 <.L19>
 
 000014ac <.LBE82>:
-			g_cfg.encStepMa = (uint8_t)value;
+				g_cfg.encStepMa = (uint8_t)value;
     14ac:	80 93 0b 01 	sts	0x010B, r24	; 0x80010b <g_cfg+0x15>
     14b0:	81 cf       	rjmp	.-254    	; 0x13b4 <.L93>
 
 000014b2 <.L20>:
-		if (cmd <= 'C')
+			if (cmd <= 'C')
     14b2:	14 34       	cpi	r17, 0x44	; 68
     14b4:	e4 f4       	brge	.+56     	; 0x14ee <.L40>
 
 000014b6 <.Loc.265>:
-			idx = (uint8_t)(cmd - 'A');
+				idx = (uint8_t)(cmd - 'A');
     14b6:	11 54       	subi	r17, 0x41	; 65
 
 000014b8 <.L41>:
-		if (AsciiToU16(arg, &value) && value <= PID_LIMIT) {
+			if (AsciiToU16(arg, &value) && value <= PID_LIMIT) {
     14b8:	be 01       	movw	r22, r28
     14ba:	6f 5f       	subi	r22, 0xFF	; 255
     14bc:	7f 4f       	sbci	r23, 0xFF	; 255
@@ -4980,7 +4979,7 @@ void CliPoll(void) {
     14cc:	a0 f4       	brcc	.+40     	; 0x14f6 <.L19>
 
 000014ce <.Loc.272>:
-			*(&g_cfg.ldP + idx) = (int8_t)value;
+				*(&g_cfg.ldP + idx) = (int8_t)value;
     14ce:	e1 2f       	mov	r30, r17
     14d0:	f0 e0       	ldi	r31, 0x00	; 0
 
@@ -4992,7 +4991,7 @@ void CliPoll(void) {
     14d6:	80 83       	st	Z, r24
 
 000014d8 <.Loc.276>:
-			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+				CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
     14d8:	60 91 6b 00 	lds	r22, 0x006B	; 0x80006b <deviceCb+0x9>
     14dc:	70 91 6c 00 	lds	r23, 0x006C	; 0x80006c <deviceCb+0xa>
     14e0:	80 91 69 00 	lds	r24, 0x0069	; 0x800069 <deviceCb+0x7>
@@ -5000,14 +4999,14 @@ void CliPoll(void) {
     14e8:	69 dd       	rcall	.-1326   	; 0xfbc <CfgSave>
 
 000014ea <.LVL110>:
-			PidApply();
+				PidApply();
     14ea:	4d d8       	rcall	.-3942   	; 0x586 <PidApply>
 
 000014ec <.LVL111>:
     14ec:	15 cf       	rjmp	.-470    	; 0x1318 <.L91>
 
 000014ee <.L40>:
-			idx = (uint8_t)(3u + ((cmd - 'U') >> 1));
+				idx = (uint8_t)(3u + ((cmd - 'U') >> 1));
     14ee:	15 55       	subi	r17, 0x55	; 85
 
 000014f0 <.Loc.280>:
@@ -5349,40 +5348,40 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
     161e:	e9 01       	movw	r28, r18
 
 00001620 <.Loc.2>:
-  // Start values for PID controller
-  pid->sumError = 0;
+	// Start values for PID controller
+	pid->sumError = 0;
     1620:	1a 82       	std	Y+2, r1	; 0x02
     1622:	1b 82       	std	Y+3, r1	; 0x03
     1624:	1c 82       	std	Y+4, r1	; 0x04
     1626:	1d 82       	std	Y+5, r1	; 0x05
 
 00001628 <.Loc.4>:
-  pid->lastProcessValue = 0;
+	pid->lastProcessValue = 0;
     1628:	18 82       	st	Y, r1
     162a:	19 82       	std	Y+1, r1	; 0x01
 
 0000162c <.Loc.6>:
-  // Tuning constants for PID loop
-  pid->P_Factor = p_factor;
+	// Tuning constants for PID loop
+	pid->P_Factor = p_factor;
     162c:	8e 83       	std	Y+6, r24	; 0x06
     162e:	9f 83       	std	Y+7, r25	; 0x07
 
 00001630 <.Loc.8>:
-  pid->I_Factor = i_factor;
+	pid->I_Factor = i_factor;
     1630:	68 87       	std	Y+8, r22	; 0x08
     1632:	19 87       	std	Y+9, r17	; 0x09
 
 00001634 <.Loc.10>:
-  pid->D_Factor = d_factor;
+	pid->D_Factor = d_factor;
     1634:	4a 87       	std	Y+10, r20	; 0x0a
     1636:	5b 87       	std	Y+11, r21	; 0x0b
 
 00001638 <.Loc.12>:
-  // Limits to avoid overflow. The 32-bit division is deliberate: P_Factor is
-  // now a runtime value (EEPROM v3), and the ATmega already links
-  // __divmodsi4 for the TEC_C() division; keeping this in 32 bits avoids
-  // pulling in the separate 16-bit signed divide helper (~40 B of flash).
-  pid->maxError = (int16_t)(MAX_INT / ((int32_t)pid->P_Factor + 1));
+	// Limits to avoid overflow. The 32-bit division is deliberate: P_Factor is
+	// now a runtime value (EEPROM v3), and the ATmega already links
+	// __divmodsi4 for the TEC_C() division; keeping this in 32 bits avoids
+	// pulling in the separate 16-bit signed divide helper (~40 B of flash).
+	pid->maxError = (int16_t)(MAX_INT / ((int32_t)pid->P_Factor + 1));
     1638:	a9 2f       	mov	r26, r25
     163a:	aa 0f       	add	r26, r26
     163c:	aa 0b       	sbc	r26, r26
@@ -5415,7 +5414,7 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
     1656:	3d 87       	std	Y+13, r19	; 0x0d
 
 00001658 <.Loc.21>:
-  pid->maxSumError = MAX_I_TERM / ((int32_t)pid->I_Factor + 1);
+	pid->maxSumError = MAX_I_TERM / ((int32_t)pid->I_Factor + 1);
     1658:	21 2f       	mov	r18, r17
     165a:	22 0f       	add	r18, r18
     165c:	22 0b       	sbc	r18, r18
@@ -5455,12 +5454,12 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
     1686:	08 95       	ret
 
 00001688 <pid_Controller>:
+ *
  *  \param setPoint  Desired value.
  *  \param processValue  Measured value.
  *  \param pid_st  PID status struct.
  */
-int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *pid_st)
-{
+int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *pid_st) {
     1688:	0f 93       	push	r16
     168a:	1f 93       	push	r17
     168c:	cf 93       	push	r28
@@ -5469,53 +5468,51 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     1692:	fa 01       	movw	r30, r20
 
 00001694 <.Loc.31>:
-  int16_t error, p_term, d_term;
-  int32_t i_term, ret, temp;
+	int16_t error, p_term, d_term;
+	int32_t i_term, ret, temp;
 
-  error = setPoint - processValue;
+	error = setPoint - processValue;
     1694:	86 1b       	sub	r24, r22
     1696:	97 0b       	sbc	r25, r23
 
 00001698 <.LVL9>:
 
-  // Calculate Pterm and limit error overflow
-  if (error > pid_st->maxError){
+	// Calculate Pterm and limit error overflow
+	if (error > pid_st->maxError) {
     1698:	24 85       	ldd	r18, Z+12	; 0x0c
     169a:	35 85       	ldd	r19, Z+13	; 0x0d
 
 0000169c <.Loc.37>:
-    p_term = MAX_INT;
+		p_term = MAX_INT;
     169c:	cf ef       	ldi	r28, 0xFF	; 255
     169e:	df e7       	ldi	r29, 0x7F	; 127
 
 000016a0 <.Loc.38>:
-  if (error > pid_st->maxError){
+	if (error > pid_st->maxError) {
     16a0:	28 17       	cp	r18, r24
     16a2:	39 07       	cpc	r19, r25
     16a4:	8c f0       	brlt	.+34     	; 0x16c8 <.L3>
 
 000016a6 <.Loc.39>:
-  }
-  else if (error < -pid_st->maxError){
+	} else if (error < -pid_st->maxError) {
     16a6:	31 95       	neg	r19
     16a8:	21 95       	neg	r18
     16aa:	31 09       	sbc	r19, r1
 
 000016ac <.Loc.41>:
-    p_term = -MAX_INT;
+		p_term = -MAX_INT;
     16ac:	c1 e0       	ldi	r28, 0x01	; 1
     16ae:	d0 e8       	ldi	r29, 0x80	; 128
 
 000016b0 <.Loc.42>:
-  else if (error < -pid_st->maxError){
+	} else if (error < -pid_st->maxError) {
     16b0:	82 17       	cp	r24, r18
     16b2:	93 07       	cpc	r25, r19
     16b4:	4c f0       	brlt	.+18     	; 0x16c8 <.L3>
 
 000016b6 <.Loc.43>:
-  }
-  else{
-    p_term = pid_st->P_Factor * error;
+	} else {
+		p_term = pid_st->P_Factor * error;
     16b6:	26 81       	ldd	r18, Z+6	; 0x06
     16b8:	37 81       	ldd	r19, Z+7	; 0x07
     16ba:	82 9f       	mul	r24, r18
@@ -5527,10 +5524,10 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     16c6:	11 24       	eor	r1, r1
 
 000016c8 <.L3>:
-  }
+	}
 
-  // Calculate Iterm and limit integral runaway
-  temp = pid_st->sumError + error;
+	// Calculate Iterm and limit integral runaway
+	temp = pid_st->sumError + error;
     16c8:	42 81       	ldd	r20, Z+2	; 0x02
 
 000016ca <.Loc.47>:
@@ -5548,7 +5545,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     16dc:	70 1d       	adc	r23, r0
 
 000016de <.LVL13>:
-  if(temp > pid_st->maxSumError){
+	if (temp > pid_st->maxSumError) {
     16de:	86 85       	ldd	r24, Z+14	; 0x0e
 
 000016e0 <.Loc.51>:
@@ -5564,27 +5561,27 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     16ee:	9c f5       	brge	.+102    	; 0x1756 <.L4>
 
 000016f0 <.LVL15>:
-    i_term = MAX_I_TERM;
-    pid_st->sumError = pid_st->maxSumError;
+		i_term = MAX_I_TERM;
+		pid_st->sumError = pid_st->maxSumError;
     16f0:	82 83       	std	Z+2, r24	; 0x02
     16f2:	93 83       	std	Z+3, r25	; 0x03
     16f4:	a4 83       	std	Z+4, r26	; 0x04
     16f6:	b5 83       	std	Z+5, r27	; 0x05
 
 000016f8 <.Loc.56>:
-    i_term = MAX_I_TERM;
+		i_term = MAX_I_TERM;
     16f8:	8f ef       	ldi	r24, 0xFF	; 255
     16fa:	9f ef       	ldi	r25, 0xFF	; 255
     16fc:	af ef       	ldi	r26, 0xFF	; 255
     16fe:	bf e3       	ldi	r27, 0x3F	; 63
 
 00001700 <.L5>:
-    pid_st->sumError = temp;
-    i_term = pid_st->I_Factor * pid_st->sumError;
-  }
+		pid_st->sumError = temp;
+		i_term = pid_st->I_Factor * pid_st->sumError;
+	}
 
-  // Calculate Dterm
-  d_term = pid_st->D_Factor * (pid_st->lastProcessValue - processValue);
+	// Calculate Dterm
+	d_term = pid_st->D_Factor * (pid_st->lastProcessValue - processValue);
     1700:	20 81       	ld	r18, Z
     1702:	31 81       	ldd	r19, Z+1	; 0x01
     1704:	20 1b       	sub	r18, r16
@@ -5603,13 +5600,13 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
 
 0000171a <.LVL17>:
 
-  pid_st->lastProcessValue = processValue;
+	pid_st->lastProcessValue = processValue;
     171a:	00 83       	st	Z, r16
     171c:	11 83       	std	Z+1, r17	; 0x01
 
 0000171e <.LVL18>:
 
-  ret = (p_term + i_term + d_term) / SCALING_FACTOR;
+	ret = (p_term + i_term + d_term) / SCALING_FACTOR;
     171e:	0d 2e       	mov	r0, r29
     1720:	00 0c       	add	r0, r0
     1722:	00 08       	sbc	r0, r0
@@ -5628,10 +5625,9 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     1738:	b0 1d       	adc	r27, r0
 
 0000173a <.Loc.67>:
-  if(ret > MAX_INT){
-    ret = MAX_INT;
-  }
-  else if(ret < -MAX_INT){
+	if (ret > MAX_INT) {
+		ret = MAX_INT;
+	} else if (ret < -MAX_INT) {
     173a:	81 30       	cpi	r24, 0x01	; 1
     173c:	20 e8       	ldi	r18, 0x80	; 128
     173e:	92 07       	cpc	r25, r18
@@ -5643,10 +5639,10 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     174a:	90 e8       	ldi	r25, 0x80	; 128
 
 0000174c <.L8>:
-    ret = -MAX_INT;
-  }
+		ret = -MAX_INT;
+	}
 
-  return((int16_t)ret);
+	return ((int16_t)ret);
 }
     174c:	df 91       	pop	r29
     174e:	cf 91       	pop	r28
@@ -5659,7 +5655,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     1754:	08 95       	ret
 
 00001756 <.L4>:
-  else if(temp < -pid_st->maxSumError){
+	} else if (temp < -pid_st->maxSumError) {
     1756:	b0 95       	com	r27
     1758:	a0 95       	com	r26
     175a:	90 95       	com	r25
@@ -5676,14 +5672,14 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     176c:	4c f4       	brge	.+18     	; 0x1780 <.L6>
 
 0000176e <.Loc.74>:
-    pid_st->sumError = -pid_st->maxSumError;
+		pid_st->sumError = -pid_st->maxSumError;
     176e:	82 83       	std	Z+2, r24	; 0x02
     1770:	93 83       	std	Z+3, r25	; 0x03
     1772:	a4 83       	std	Z+4, r26	; 0x04
     1774:	b5 83       	std	Z+5, r27	; 0x05
 
 00001776 <.Loc.77>:
-    i_term = -MAX_I_TERM;
+		i_term = -MAX_I_TERM;
     1776:	81 e0       	ldi	r24, 0x01	; 1
     1778:	90 e0       	ldi	r25, 0x00	; 0
     177a:	a0 e0       	ldi	r26, 0x00	; 0
@@ -5691,14 +5687,14 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     177e:	c0 cf       	rjmp	.-128    	; 0x1700 <.L5>
 
 00001780 <.L6>:
-    pid_st->sumError = temp;
+		pid_st->sumError = temp;
     1780:	42 83       	std	Z+2, r20	; 0x02
     1782:	53 83       	std	Z+3, r21	; 0x03
     1784:	64 83       	std	Z+4, r22	; 0x04
     1786:	75 83       	std	Z+5, r23	; 0x05
 
 00001788 <.Loc.80>:
-    i_term = pid_st->I_Factor * pid_st->sumError;
+		i_term = pid_st->I_Factor * pid_st->sumError;
     1788:	a0 85       	ldd	r26, Z+8	; 0x08
     178a:	b1 85       	ldd	r27, Z+9	; 0x09
 
@@ -5713,7 +5709,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     1796:	b4 cf       	rjmp	.-152    	; 0x1700 <.L5>
 
 00001798 <.L7>:
-  if(ret > MAX_INT){
+	if (ret > MAX_INT) {
     1798:	90 38       	cpi	r25, 0x80	; 128
     179a:	a1 05       	cpc	r26, r1
     179c:	b1 05       	cpc	r27, r1
@@ -5723,12 +5719,12 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     17a4:	d3 cf       	rjmp	.-90     	; 0x174c <.L8>
 
 000017a6 <pid_Reset_Integrator>:
+/*! \brief Resets the integrator.
  *
  *  Calling this function will reset the integrator in the PID regulator.
  */
-void pid_Reset_Integrator(pidData_t *pid_st)
-{
-  pid_st->sumError = 0;
+void pid_Reset_Integrator(pidData_t *pid_st) {
+	pid_st->sumError = 0;
     17a6:	fc 01       	movw	r30, r24
     17a8:	12 82       	std	Z+2, r1	; 0x02
     17aa:	13 82       	std	Z+3, r1	; 0x03
@@ -5781,7 +5777,7 @@ void seg_isr(void) {
     17ca:	fe 4f       	sbci	r31, 0xFE	; 254
 
 000017cc <.Loc.20>:
-	return pgm_read_byte(&digits[d]);	
+	return pgm_read_byte(&digits[d]);
     17cc:	e0 81       	ld	r30, Z
     17ce:	f0 e0       	ldi	r31, 0x00	; 0
     17d0:	e3 59       	subi	r30, 0x93	; 147
@@ -5825,18 +5821,20 @@ void seg_isr(void) {
     17f0:	e2 bb       	out	0x12, r30	; 18
 
 000017f2 <.Loc.34>:
-	if (d == 1) LCD_PORT_2 = (uint8_t)(pb | _BV(6)); /* PB6 = CA2 */
+	if (d == 1)
     17f2:	81 30       	cpi	r24, 0x01	; 1
     17f4:	31 f4       	brne	.+12     	; 0x1802 <.L3>
 
 000017f6 <.Loc.36>:
+		LCD_PORT_2 = (uint8_t)(pb | _BV(6)); /* PB6 = CA2 */
     17f6:	90 64       	ori	r25, 0x40	; 64
 
 000017f8 <.Loc.38>:
     17f8:	98 bb       	out	0x18, r25	; 24
 
 000017fa <.Loc.39>:
-	else if (d == 2) LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
+	else if (d == 2)
+		LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
 
 	d++;
     17fa:	82 e0       	ldi	r24, 0x02	; 2
@@ -5851,11 +5849,12 @@ void seg_isr(void) {
     1800:	08 95       	ret
 
 00001802 <.L3>:
-	else if (d == 2) LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
+	else if (d == 2)
     1802:	82 30       	cpi	r24, 0x02	; 2
     1804:	21 f4       	brne	.+8      	; 0x180e <.L5>
 
 00001806 <.Loc.47>:
+		LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
     1806:	90 68       	ori	r25, 0x80	; 128
 
 00001808 <.Loc.49>:
@@ -5882,7 +5881,7 @@ void seg_isr(void) {
 	}
 	return res;
 }
-char * utoa_fast_div(uint32_t value, char * buffer) {	
+char *utoa_fast_div(uint32_t value, char *buffer) {
     1816:	8f 92       	push	r8
     1818:	9f 92       	push	r9
     181a:	af 92       	push	r10
@@ -5898,7 +5897,7 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
     182e:	fa 01       	movw	r30, r20
 
 00001830 <.LVL14>:
-	uint8_t i=0;
+	uint8_t i = 0;
 	buffer += SCR_SIZE;
     1830:	da 01       	movw	r26, r20
     1832:	13 96       	adiw	r26, 0x03	; 3
@@ -6014,7 +6013,7 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
     18b2:	75 01       	movw	r14, r10
 
 000018b4 <.Loc.92>:
-	if(res.rem > 9) {
+	if (res.rem > 9) {
     18b4:	9a 30       	cpi	r25, 0x0A	; 10
     18b6:	30 f0       	brcs	.+12     	; 0x18c4 <.L12>
 
@@ -6031,8 +6030,8 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
     18c2:	f8 0a       	sbc	r15, r24
 
 000018c4 <.L12>:
-    // 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
-    //*--buffer = 0; //Завершающий нуль не нужен
+	// 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
+	//*--buffer = 0; //Завершающий нуль не нужен
 	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
 	while (i < SCR_SIZE) {
 		struct divmod10_t res = divmodu10(value);
@@ -6133,7 +6132,7 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
 0000190e <.L18>:
 			break;
 	}
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
     190e:	2f b7       	in	r18, 0x3f	; 63
 
 00001910 <.LBB22>:
@@ -6141,7 +6140,6 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
     1910:	f8 94       	cli
 
 00001912 <.LBB24>:
-	{
 		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = glyph[i];
     1912:	3a e0       	ldi	r19, 0x0A	; 10
     1914:	30 93 8d 01 	sts	0x018D, r19	; 0x80018d <SCR_D>
@@ -6474,7 +6472,7 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
     1a16:	ff cf       	rjmp	.-2      	; 0x1a16 <__stop_program>
 
 00001a18 <.L45>:
-    1a18:	18 c7       	rjmp	.+3632   	; 0x284a <.Ldebug_info0+0xb7>
+    1a18:	18 c7       	rjmp	.+3632   	; 0x284a <.Ldebug_info0+0xbb>
     1a1a:	20 c8       	rjmp	.-4032   	; 0xa5c <.L52>
     1a1c:	67 c8       	rjmp	.-3890   	; 0xaec <.L51>
     1a1e:	8e c8       	rjmp	.-3812   	; 0xb3c <.L50>
