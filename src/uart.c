@@ -1,5 +1,6 @@
 #include "uart.h"
 #include <avr/interrupt.h>
+#include <avr/pgmspace.h>
 
 /* Кольцевой буфер: head пишет только ISR, tail — только главный цикл.
  * Переполнение: новый байт отбрасывается, если после head нет свободного
@@ -81,6 +82,13 @@ static void uart_put(uint8_t p_byte) {
 
 void UartSend(const char *p_str) {
 	while (*p_str) uart_put((uint8_t)*p_str++);
+}
+
+/* PROGMEM-вариант: строки CLI (справка/OK/ER) не копируются в SRAM. */
+void UartSendP(const char *p_str) {
+	char c;
+
+	while ((c = (char)pgm_read_byte(p_str++)) != '\0') uart_put((uint8_t)c);
 }
 
 void UartSendBuf(const uint8_t *p_buf, uint8_t p_len) {

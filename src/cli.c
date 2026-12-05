@@ -1,0 +1,167 @@
+/*
+ * cli.c — UART-команды поверх UartPollLine() (задача 24).
+ *
+ * Формат: одна буква + число без пробелов ("S100"), лишнее -> ER.
+ *   ?        справка (одна строка R:S:M:N:T:?)
+ *   R        CSV-статус: I<set> C<cur> V<mV> D<duty> S<state> L<maxI> <maxV> T<thr>
+ *   S<mA>    уставка ЛД 1..254 (в deviceCb.setLdI, смягчается рампой)
+ *   M<mA>    лимит тока 1..1023 + CfgSave
+ *   N<mV>    лимит напряжения 1..3000 + CfgSave
+ *   T<mA>    пороговый ток 0..254 в конфиг + CfgSave
+ *
+ * Числа: свой AsciiToU16 / десятичный вывод (без printf и без strtol —
+ * flash дорог). Деление на 10 — константа, GCC сворачивает его в
+ * умножение/сдвиг (~30 тактов), libgcc не тянется.
+ */
+#include <avr/pgmspace.h>
+#include <stdint.h>
+#include "board.h"
+#include "eeprom_cfg.h"
+#include "uart.h"
+#include "cli.h"
+
+/* deviceCb живёт в main.c (не static, чтобы CLI видел уставку/лимиты). */
+extern device_cb deviceCb;
+
+/* Единственные "настоящие" строки — в PROGMEM (UartSendP читает байты
+ * через pgm_read_byte). CSV-отчёт собирается из одиночных символов-констант
+ * и чисел, поэтому отдельных строк там нет. */
+static const char cli_help[] PROGMEM = "R:S:M:N:T:?\n";
+static const char cli_ok[] PROGMEM = "OK\n";
+static const char cli_err[] PROGMEM = "ER\n";
+
+/* За границы железа: S/T 254, M 1023, N 3000 — всё максимум 4 цифры,
+ * поэтому 5+ цифр отвергаем без риска переполнения uint16_t. */
+#define CLI_DIGITS_MAX 4u
+
+static char cliOut[56];
+static uint8_t cliLen;
+
+static void cli_putc(char p_c) {
+	if (cliLen < sizeof(cliOut)) cliOut[cliLen++] = p_c;
+}
+
+static void cli_putu16(uint16_t p_value) {
+	char digits[5];
+	uint8_t n = 0;
+
+	do {
+		digits[n++] = (char)('0' + (p_value % 10u));
+		p_value /= 10u;
+	} while (p_value != 0u);
+	while (n != 0u) cli_putc(digits[--n]);
+}
+
+/* "123" -> 123. Только цифры, минимум одна, максимум CLI_DIGITS_MAX;
+ * иначе 0 (ER). Компактный цикл, без strtol. */
+static uint8_t AsciiToU16(const char *p_str, uint16_t *p_out) {
+	uint16_t value = 0;
+	uint8_t digits = 0;
+
+	if (*p_str == '\0') return 0;
+	while (*p_str != '\0') {
+		const char c = *p_str++;
+
+		if (c < '0' || c > '9') return 0;
+		if (++digits > CLI_DIGITS_MAX) return 0;
+		value = (uint16_t)(value * 10u + (uint8_t)(c - '0'));
+	}
+	*p_out = value;
+	return 1;
+}
+
+static void CliReport(void) {
+	cliLen = 0;
+	cli_putc('I');
+	cli_putu16(deviceCb.setLdI);
+	cli_putc(' ');
+	cli_putc('C');
+	cli_putu16(deviceCb.currentLdI);
+	cli_putc(' ');
+	cli_putc('V');
+	cli_putu16(deviceCb.currentLdV);
+	cli_putc(' ');
+	cli_putc('D');
+	cli_putu16((uint16_t)OCR1AL);
+	cli_putc(' ');
+	cli_putc('S');
+	cli_putu16(deviceCb.deviceState);
+	cli_putc(' ');
+	cli_putc('L');
+	cli_putu16(deviceCb.maxLdI);
+	cli_putc(' ');
+	cli_putu16(deviceCb.maxLdV);
+	cli_putc(' ');
+	cli_putc('T');
+	cli_putu16(g_cfg.ldThreshold);
+	cli_putc('\n');
+	UartSendBuf((const uint8_t *)cliOut, cliLen);
+}
+
+static uint8_t cli_in_range(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
+	return (uint8_t)(p_value >= p_min && p_value <= p_max);
+}
+
+void CliPoll(void) {
+	const char *line = UartLine();
+	const char cmd = line[0];
+	const char *arg = line + 1;
+	uint16_t value;
+
+	if (UartLineOverflow()) {
+		UartSendP(cli_err);
+		return;
+	}
+	if (cmd == '\0') return; /* пустая строка: тишина */
+
+	switch (cmd) {
+	case '?':
+		if (arg[0] == '\0') {
+			UartSendP(cli_help);
+			return;
+		}
+		break;
+	case 'R':
+		if (arg[0] == '\0') {
+			CliReport();
+			return;
+		}
+		break;
+	case 'S':
+		if (AsciiToU16(arg, &value) && cli_in_range(value, 1u, 254u)) {
+			deviceCb.setLdI = value; /* рампа смягчит ступень */
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	case 'M':
+		if (AsciiToU16(arg, &value) &&
+		    cli_in_range(value, 1u, LD_MAX_CURRENT_LIMIT_MA)) {
+			deviceCb.maxLdI = value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	case 'N':
+		if (AsciiToU16(arg, &value) &&
+		    cli_in_range(value, 1u, LD_MAX_VOLTAGE_LIMIT_MV)) {
+			deviceCb.maxLdV = value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	case 'T':
+		if (AsciiToU16(arg, &value) && cli_in_range(value, 0u, 254u)) {
+			g_cfg.ldThreshold = value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	default:
+		break;
+	}
+	UartSendP(cli_err);
+}

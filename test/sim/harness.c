@@ -497,7 +497,7 @@ static void PortBNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 }
 
 /* Firmware TX: every byte the firmware writes to UDR (TXEN on) is mirrored
- * here. Task 23 only initialises the TX path, so the counter must stay 0. */
+ * here. Used by the CLI scenarios to parse the responses. */
 static void UartOutputNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 {
 	(void)p_irq;
@@ -505,6 +505,25 @@ static void UartOutputNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 	if (g_uartTxCount < UART_TX_CAPTURE_MAX)
 		g_uartTx[g_uartTxCount] = (uint8_t)p_value;
 	g_uartTxCount++;
+}
+
+/* CLI TX capture helpers (task 24): drop the collected bytes and copy them
+ * out as a NUL-terminated string for strcmp/sscanf. */
+static void uartTxClear(void)
+{
+	g_uartTxCount = 0;
+	memset(g_uartTx, 0, sizeof(g_uartTx));
+}
+
+static void uartTxText(char *p_dst, size_t p_size)
+{
+	size_t n = g_uartTxCount < sizeof(g_uartTx) ? (size_t)g_uartTxCount
+						    : sizeof(g_uartTx);
+
+	if (n >= p_size)
+		n = p_size - 1;
+	memcpy(p_dst, g_uartTx, n);
+	p_dst[n] = '\0';
 }
 
 static void AdcTriggerNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
@@ -1456,15 +1475,14 @@ fail:
 }
 
 /*
- * Task 23: UART transport (no CLI yet, task 24 owns the command set).
- * Checks the initialisation registers, then drives the real RX path through
- * simavr's UART IRQ: bytes are delivered to the RX pump, the RXC interrupt
- * stores them in the 32-byte ring and UartPollLine() assembles them in the
- * main loop. Observable proof of the whole chain is the line-overflow latch
- * (src/uart.c uartLastOverflow): 40 bytes without '\n' must set it, and the
- * next short line must clear it. Traffic must not reset the MCU, stall the
- * main loop/display or disturb the running control loop, and the TX path
- * must stay silent (no CLI yet).
+ * Task 23: UART transport. Checks the initialisation registers, then drives
+ * the real RX path through simavr's UART IRQ: bytes are delivered to the RX
+ * pump, the RXC interrupt stores them in the 32-byte ring and UartPollLine()
+ * assembles them in the main loop. Observable proof of the whole chain is the
+ * line-overflow latch (src/uart.c uartLastOverflow): 40 bytes without '\n'
+ * must set it, and the next short line must clear it. Traffic must not reset
+ * the MCU, stall the main loop/display or disturb the running control loop.
+ * Empty lines are silent (CLI task 24 answers only to commands).
  */
 static bool scenarioUartTransport(void)
 {
@@ -1501,13 +1519,16 @@ static bool scenarioUartTransport(void)
 		goto fail;
 	framesBefore = g_displayFrames;
 
-	/* Short line: accepted, loop stays alive. */
-	uartSendLine("test");
+	/* Empty line: CLI stays silent, loop stays alive. */
+	uartTxClear();
+	uartSendLine("");
 	if (!advanceCycles(200000u, &why)) /* ~100 ms simulated */
 		goto fail;
 
 	/* 40 junk bytes with no terminator: the 24-byte line buffer overflows and
-	 * the surplus is dropped until '\n'. Must not wedge the firmware. */
+	 * the surplus is dropped until '\n'. The CLI answers ER (task 24), which
+	 * is expected traffic here, so the capture is cleared afterwards. Must not
+	 * wedge the firmware. */
 	for (int i = 0; i < 40; i++)
 		uartSendByte('X');
 	uartSendByte('\n');
@@ -1517,9 +1538,11 @@ static bool scenarioUartTransport(void)
 		why = "over-long line did not raise the overflow latch";
 		goto fail;
 	}
+	uartTxClear(); /* the ER answer belongs to the CLI scenario */
 
-	/* Next short line: parser resynchronised and cleared the latch. */
-	uartSendLine("AB");
+	/* Next line: parser resynchronised and cleared the latch (and is silent,
+	 * because an empty line is not a command). */
+	uartSendLine("");
 	if (!advanceCycles(200000u, &why))
 		goto fail;
 	if (g_uartOverflowAddr != 0 && gp_avr->data[g_uartOverflowAddr] != 0u) {
@@ -1566,6 +1589,234 @@ static bool scenarioUartTransport(void)
 
 fail:
 	printf("FAIL: scenario_uart_transport - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 24: UART CLI (src/cli.c).
+ * Command path check: one-line help, CSV report, setpoint via S (the ramp and
+ * the P loop must converge), limits via M/N (CfgSave writes EEPROM), threshold
+ * via T, and garbage handling (S0 / S999 / unknown / over-long line -> ER).
+ * The scenario leaves the persisted limits back at 300 mA / 2500 mV / 0 mA,
+ * and runs before scenario_eeprom_defaults, which rewrites the EEPROM anyway.
+ */
+static bool cliParseReport(const char *p_text, int *p_set, int *p_cur,
+			   int *p_volt, int *p_duty, int *p_state, int *p_maxI,
+			   int *p_maxV, int *p_thr)
+{
+	return sscanf(p_text, "I%d C%d V%d D%d S%d L%d %d T%d", p_set, p_cur,
+		      p_volt, p_duty, p_state, p_maxI, p_maxV, p_thr) == 8;
+}
+
+/* Sends one line and collects the answer (~1 ms per byte at 9600 Bd). */
+static bool uartCliCommand(const char *p_line, char *p_text, size_t p_size,
+			   const char **p_pp_why)
+{
+	uartTxClear();
+	uartSendLine(p_line);
+	if (!advanceCycles(500000u, p_pp_why))
+		return false;
+	uartTxText(p_text, p_size);
+	return true;
+}
+
+static bool scenarioCliCommands(void)
+{
+	const int target = 60;
+	const int expected = expectedDuty(target);
+	const uint32_t resetsBefore = g_resetCount;
+	const uint32_t loopsBefore = g_loopCounter;
+	const uint32_t framesBefore = g_displayFrames;
+	const char *why = NULL;
+	char text[UART_TX_CAPTURE_MAX + 1];
+	char overlong[41];
+	int setI = 0, curI = 0, curV = 0, duty = 0, state = 0;
+	int maxI = 0, maxV = 0, thr = 0;
+	EepromCfgMirror cfg;
+
+	/* 1. Help: exactly the one-line command list. */
+	if (!uartCliCommand("?", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "R:S:M:N:T:?\n") != 0) {
+		printf("  (help=\"%s\")\n", text);
+		why = "help is not the single line R:S:M:N:T:?";
+		goto fail;
+	}
+
+	/* 2. Initial report: CONTROL state, default limits, settled duty. */
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr)) {
+		printf("  (report=\"%s\")\n", text);
+		why = "status report is not the expected CSV";
+		goto fail;
+	}
+	if (state != FW_STATE_CONTROL_LD_CURRENT || maxI != FW_DEFAULT_MAX_LDI ||
+	    maxV != FW_DEFAULT_MAX_LDV || thr != 0) {
+		printf("  (state=%d maxI=%d maxV=%d thr=%d)\n", state, maxI, maxV,
+		       thr);
+		why = "report does not show CONTROL and the default config";
+		goto fail;
+	}
+	if (setI < 1 || setI > 254 || abs(duty - expectedDuty(setI)) > 5) {
+		printf("  (I=%d D=%d expected ~%d)\n", setI, duty,
+		       expectedDuty(setI));
+		why = "initial report is not at the P-loop equilibrium";
+		goto fail;
+	}
+
+	/* 3. Setpoint via CLI: OK, then the ramp and the loop converge to 60. */
+	if (!uartCliCommand("S60", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "OK\n") != 0) {
+		why = "S60 was not acknowledged";
+		goto fail;
+	}
+	if (!advanceCycles(800000u, &why)) /* 400 ms: ramp + settle */
+		goto fail;
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr) ||
+	    setI != target || abs(duty - expected) > 5) {
+		printf("  (report=\"%s\", expected I=%d D~%d)\n", text, target,
+		       expected);
+		why = "S60 did not reach the setpoint through the ramp";
+		goto fail;
+	}
+	if (state != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "CLI setpoint drove the firmware out of CONTROL";
+		goto fail;
+	}
+
+	/* 4. Limits via CLI: maxLdI 999 -> OK, persisted, then restore 300. */
+	if (!uartCliCommand("M999", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "OK\n") != 0) {
+		why = "M999 was not acknowledged";
+		goto fail;
+	}
+	memset(&cfg, 0, sizeof(cfg));
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&cfg, sizeof(cfg)) ||
+	    !cfgIsValid(&cfg) || cfg.maxLdI != 999) {
+		why = "M999 was not persisted to EEPROM";
+		goto fail;
+	}
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr) || maxI != 999) {
+		printf("  (report=\"%s\")\n", text);
+		why = "R does not show the new maxLdI";
+		goto fail;
+	}
+	if (!uartCliCommand("M300", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "M300 (restore) was not acknowledged";
+		goto fail;
+	}
+
+	/* 5. Voltage limit: N2900 -> OK, then restore 2500. */
+	if (!uartCliCommand("N2900", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "N2900 was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr) || maxV != 2900) {
+		printf("  (report=\"%s\")\n", text);
+		why = "R does not show the new maxLdV";
+		goto fail;
+	}
+	if (!uartCliCommand("N2500", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "N2500 (restore) was not acknowledged";
+		goto fail;
+	}
+
+	/* 6. Threshold: T50 -> OK, report T=50, then restore T0. */
+	if (!uartCliCommand("T50", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "T50 was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr) || thr != 50) {
+		printf("  (report=\"%s\")\n", text);
+		why = "R does not show the new threshold";
+		goto fail;
+	}
+	if (!uartCliCommand("T0", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "T0 (restore) was not acknowledged";
+		goto fail;
+	}
+
+	/* 7. Range/format errors: S0, S999, unknown Q7, over-long line. */
+	if (!uartCliCommand("S0", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "S0 was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("S999", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "S999 was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("Q7", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "unknown command was not rejected";
+		goto fail;
+	}
+	memset(overlong, 'X', sizeof(overlong) - 1);
+	overlong[sizeof(overlong) - 1] = '\0';
+	if (!uartCliCommand(overlong, text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "over-long line was not rejected with ER";
+		goto fail;
+	}
+
+	/* 8. Final report: still alive, CONTROL, limits restored. */
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr) ||
+	    state != FW_STATE_CONTROL_LD_CURRENT || maxI != FW_DEFAULT_MAX_LDI ||
+	    maxV != FW_DEFAULT_MAX_LDV || thr != 0) {
+		printf("  (report=\"%s\")\n", text);
+		why = "final report is not the restored CONTROL state";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset during CLI traffic";
+		goto fail;
+	}
+	if (hasWdtReset()) {
+		why = "MCUCSR.WDRF set after CLI traffic";
+		goto fail;
+	}
+	if (g_loopCounter - loopsBefore < 5) {
+		why = "main loop stopped during CLI traffic";
+		goto fail;
+	}
+	if (g_displayFrames - framesBefore < 5) {
+		why = "7-segment display stopped during CLI traffic";
+		goto fail;
+	}
+
+	printf("  help=\"R:S:M:N:T:?\", I=%d D=%d (expected ~%d), limits "
+	       "999/2900/T50 round-tripped, 4x ER\n",
+	       setI, duty, expected);
+	printf("PASS: scenario_cli_commands\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_cli_commands - %s\n", why ? why : "unknown");
 	return false;
 }
 
@@ -1722,6 +1973,7 @@ int main(int argc, char **argv)
 		scenarioOvervoltage,
 		scenarioWdrfClear,
 		scenarioUartTransport,
+		scenarioCliCommands,
 		scenarioEepromDefaults,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));

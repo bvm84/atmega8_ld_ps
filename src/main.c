@@ -1,9 +1,11 @@
 #include "board.h"
 #include "eeprom_cfg.h"
 #include "uart.h"
+#include "cli.h"
 extern uint8_t SCR_D[SCR_SIZE];
 static struct PID_DATA pidData; //структура ПИД
-static device_cb deviceCb = {
+/* Не static: CLI (src/cli.c) читает уставку/лимиты и пишет setLdI/maxLd*. */
+device_cb deviceCb = {
 	.deviceState = CONTROL_LD_CURRENT,
 	.setLdI = 0,
 	.currentLdI = 0,
@@ -24,6 +26,10 @@ static uint8_t rampTickCount;
 static uint32_t stateEnteredMs;
 static uint8_t maxEditBaseEnc;
 static uint16_t maxEditBaseVal;
+/* Последнее применённое положение энкодера: setLdI переписывается только
+ * при движении ручки, иначе уставка, заданная по UART (команда S), жила бы
+ * один тик. Энкодер остаётся "последним писателем". */
+static uint8_t encValueApplied;
 
 /* Editor/EEPROM clamp: never 0 (a 0 limit would trip forever) and never
  * above the physical range (a stale huge value must not disable the
@@ -189,10 +195,8 @@ int main(void)
 			deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
 		}
 
-		/* UART-транспорт вычитывается всегда (буфер не переполняется).
-		 * Диспетчер CLI — задача 24: UartLine() / UartLineOverflow(). */
-		if (UartPollLine()) {
-		}
+		/* UART-транспорт вычитывается всегда (буфер не переполняется). */
+		if (UartPollLine()) CliPoll();
 
 		if (!st_tick()) {
 			wdt_reset();
@@ -204,7 +208,10 @@ int main(void)
 
 		switch (deviceCb.deviceState) {
 			case CONTROL_LD_CURRENT: {
-				deviceCb.setLdI = encValue; // encValue is the setpoint in mA
+				if (encValue != encValueApplied) {
+					deviceCb.setLdI = encValue; // encValue is the setpoint in mA
+					encValueApplied = encValue;
+				}
 				ramp_setpoint(); // софт-старт: rampedSetLdI -> setLdI
 				/* Interlocks in mA / mV (LD_MA / LD_MV). */
 				if (deviceCb.currentLdI >= deviceCb.maxLdI) {

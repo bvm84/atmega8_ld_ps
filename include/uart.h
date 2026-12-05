@@ -16,6 +16,8 @@
 
 void UartInit(void);
 void UartSend(const char *p_str);
+/* p_str — адрес в PROGMEM (pgm_read_byte): SRAM не тратится. */
+void UartSendP(const char *p_str);
 void UartSendBuf(const uint8_t *p_buf, uint8_t p_len);
 /* Вызывать только из главного цикла: 1 = строка готова (UartLine()/UartLineOverflow()). */
 uint8_t UartPollLine(void);
