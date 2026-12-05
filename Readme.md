@@ -120,3 +120,34 @@ R            -> I60 C26 V15 D68 S10 L350 2500 T0 X30 H120 B27
 xyz          -> ER
 ```
 
+## Разработка
+
+### Сборка и проверки
+
+Все таргеты Makefile рассчитаны на toolchain `C:\code\avr-gcc-16.1.0-x64-windows` (см. «Toolchain»); WSL-таргеты вызывают Ubuntu-инструменты через `wsl -d Ubuntu`.
+
+| Таргет | Что делает |
+|--------|------------|
+| `make clean` / `make -B all` | полная пересборка: `output/main.{elf,hex,bin,eep,lst}` + `avr-size`; 0 ошибок/предупреждений |
+| `make lint` | cppcheck (warning/style/performance/portability, `--check-level=exhaustive`) по `src/` с реальными AVR-заголовками; чистый базлайн — **0 находок**, новые = регресс |
+| `make format` | `clang-format -i src/*.c include/*.h` по `.clang-format` (стиль = фактический стиль проекта); правит файлы на месте |
+| `make doc` | Doxygen (`Doxyfile`) → HTML в `doc/html`; сборка чистая только при **0 предупреждений** |
+| `make sim-test` | интеграционные тесты simavr: **29/29 сценариев**, exit 0 |
+
+### Стиль кода
+
+Единый стиль задан `.clang-format` (запуск `make format`); правила именования — из `TODO` (Code style mentions):
+
+- глобальные переменные — `g_camelCase`; локальные — `camelCase`; тривиальные счётчики (`i`, `n`) допустимы локально;
+- константы и значения enum — `ALL_CAPS`; макросы — `PascalCase`;
+- структуры/enum-типы — `ModulePascalCase` (`AdcCb`, `EepromCfgData`); поля — `camelCase`;
+- публичные функции — `ModulePascalCase` (`PidApply`, `CfgSave`), приватные — `PascalCase`;
+- указатели — префикс `p_` (глобальные `gp_`, константные `p_`/`fp_`).
+
+Массовые переформатирования не должны попадать в blame: их ревизии перечислены в `.git-blame-ignore-revs`.
+
+### Doxygen-конвенции
+
+- Язык комментариев — **русский**; каждый файл начинается с `@file` + `@brief`, каждая функция — с `@brief`, параметры — `@param`, результат — `@return`.
+- `Doxyfile` проверяет и `static`-функции (`EXTRACT_PRIVATE`/`EXTRACT_STATIC = YES`) и требует документацию параметров (`WARN_NO_PARAMDOC = YES`), поэтому новый код без `@param` ломает «0 warnings» в `make doc`.
+
