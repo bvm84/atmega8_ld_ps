@@ -52,8 +52,12 @@ enum {
 	REG_PORTC = 0x35,
 	REG_PINB = 0x36,
 	REG_PORTB = 0x38,
+	REG_DDRB = 0x37,
 	REG_OCR1AL = 0x4A,
 	REG_OCR1AH = 0x4B,
+	REG_OCR1BL = 0x48, /* avr-libc iom8.h: OCR1B = _SFR_IO16(0x28) */
+	REG_OCR1BH = 0x49,
+	REG_TCCR1A = 0x4F,
 	REG_MCUSR = 0x54,
 	REG_UART_UBRRL = 0x29,
 	REG_UART_UCSRB = 0x2A,
@@ -100,6 +104,33 @@ enum {
 #define NTC_CNT_PER_DEG 10
 #define NTC_COUNTS_DEFAULT 512 /* 25 C working point for every scenario */
 #define NTC_MV_FROM_CNT(cnt) ((int)(((int32_t)(cnt) * 2560 + 511) / 1023))
+
+/*
+ * Peltier / thermal plant model, task 28. First order thermal node:
+ *
+ *   dT/dt = HEAT_PER_LD_DUTY * ldDuty          (laser heat load)
+ *         + AMB_K * (ambient - T)              (passive leak to ambient)
+ *         - COOL_PER_DUTY * tecDuty            (Peltier pumping)
+ *
+ * The constants are picked so the closed loop with the firmware gains
+ * (TEC_P=8 duty/C, TEC_I=2 at a 10 Hz update, TEC_MAX_DUTY=200) pulls 35 C
+ * down to the 25 C setpoint in ~5 s and then holds it inside the sensor's
+ * 1 C quantum (the unavoidable limit cycle of a whole-degree sensor: the
+ * integrator trims until it freezes at the holding duty and the P term
+ * nudges it back across the band). Full scale (200 duty) = 8 C/s of cooling,
+ * a small TEC on a small block.
+ */
+#define TEC_MODEL_COOL_PER_DUTY 0.04      /* C/s per duty count */
+#define TEC_MODEL_HEAT_PER_LD_DUTY 0.0007 /* C/s per LD duty count */
+#define TEC_MODEL_AMB_K 0.002             /* 1/s per C of ambient difference */
+
+static uint8_t g_tecModelOn;
+static uint8_t g_tecHold; /* freeze the plant temperature (scenario hook) */
+static uint8_t g_tecSensorFault;
+static double g_tecTempC = 25.0;
+static double g_tecAmbientC = 25.0;
+static uint64_t g_tecLastCycle;
+static uint32_t g_tecTicks;
 
 /* Mirror of device_cb from include/board.h (host-side layout check only). */
 typedef struct {
@@ -167,6 +198,7 @@ static int g_forceAdc2Mv = -1; /* NTC1; -1 = 25 C default */
 static uint16_t g_deviceCbAddr;
 static uint16_t g_encoderValueAddr;
 static uint16_t g_uartOverflowAddr;
+static uint16_t g_pidTecAddr;
 static uint32_t g_resetCount;
 
 /* UART transport (task 23): bytes received by the firmware arrive as IRQs on
@@ -176,6 +208,20 @@ static avr_irq_t *gp_uartOutputIrq;
 #define UART_TX_CAPTURE_MAX 64u
 static uint8_t g_uartTx[UART_TX_CAPTURE_MAX];
 static uint32_t g_uartTxCount;
+
+
+/* Pin-level sampler (task 28 review): the scenarios mostly assert on OCR1A /
+ * OCR1B registers, which cannot see a dead OC output (e.g. a missing COM1A1).
+ * avrStep() samples PINB once per instruction while a window is armed and the
+ * scenarios turn the resulting high-time ratio into a PWM proof. */
+typedef struct {
+	uint32_t samples;
+	uint32_t pb1High;
+	uint32_t pb2High;
+} PinStats;
+
+static uint8_t g_pinSampleOn;
+static PinStats g_pinStats;
 
 
 /* device_cb.deviceState values (include/board.h; not includable from host). */
@@ -279,6 +325,18 @@ static uint16_t readOcr1a(void)
 	return readU16(REG_OCR1AL);
 }
 
+static uint16_t readOcr1b(void)
+{
+	return readU16(REG_OCR1BL);
+}
+
+/* PB2 drives OC1B only while COM1B1 is set; otherwise the pin sits on the
+ * PORTB latch (0) and there is no PWM at all. */
+static bool tecPwmEnabled(void)
+{
+	return (gp_avr->data[REG_TCCR1A] & 0x20u) != 0; /* COM1B1 */
+}
+
 static bool hasWdtReset(void)
 {
 	/* MCUCSR.WDRF == bit 3 (iom8.h). */
@@ -312,6 +370,22 @@ static int avrStep(void)
 		       "mcusr=0x%02x)\n",
 		       (unsigned)gp_avr->pc, (unsigned)gp_avr->data[REG_MCUSR]);
 	}
+	if (g_pinSampleOn) {
+		/* Weight each sample by the cycles it covers: a plain per-instruction
+		 * count is phase-biased (the superloop period can alias the PWM),
+		 * cycle weighting gives the real time fraction.
+		 * simavr models an OC output by writing the PORT latch and updates
+		 * PINB inconsistently, so the electrical pin level is the driven
+		 * latch for outputs and the PIN register for inputs. */
+		const uint64_t elapsed = gp_avr->cycle - cycleBefore;
+		const uint8_t ddr = gp_avr->data[REG_DDRB];
+		const uint8_t pin = (uint8_t)((gp_avr->data[REG_PORTB] & ddr) |
+					      (gp_avr->data[REG_PINB] & ~ddr));
+
+		g_pinStats.samples += (uint32_t)elapsed;
+		if (pin & 0x02u) g_pinStats.pb1High += (uint32_t)elapsed; /* OC1A */
+		if (pin & 0x04u) g_pinStats.pb2High += (uint32_t)elapsed; /* OC1B */
+	}
 	return state;
 }
 
@@ -340,6 +414,22 @@ static bool runLoops(uint32_t p_loops, const char **p_pp_why)
 			return failReason(p_pp_why, "ADC loop timeout");
 	}
 	return true;
+}
+
+/*
+ * Run p_cycles with the PINB sampler armed and report the accumulated high
+ * time of PB1/PB2. The counters are in CPU cycles, so the ratio is the real
+ * PWM high-time fraction over many periods.
+ */
+static bool pinSampleWindow(uint64_t p_cycles, PinStats *p_out,
+			    const char **p_pp_why)
+{
+	memset(&g_pinStats, 0, sizeof(g_pinStats));
+	g_pinSampleOn = 1;
+	const bool ok = advanceCycles(p_cycles, p_pp_why);
+	g_pinSampleOn = 0;
+	*p_out = g_pinStats;
+	return ok;
 }
 
 typedef bool (*SimPredicate)(const void *p_ctx);
@@ -543,6 +633,59 @@ static void uartTxText(char *p_dst, size_t p_size)
 	p_dst[n] = '\0';
 }
 
+static void tecModelUpdate(void)
+{
+	const uint64_t now = gp_avr->cycle;
+	double dt = (double)(now - g_tecLastCycle) / (double)gp_avr->frequency;
+
+	g_tecLastCycle = now;
+	if (!g_tecModelOn || dt <= 0.0)
+		return;
+	if (g_tecHold) /* plant clamped by an external thermal load */
+		return;
+	if (dt > 0.1) /* ADC stall must not integrate a huge step */
+		dt = 0.1;
+
+	const double ldDuty = (double)readOcr1a();
+	const double tecDuty = (double)readOcr1b();
+	g_tecTempC += (TEC_MODEL_HEAT_PER_LD_DUTY * ldDuty +
+		       TEC_MODEL_AMB_K * (g_tecAmbientC - g_tecTempC) -
+		       TEC_MODEL_COOL_PER_DUTY * tecDuty) * dt;
+	if (g_tecTempC > 90.0) g_tecTempC = 90.0;
+	if (g_tecTempC < -20.0) g_tecTempC = -20.0;
+	g_tecTicks++;
+}
+
+/* NTC1 counts as the model's temperature would produce them. */
+static int tecModelCounts(void)
+{
+	int counts = (int)(g_tecTempC * (double)NTC_CNT_PER_DEG +
+			   (double)NTC_CNT_AT_0C + 0.5);
+
+	if (counts < 0) counts = 0;
+	if (counts > 1023) counts = 1023;
+	return counts;
+}
+
+static void tecModelStart(double p_tempC, double p_ambientC)
+{
+	g_tecModelOn = 1;
+	g_tecSensorFault = 0;
+	g_tecTempC = p_tempC;
+	g_tecAmbientC = p_ambientC;
+	g_tecLastCycle = gp_avr->cycle;
+	g_tecTicks = 0;
+}
+
+static void tecModelStop(void)
+{
+	g_tecModelOn = 0;
+	g_tecHold = 0;
+	g_tecSensorFault = 0;
+	g_tecTempC = 25.0;
+	g_tecAmbientC = 25.0;
+}
+
 static void AdcTriggerNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 {
 	(void)p_irq;
@@ -552,6 +695,7 @@ static void AdcTriggerNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 	const uint16_t duty = readOcr1a();
 	int32_t adc0Mv;
 	int32_t adc1Mv;
+	int32_t adc2Mv;
 
 	if (g_forceAdc0Mv >= 0)
 		adc0Mv = g_forceAdc0Mv;
@@ -563,11 +707,19 @@ static void AdcTriggerNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 	else
 		adc1Mv = (int32_t)((double)duty * MODEL_K_V_MV_PER_DUTY);
 
+	tecModelUpdate();
+	if (g_tecModelOn) {
+		/* A dead probe (Etn injection) overrides the plant temperature. */
+		adc2Mv = g_tecSensorFault ? 0 : NTC_MV_FROM_CNT(tecModelCounts());
+	} else if (g_forceAdc2Mv >= 0) {
+		adc2Mv = g_forceAdc2Mv;
+	} else {
+		adc2Mv = NTC_MV_FROM_CNT(NTC_COUNTS_DEFAULT);
+	}
+
 	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC0], (uint32_t)adc0Mv);
 	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC1], (uint32_t)adc1Mv);
-	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC2],
-		      (uint32_t)(g_forceAdc2Mv >= 0 ? g_forceAdc2Mv
-						    : NTC_MV_FROM_CNT(NTC_COUNTS_DEFAULT)));
+	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC2], (uint32_t)adc2Mv);
 	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC3], 1000);
 
 	g_adcTriggers++;
@@ -625,6 +777,19 @@ static uint8_t firmwareState(void)
 	if (g_deviceCbAddr == 0)
 		return 0xFF;
 	return gp_avr->data[g_deviceCbAddr + offsetof(DeviceCbMirror, deviceState)];
+}
+
+/* pidData_t.sumError: int16 lastProcessValue, then int32 sumError (offset 2,
+ * AVR-GCC aligns 32-bit types to 1 byte). Returns 0 when the symbol is absent. */
+static int32_t tecIntegrator(void)
+{
+	if (g_pidTecAddr == 0)
+		return 0;
+	const int32_t value = (int32_t)((uint32_t)gp_avr->data[g_pidTecAddr + 2] |
+					((uint32_t)gp_avr->data[g_pidTecAddr + 3] << 8) |
+					((uint32_t)gp_avr->data[g_pidTecAddr + 4] << 16) |
+					((uint32_t)gp_avr->data[g_pidTecAddr + 5] << 24));
+	return value;
 }
 
 static bool firmwareStartupReady(const void *p_ctx)
@@ -730,6 +895,13 @@ static bool initSim(const char *p_elfPath)
 	if (g_uartOverflowAddr == 0)
 		fprintf(stderr, "NOTE: uartLastOverflow symbol not found; the UART "
 			"overflow assertion will be skipped\n");
+
+	/* src/main.c TEC PID state; sumError is read to prove the integrator is
+	 * frozen while the probe is dead and reset after the repair. */
+	g_pidTecAddr = findDataSymbol("pidTec");
+	if (g_pidTecAddr == 0)
+		fprintf(stderr, "NOTE: pidTec symbol not found; the TEC integrator "
+			"assertions will be skipped\n");
 
 	printf("simavr: %s @ %u Hz, firmware %s, deviceCb @0x%03x\n",
 	       gp_avr->mmcu, (unsigned)gp_avr->frequency, p_elfPath,
@@ -2152,6 +2324,244 @@ fail:
 	return false;
 }
 
+/*
+ * Task 28: TEC (Peltier) PID loop convergence.
+ * The plant starts at 35 C ambient with the laser diode at 100 mA, i.e. the
+ * setpoint (TEC_DEFAULT_SETPOINT_C = 25) is 10 C below ambient and the LD adds
+ * heat. The firmware must converge and keep both loops alive at the same time:
+ * OCR1B (OC1B/PB2) drives the Peltier while OCR1A still holds the LD current.
+ */
+static bool scenarioTecConverges(void)
+{
+	const int ldSetpoint = 100;
+	const int ldExpected = expectedDuty(ldSetpoint);
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	int inBandMs = 0;
+	int printedAt = -500;
+
+	tecModelStart(35.0, 35.0);
+	if (!encoderMoveTo(ldSetpoint, &why))
+		goto fail;
+
+	/* Pin-level proof that both OC outputs are alive: OCR1A/OCR1B register
+	 * reads cannot see a dead pin (e.g. a missing COM1A1). The plant is
+	 * still hot here, so the LD PWM and the Peltier are both driving. */
+	PinStats pins;
+	if (!advanceCycles(200000u, &why)) /* 100 ms pre-roll */
+		goto fail;
+	if (!pinSampleWindow(400000u, &pins, &why)) /* 200 ms */
+		goto fail;
+	const double pb1 = pins.samples ? (double)pins.pb1High / (double)pins.samples : 0.0;
+	const double pb2 = pins.samples ? (double)pins.pb2High / (double)pins.samples : 0.0;
+	printf("  pins: PB1 high %.0f%% (%lu/%lu), ocr1a=%u; PB2 high %.0f%% (%lu/%lu), ocr1b=%u\n",
+	       pb1 * 100.0, (unsigned long)pins.pb1High,
+	       (unsigned long)pins.samples, readOcr1a(), pb2 * 100.0,
+	       (unsigned long)pins.pb2High, (unsigned long)pins.samples,
+	       readOcr1b());
+	if (!(pb1 > 0.30 && pb1 < 1.0)) {
+		why = "OC1A/PB1 does not show a PWM waveform (LD output dead)";
+		goto fail;
+	}
+	if (!(pb2 > 0.0)) {
+		why = "OC1B/PB2 never goes high while the head is hot";
+		goto fail;
+	}
+
+	for (int ms = 0; ms < 8000; ms += 20) {
+		if (!advanceCycles(40000u, &why)) /* 20 ms @ 2 MHz */
+			goto fail;
+		if (ms - printedAt >= 500) {
+			printf("  t=%4d ms T=%5.2f C adc2=%4d tecDuty=%3u ldDuty=%3u\n",
+			       ms, g_tecTempC, tecModelCounts(), readOcr1b(),
+			       readOcr1a());
+			printedAt = ms;
+		}
+		if (g_tecTempC >= 24.0 && g_tecTempC <= 26.0)
+			inBandMs += 20;
+		else
+			inBandMs = 0;
+		if (inBandMs >= 1000)
+			break;
+	}
+	if (inBandMs < 1000) {
+		printf("  (last T=%.2f C, tecDuty=%u)\n", g_tecTempC,
+		       readOcr1b());
+		why = "TEC loop did not hold 25 +-1 C";
+		goto fail;
+	}
+	/* 10 C below a hotter ambient: the Peltier must actually be driven. */
+	if (!tecPwmEnabled() || readOcr1b() == 0) {
+		why = "TEC PWM is off although the setpoint is below ambient";
+		goto fail;
+	}
+	/* Both loops at once: the LD loop must still be at its own equilibrium. */
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware left CONTROL while the TEC loop was running";
+		goto fail;
+	}
+	if (abs((int)readOcr1a() - ldExpected) > 5) {
+		printf("  (ldDuty=%u expected ~%d)\n", readOcr1a(), ldExpected);
+		why = "LD loop lost its equilibrium next to the running TEC loop";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during TEC control";
+		goto fail;
+	}
+
+	printf("PASS: scenario_tec_converges (T=%.2f C, tecDuty=%u, ldDuty=%u)\n",
+	       g_tecTempC, readOcr1b(), readOcr1a());
+	tecModelStop();
+	return true;
+
+fail:
+	tecModelStop();
+	printf("FAIL: scenario_tec_converges - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 28: Etn must stop the TEC loop and the recovery must reset the
+ * integrator (anti-windup).
+ * The plant is held at 26.2 C (one sensor quantum above the setpoint, inside
+ * the integral band): with the probe alive the loop winds the integrator up to
+ * the 200 count limit. Then NTC1 goes open (Etn): PB2 must be a clean zero
+ * (COM1B cleared, OCR1B = 0, PORTB latch 0) and the integrator must freeze.
+ * After the repair the first output must be the P-only value (~10), not the
+ * wound-up 200 -> proves pid_Reset_Integrator() on the sensor edge.
+ */
+static bool scenarioTecAntiReset(void)
+{
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	int32_t sumHot, sumFrozen, sumAfter;
+
+	tecModelStart(26.2, 35.0);
+	g_tecHold = 1; /* clamp the plant so the 1 C error is stationary */
+	if (!encoderMoveTo(100, &why))
+		goto fail;
+	if (!advanceCycles(16000000u, &why)) /* 8 s: integrator winds up */
+		goto fail;
+
+	sumHot = tecIntegrator();
+	printf("  hot hold: T=%.1f C tecDuty=%u sumError=%ld\n", g_tecTempC,
+	       readOcr1b(), (long)sumHot);
+	if (readOcr1b() < 100) {
+		printf("  (tecDuty=%u)\n", readOcr1b());
+		why = "TEC loop did not wind up at a 1 C error";
+		goto fail;
+	}
+	if (g_pidTecAddr != 0 && sumHot > -50) {
+		printf("  (sumError=%ld)\n", (long)sumHot);
+		why = "integrator did not load while hot";
+		goto fail;
+	}
+
+	/* Probe dead: open NTC1 -> Etn, TEC output off. */
+	g_tecSensorFault = 1;
+	if (!runUntil(ocrZeroPredicate, NULL, 3000000u, &why)) /* LD PWM 0 */
+		goto fail;
+	if (!advanceCycles(400000u, &why)) /* 200 ms for the control tick */
+		goto fail;
+	if (firmwareState() != FW_STATE_TEC_SENSOR_ERROR) {
+		printf("  (state=%u)\n", (unsigned)firmwareState());
+		why = "dead NTC1 did not latch TEC_SENSOR_ERROR";
+		goto fail;
+	}
+	if (tecPwmEnabled() || readOcr1b() != 0) {
+		why = "TEC PWM is not off during Etn";
+		goto fail;
+	}
+	if ((gp_avr->data[REG_PORTB] & 0x04u) != 0) {
+		printf("  (PORTB=0x%02x PINB=0x%02x TCCR1A=0x%02x)\n",
+		       gp_avr->data[REG_PORTB], gp_avr->data[REG_PINB],
+		       gp_avr->data[REG_TCCR1A]);
+		why = "PB2 latch is not zero, the pin is not a clean zero";
+		goto fail;
+	}
+	/* OCR1B==0 + COM1B off + PB2 latch 0 = no pulse at all (the datasheet
+	 * ~0.4% spike at OCR1B=0 is exactly what task 22 found). */
+	PinStats pins;
+	if (!pinSampleWindow(200000u, &pins, &why)) /* 100 ms */
+		goto fail;
+	printf("  Etn pins: PB2 high %lu/%lu\n", (unsigned long)pins.pb2High,
+	       (unsigned long)pins.samples);
+	if (pins.pb2High != 0) {
+		why = "PB2 still pulses while the TEC output is off in Etn";
+		goto fail;
+	}
+	sumFrozen = tecIntegrator();
+	if (!advanceCycles(2000000u, &why)) /* 1 s with no measurement */
+		goto fail;
+	if (firmwareState() != FW_STATE_TEC_SENSOR_ERROR ||
+	    tecPwmEnabled() || readOcr1b() != 0) {
+		why = "TEC restarted while the probe was still dead";
+		goto fail;
+	}
+	if (g_pidTecAddr != 0 && tecIntegrator() != sumFrozen) {
+		printf("  (sumError %ld -> %ld)\n", (long)sumFrozen,
+		       (long)tecIntegrator());
+		why = "PID ran during Etn (integrator moved)";
+		goto fail;
+	}
+
+	/* Repair: the head is still hot (1 C above setpoint, inside the
+	 * integral band, so only the sensor-edge reset can zero the sum). */
+	g_tecSensorFault = 0;
+	g_tecTempC = 26.2;
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!advanceCycles(300000u, &why)) /* 150 ms: the next ADC batch + PID tick */
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		printf("  (state=%u)\n", (unsigned)firmwareState());
+		why = "button did not leave TEC_SENSOR_ERROR";
+		goto fail;
+	}
+	sumAfter = tecIntegrator();
+	printf("  repaired: T=%.1f C tecDuty=%u sumError=%ld\n", g_tecTempC,
+	       readOcr1b(), (long)sumAfter);
+	if (!tecPwmEnabled() || readOcr1b() == 0) {
+		why = "TEC loop did not resume after the repair";
+		goto fail;
+	}
+	if (readOcr1b() > 40) {
+		printf("  (tecDuty=%u, wound-up sum=%ld)\n", readOcr1b(),
+		       (long)sumHot);
+		why = "resumed duty is wound up instead of the P-only value";
+		goto fail;
+	}
+	if (g_pidTecAddr != 0 && (sumAfter > 6 || sumAfter < -6)) {
+		why = "integrator was not reset on sensor recovery";
+		goto fail;
+	}
+
+	/* Release the plant: the loop must cool it again. */
+	g_tecHold = 0;
+	if (!advanceCycles(4000000u, &why)) /* 2 s */
+		goto fail;
+	if (g_tecTempC > 26.5) {
+		printf("  (T after 2 s=%.2f C, tecDuty=%u)\n", g_tecTempC,
+		       readOcr1b());
+		why = "TEC loop did not cool after the recovery";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the TEC sensor fault";
+		goto fail;
+	}
+
+	printf("PASS: scenario_tec_antireset (clean zero in Etn, reset on repair)\n");
+	tecModelStop();
+	return true;
+
+fail:
+	tecModelStop();
+	printf("FAIL: scenario_tec_antireset - %s\n", why ? why : "unknown");
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	const char *elfPath = argc > 1 ? argv[1] : DEFAULT_ELF;
@@ -2175,6 +2585,8 @@ int main(int argc, char **argv)
 		scenarioUartTransport,
 		scenarioCliCommands,
 		scenarioEepromDefaults,
+		scenarioTecConverges,
+		scenarioTecAntiReset,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 

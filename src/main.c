@@ -4,6 +4,7 @@
 #include "cli.h"
 extern uint8_t SCR_D[SCR_SIZE];
 static struct PID_DATA pidData; //структура ПИД
+static struct PID_DATA pidTec;  //ПИД петли TEC (пельтье), свои коэффициенты
 /* Не static: CLI (src/cli.c) читает уставку/лимиты и пишет setLdI/maxLd*. */
 device_cb deviceCb = {
 	.deviceState = CONTROL_LD_CURRENT,
@@ -35,6 +36,10 @@ static int16_t tecTempC;
 /* До первого усреднённого пакета АЦП adcTecTemp == 0: это не отказ датчика,
  * просто ещё нет измерения, поэтому Etn разрешён только после первого пакета. */
 static uint8_t tecSampleSeen;
+/* Петля TEC: счётчик прореживания (PID на 10 Гц) и признак исправного NTC1
+ * на прошлом тике — фронт 0->1 сбрасывает интегратор (анти-windup). */
+static uint8_t tecPidDiv;
+static uint8_t tecSensorOk;
 
 /* Editor/EEPROM clamp: never 0 (a 0 limit would trip forever) and never
  * above the physical range (a stale huge value must not disable the
@@ -90,6 +95,65 @@ static void ramp_setpoint(void) {
 void pwm_output(uint8_t duty) {
 	OCR1AH = 0;
 	OCR1AL = duty;
+}
+/* TEC PWM (PB2/OC1B). «TEC выкл» снимает COM1B, а не пишет OCR1B=0: при
+ * включённом COM1B нулевой OCR1B всё равно даёт datasheet-спайки ~0.4%
+ * (заметка BACKLOG задачи 22). Без COM1B пин следует за PORTB-latch (0). */
+static void tec_pwm(uint8_t duty) {
+	if (duty > TEC_MAX_DUTY) duty = TEC_MAX_DUTY;
+	if (duty == 0) {
+		if (VB(TCCR1A, COM1B1) || VB(PORTB, PB2)) {
+			CB(TCCR1A, COM1B1);
+			/* The latch itself is forced to 0 (atomically: the segment
+			 * ISR read-modify-writes PORTB for the CA2/CA3 cathodes). */
+			ATOMIC_BLOCK(ATOMIC_RESTORESTATE) { CB(PORTB, PB2); }
+		}
+		OCR1BH = 0;
+		OCR1BL = 0;
+	} else {
+		SB(TCCR1A, COM1B1);
+		OCR1BH = 0;
+		OCR1BL = duty;
+	}
+}
+/* Петля TEC работает независимо от автомата ЛД: при ошибках ЛД ток нулевой,
+ * но охлаждение должно жить (правильная семантика для лазера). Останавливает
+ * её только отказ датчика NTC1 (Etn) — без измерения температуры PID не
+ * запускается. Уставка пока константа TEC_DEFAULT_SETPOINT_C (задача 29). */
+static void tec_control(uint8_t ntcOk) {
+	if (!tecSampleSeen) return; /* ещё нет ни одного усреднённого пакета АЦП */
+	if (!ntcOk) {
+		tec_pwm(0);
+		tecSensorOk = 0;
+		return;
+	}
+	if (!tecSensorOk) { /* датчик вернулся: интегратор от прошлой жизни невалиден */
+		pid_Reset_Integrator(&pidTec);
+		tecPidDiv = TEC_PID_TICK_DIV; /* посчитать PID на ближайшем тике */
+		tecSensorOk = 1;
+	}
+	if (++tecPidDiv < TEC_PID_TICK_DIV) return;
+	tecPidDiv = 0;
+	/* Integral separation: вдали от уставки работает только P, иначе
+	 * медленная тепловая петля накопит интеграл на подходе. */
+	const int16_t err = (int16_t)(tecTempC - TEC_DEFAULT_SETPOINT_C);
+	if (err > TEC_INTEGRAL_BAND_C || err < -TEC_INTEGRAL_BAND_C)
+		pid_Reset_Integrator(&pidTec);
+	const int32_t sumBefore = pidTec.sumError;
+	/* AVR221 считает (setpoint - processValue): при перегреве выход
+	 * отрицательный, охлаждению нужен положительный duty — инвертируем. */
+	const int16_t out = pid_Controller(TEC_DEFAULT_SETPOINT_C, tecTempC, &pidTec);
+	int16_t duty;
+	if (out > 0) { /* ниже уставки: TEC выключен, интегратор не растим */
+		duty = 0;
+		pidTec.sumError = sumBefore;
+	} else if (out < -TEC_MAX_DUTY) { /* упёрлись в ограничение драйвера */
+		duty = TEC_MAX_DUTY;
+		pidTec.sumError = sumBefore;
+	} else {
+		duty = (int16_t)(-out);
+	}
+	tec_pwm((uint8_t)duty);
 }
 static void enter_state(uint8_t state) {
 	deviceCb.deviceState = state;
@@ -167,18 +231,19 @@ int main(void)
 	TCNT0 = ST_CTC_HANDMADE;
 	SB(TIMSK, TOIE0); // Enable timer0 overflow interrupt
 
-	TCCR1A=0b10100001; /* OC1A LD PWM (COM1A1) + OC1B TEC PWM (COM1B1, non-inverting), WGM10=1, 8 бит */
+	TCCR1A=0b10000001; /* OC1A LD PWM (COM1A1, bit7) + WGM10=1, 8 бит; COM1B1 (бит5) включается только внутри tec_pwm при duty>0 */
 	TCCR1B=0b00001001; //clocked from CLK=8MHZ WGM12=1
 	OCR1AH=0;
 	OCR1AL=127;//50% ШИМ 
 	OCR1BH=0;
-	OCR1BL=0; /* TEC PWM output, control loop TBD (sprint 5) */
+	OCR1BL=0; /* TEC off: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
 	TCNT1=0;
 	/* OCIE1A не нужен: ШИМ OC1A идёт от COM1A без ISR (иначе пустой ISR жёг ~25% CPU). */
 	TIMSK |= _BV(TOIE0);
 
 	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
 	pid_Init(P_FACTOR, I_FACTOR, D_FACTOR, &pidData);
+	pid_Init(TEC_P_FACTOR, TEC_I_FACTOR, TEC_D_FACTOR, &pidTec);
 	UartInit(); //9600 8N1, RX-прерывание; после остальных init
 	wdt_reset(); //сбрасываем собаку на всякий пожарный
 	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с
@@ -323,6 +388,8 @@ int main(void)
 				break;
 			}
 		}
+		/* Петля TEC — вне автомата ЛД (см. tec_control). */
+		tec_control(ntcOk);
 		wdt_reset(); //переодически сбрасываем собаку чтобы не улетететь в ресет
 	}
 }

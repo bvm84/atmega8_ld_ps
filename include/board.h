@@ -24,6 +24,26 @@
 #define P_FACTOR 2
 #define I_FACTOR 0
 #define D_FACTOR 0
+/* TEC (Peltier) loop, separate from the LD loop (task 28). Slow thermal
+ * plant, integer degrees from TEC_C(): P = 8 duty counts per 1 C of error,
+ * I trims the steady-state offset (PID update is slowed down to 10 Hz by
+ * TEC_PID_TICK_DIV). SCALING_FACTOR in pid.h stays 1, so the gains below are
+ * duty counts directly. Tuning TBD on hardware. */
+#define TEC_P_FACTOR 8
+#define TEC_I_FACTOR 2
+#define TEC_D_FACTOR 0
+/* Driver protection: the Peltier current is not measured, so the duty is
+ * capped well below full scale. */
+#define TEC_MAX_DUTY 200
+/* Until EEPROM v2 / mode toggle (task 29) the TEC setpoint is a constant. */
+#define TEC_DEFAULT_SETPOINT_C 25
+/* A 1 kHz PID on a 1 C-quantised, seconds-scale plant integrates far too
+ * fast; the TEC loop is updated every 100th control tick (10 Hz). */
+#define TEC_PID_TICK_DIV 100u
+/* Integral separation band: outside +-1 C only the P term acts, so a cold or
+ * hot start cannot wind the integrator up. The band matches the TEC_C
+ * quantum (whole degrees). */
+#define TEC_INTEGRAL_BAND_C 1
 /* Setpoint soft-start ramp. The control branch runs on the Timer0 1 kHz tick
  * (src/timers.c: the tick flag is raised every 1 ms), so the ramp is applied
  * on every LD_SETPOINT_RAMP_TICK_DIV-th control tick:
