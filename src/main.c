@@ -50,6 +50,12 @@ void display(void) {
 	 * мгновенное положение энкодера (как у реального CC-драйвера). */
 	display_out(rampedSetLdI);
 }
+/* Ошибки показывают мнемонику (Eoc/Evo/Eop) в обход utoa. */
+static void display_error(uint8_t state) {
+	display_error_code(state);
+	shownValid = 1;
+	shownValue = 0xFFFFu; /* не число: следующий CONTROL обязан перерисовать */
+}
 /* Наивный slew-rate: движемся к уставке энкодера с ограниченной скоростью.
  * Границы — сама уставка (setLdI уже заклемплен 1..254 декодером). */
 static void ramp_setpoint(void) {
@@ -76,6 +82,14 @@ static void enter_set_max(uint8_t state) {
 	enter_state(state);
 	maxEditBaseEnc = encoder_scan(); /* текущее положение энкодера = база */
 	maxEditBaseVal = (state == SET_MAX_CURENT) ? deviceCb.maxLdI : deviceCb.maxLdV;
+}
+/* Выход из любой ошибки — только плавный старт: рампа начинается с 0, чтобы
+ * P-контроллер не вбросил полную ступень ШИМ в лазерный диод. Это осознанно
+ * меняет поведение всех ошибок и закрывает BACKLOG «re-ramp on enable». */
+static void enter_control_from_fault(void) {
+	rampedSetLdI = 0;
+	rampTickCount = 0;
+	enter_state(CONTROL_LD_CURRENT);
 }
 /* Правка лимита энкодером относительно момента входа; без блокировок. */
 static void apply_set_max(uint8_t state, uint8_t enc) {
@@ -109,6 +123,16 @@ int main(void)
 	PORTD=0; // Ставим нули на семисегментнике
 	PORTB=0b00111000;// Ставим нули на семисегментнике
 	PORTC=0;
+
+	/* WDT-гигиена: прочитать и сбросить MCUCSR до разрешения собаки. После
+	 * WDT-ресета флаг WDRF остаётся взведённым, а сам WDT перезапускается на
+	 * минимальном интервале (~16 мс); если не сбросить флаг, следующее
+	 * срабатывание происходит раньше, чем старт завершится — boot-loop. */
+	{
+		const uint8_t mcusr = MCUCSR;
+		MCUCSR = 0;
+		(void)mcusr; /* сброс ради флага WDRF; значение не используется */
+	}
 
 	/* Restore persisted limits; a bad magic/CRC (erased/first boot) falls
 	 * back to the board.h defaults. Clamp even a valid record, so garbage
@@ -171,6 +195,15 @@ int main(void)
 					enter_state(LD_OVERCURRENT_ERROR);
 					break;
 				}
+				/* Обрыв ЛД: полное напряжение при ~0 токе. Порог ниже
+				 * maxLdV, поэтому овернапряжение при рабочем токе ловится
+				 * следующим интерлоком, а не этим. */
+				if (deviceCb.currentLdV >= LD_OPEN_VOLTAGE_MV &&
+				    deviceCb.currentLdI < LD_OPEN_CURRENT_MA) {
+					pwm_output(0);
+					enter_state(LD_OPEN_ERROR);
+					break;
+				}
 				if (deviceCb.currentLdV >= deviceCb.maxLdV) {
 					pwm_output(0);
 					enter_state(LD_OVERVOLTAGE_ERROR);
@@ -188,7 +221,7 @@ int main(void)
 				if ((event != BUTTON_NO_PRESS) ||
 				    ((uint32_t)(st_millis() - stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
 					CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-					enter_state(CONTROL_LD_CURRENT); //значение уже сохранено в deviceCb
+					enter_control_from_fault(); //re-ramp: выходим из ошибки
 				}
 				break;
 			}
@@ -197,22 +230,30 @@ int main(void)
 				if ((event != BUTTON_NO_PRESS) ||
 				    ((uint32_t)(st_millis() - stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
 					CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
-					enter_state(CONTROL_LD_CURRENT);
+					enter_control_from_fault(); //re-ramp: выходим из ошибки
 				}
 				break;
 			}
 			case LD_OVERCURRENT_ERROR: {
 				pwm_output(0);
+				if (!shownValid) display_error(LD_OVERCURRENT_ERROR); /* Eoc */
 				if (event != BUTTON_NO_PRESS) enter_set_max(SET_MAX_CURENT);
 				break;
 			}
 			case LD_OVERVOLTAGE_ERROR: {
 				pwm_output(0);
+				if (!shownValid) display_error(LD_OVERVOLTAGE_ERROR); /* Evo */
 				if (event != BUTTON_NO_PRESS) enter_set_max(SET_MAX_VOLTAGE);
 				break;
 			}
+			case LD_OPEN_ERROR: {
+				pwm_output(0);
+				if (!shownValid) display_error(LD_OPEN_ERROR); /* Eop */
+				if (event != BUTTON_NO_PRESS) enter_control_from_fault();
+				break;
+			}
 			default: {
-				enter_state(CONTROL_LD_CURRENT);
+				enter_control_from_fault();
 				break;
 			}
 		}

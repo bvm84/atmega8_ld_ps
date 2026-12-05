@@ -5,7 +5,13 @@
 uint8_t SCR_D[SCR_SIZE];
 
 inline static struct divmod10_t divmodu10(uint32_t n);
-const uint8_t digits[] PROGMEM = {d_0,d_1,d_2,d_3,d_4,d_5,d_6,d_7,d_8,d_9};
+/* 0..9 digits + error glyphs (indices DISP_GLYPH_* in display.h). Masks come
+ * from leds7.h, so they follow the indicator polarity (common_anode) and the
+ * harness decodes the very same values. */
+const uint8_t digits[] PROGMEM = {
+	d_0,d_1,d_2,d_3,d_4,d_5,d_6,d_7,d_8,d_9,
+	c_E, c_o, c_c, c_V, c_P,
+};
 static uint8_t digit(uint8_t d) {
 	return pgm_read_byte(&digits[d]);	
 }
@@ -61,4 +67,31 @@ char * utoa_fast_div(uint32_t value, char * buffer) {
 		i++;
 	}
 	return buffer;
+}
+/* Error mnemonics: Eoc (overcurrent), Evo (overvoltage), Eop (open load).
+ * Writes glyph indices straight into SCR_D: the Timer0 multiplexer renders
+ * them, no utoa involved. ATOMIC: the ISR may scan the frame mid-update. */
+void display_error_code(uint8_t deviceState) {
+	uint8_t glyph[SCR_SIZE];
+
+	glyph[0] = DISP_GLYPH_E;
+	switch (deviceState) {
+		case LD_OVERVOLTAGE_ERROR: /* E v o */
+			glyph[1] = DISP_GLYPH_V;
+			glyph[2] = DISP_GLYPH_O;
+			break;
+		case LD_OPEN_ERROR: /* E o p */
+			glyph[1] = DISP_GLYPH_O;
+			glyph[2] = DISP_GLYPH_P;
+			break;
+		case LD_OVERCURRENT_ERROR: /* E o c */
+		default:
+			glyph[1] = DISP_GLYPH_O;
+			glyph[2] = DISP_GLYPH_C;
+			break;
+	}
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	{
+		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = glyph[i];
+	}
 }

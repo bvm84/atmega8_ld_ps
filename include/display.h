@@ -15,9 +15,22 @@ struct divmod10_t {
 	uint32_t quot;
 	uint8_t rem;
 };
+/* SCR_D[] holds glyph *indices* into the PROGMEM table in src/display.c:
+ * 0..9 are digits (written by utoa_fast_div), 10..14 are the error mnemonics
+ * E/o/c/V/p. The Timer0 ISR turns an index into the segment mask. */
+enum {
+	DISP_GLYPH_E = 10,
+	DISP_GLYPH_O, /* строчная "o" */
+	DISP_GLYPH_C, /* строчная "c" */
+	DISP_GLYPH_V,
+	DISP_GLYPH_P,
+};
 /* One multiplex step, called from the Timer0 overflow ISR (1 kHz per digit). */
 void seg_isr(void);
 char * utoa_fast_div(uint32_t value, char *buffer);
+/* Error mnemonics on the 3-digit indicator: Eoc / Evo / Eop. Writes SCR_D
+ * directly (bypasses utoa): the ISR multiplexes the frame as-is. */
+void display_error_code(uint8_t deviceState);
 
 //Если нужно мигания
 //extern uint8_t blink;

@@ -65,12 +65,20 @@
  * so the voltage limit must not be clamped by the current range). */
 #define LD_MAX_CURRENT_LIMIT_MA 1023u
 #define LD_MAX_VOLTAGE_LIMIT_MV 3000u
+/* Open-load interlock (LD_OPEN_ERROR): a laser diode that is disconnected (or
+ * has an open bond wire) sits at the driver's compliance voltage while no
+ * current can flow. The voltage threshold is just below LD_MAX_VOLTAGE_MV so a
+ * plain full-scale overvoltage still trips the voltage interlock, while the
+ * 2400..maxLdV band at ~0 mA identifies an open load. */
+#define LD_OPEN_VOLTAGE_MV 2400u
+#define LD_OPEN_CURRENT_MA 20u
 
 #define CONTROL_LD_CURRENT      10
 #define SET_MAX_CURENT          11
 #define SET_MAX_VOLTAGE         12
 #define LD_OVERCURRENT_ERROR    13
 #define LD_OVERVOLTAGE_ERROR    14
+#define LD_OPEN_ERROR           15
 
 typedef struct device_cb {
     uint8_t deviceState;

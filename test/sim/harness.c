@@ -137,6 +137,7 @@ static uint32_t g_adcTriggers;
 static uint32_t g_loopCounter;
 static uint32_t g_displayFrames;
 static int g_displayValue = -1;
+static char g_displayText[4];
 static uint8_t g_displayMask[3];
 static uint8_t g_cathodeSeen;
 static int g_displayStep;
@@ -153,6 +154,7 @@ static uint32_t g_resetCount;
 #define FW_STATE_SET_MAX_VOLTAGE 12
 #define FW_STATE_LD_OVERCURRENT_ERROR 13
 #define FW_STATE_LD_OVERVOLTAGE_ERROR 14
+#define FW_STATE_LD_OPEN_ERROR 15
 
 static uint16_t readU16(uint16_t p_addr)
 {
@@ -252,6 +254,7 @@ static int avrStep(void)
 	if (gp_avr->cycle < cycleBefore) {
 		g_resetCount++;
 		g_displayValue = -1; /* the old display frame is gone */
+		g_displayText[0] = '\0';
 		printf("NOTE: MCU reset detected (cycle counter restarted, pc=0x%04x, "
 		       "mcusr=0x%02x)\n",
 		       (unsigned)gp_avr->pc, (unsigned)gp_avr->data[REG_MCUSR]);
@@ -351,16 +354,23 @@ static bool buttonHold(uint64_t p_cycles, const char **p_pp_why)
 	return ok;
 }
 
-static int digitFromMask(uint8_t p_mask)
+/*
+ * Error mnemonics: the firmware appends c_E/c_o/c_c/c_V/c_P to the PROGMEM
+ * glyph table (src/display.c), so the harness decodes the very same masks from
+ * leds7.h. Returns the character, or 0 when the mask is not a glyph.
+ */
+static char glyphFromMask(uint8_t p_mask)
 {
-	static const uint8_t digitMasks[10] = {
+	static const uint8_t glyphMasks[] = {
 		d_0, d_1, d_2, d_3, d_4, d_5, d_6, d_7, d_8, d_9,
+		c_E, c_o, c_c, c_V, c_P,
 	};
+	static const char glyphNames[] = "0123456789Eocvp";
 
-	for (int i = 0; i < 10; i++)
-		if (p_mask == digitMasks[i])
-			return i;
-	return -1;
+	for (size_t i = 0; i < sizeof(glyphMasks); i++)
+		if (p_mask == glyphMasks[i])
+			return glyphNames[i];
+	return 0;
 }
 
 static void recordDisplayDigit(int p_pos, uint8_t p_mask)
@@ -372,14 +382,25 @@ static void recordDisplayDigit(int p_pos, uint8_t p_mask)
 	if (g_cathodeSeen == 0)
 		return; /* no CA2/CA3 was driven during this frame */
 
-	const int hundreds = digitFromMask(g_displayMask[0]);
-	const int tens = digitFromMask(g_displayMask[1]);
-	const int ones = digitFromMask(g_displayMask[2]);
+	const char hundreds = glyphFromMask(g_displayMask[0]);
+	const char tens = glyphFromMask(g_displayMask[1]);
+	const char ones = glyphFromMask(g_displayMask[2]);
 
-	if (hundreds < 0 || tens < 0 || ones < 0)
+	if (hundreds == 0 || tens == 0 || ones == 0)
 		return;
 
-	g_displayValue = hundreds * 100 + tens * 10 + ones;
+	g_displayText[0] = hundreds;
+	g_displayText[1] = tens;
+	g_displayText[2] = ones;
+	g_displayText[3] = '\0';
+
+	if (hundreds >= '0' && hundreds <= '9' && tens >= '0' &&
+	    tens <= '9' && ones >= '0' && ones <= '9') {
+		g_displayValue = (hundreds - '0') * 100 + (tens - '0') * 10 +
+				 (ones - '0');
+	} else {
+		g_displayValue = -1; /* letters: not a numeric frame any more */
+	}
 	g_displayFrames++;
 }
 
@@ -424,20 +445,14 @@ static void decodePortDByte(uint8_t value)
 	}
 }
 
-static avr_io_write_t gp_portDWritePrev;
-static void *gp_portDWritePrevParam;
-
+/* simavr >= 1.7 chains multiple write watchers on one register via an internal
+ * muxer, so the ioport handler (pin/IRQ modelling) keeps running. */
 static void PortDWriteNotify(avr_t *p_avr, avr_io_addr_t p_addr, uint8_t p_value,
 			     void *p_param)
 {
+	(void)p_avr;
+	(void)p_addr;
 	(void)p_param;
-
-	/* Chain the ioport handler so pin/IRQ modelling stays intact. */
-	if (gp_portDWritePrev)
-		gp_portDWritePrev(p_avr, p_addr, p_value, gp_portDWritePrevParam);
-	else
-		p_avr->data[p_addr] = p_value;
-
 	decodePortDByte(p_value);
 }
 
@@ -588,8 +603,6 @@ static bool initSim(const char *p_elfPath)
 
 	/* Every write to PORTD (0x32), not only value changes: the multiplexed
 	 * frame must keep being decoded when adjacent digits look identical. */
-	gp_portDWritePrev = gp_avr->io[REG_PORTD].w.c;
-	gp_portDWritePrevParam = gp_avr->io[REG_PORTD].w.param;
 	avr_register_io_write(gp_avr, REG_PORTD, PortDWriteNotify, NULL);
 
 	setEncoderPhase(ENC_IDLE);
@@ -976,6 +989,11 @@ static bool scenarioOvercurrent(void)
 			goto fail;
 		}
 	}
+	if (strcmp(g_displayText, "Eoc") != 0) {
+		printf("  (display=\"%s\")\n", g_displayText);
+		why = "overcurrent error mnemonic Eoc was not rendered";
+		goto fail;
+	}
 
 	/* The button is edge-triggered on release now (task 17): one press
 	 * acknowledges LD_OVERCURRENT_ERROR and enters SET_MAX_CURENT, a second
@@ -1137,6 +1155,164 @@ fail:
 }
 
 /*
+ * Task 20: open-load interlock.
+ * A disconnected laser diode sits at the driver compliance voltage while no
+ * current can flow: ADC1 = 2450 mV (>= LD_OPEN_VOLTAGE_MV = 2400, still below
+ * maxLdV = 2500) and ADC0 < 20 mA. The firmware must cut the PWM, latch
+ * LD_OPEN_ERROR, render "Eop", and on the button return to CONTROL_LD_CURRENT
+ * with a fresh soft start (rampedSetLdI = 0): the duty has to come back slowly
+ * instead of jumping to the P-loop equilibrium.
+ */
+static bool scenarioLdOpen(void)
+{
+	const int setpoint = 80;
+	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	int dutyAfterAck;
+
+	if (!encoderMoveTo(setpoint, &why))
+		goto fail;
+	if (!waitDutyNear(expected, 3, 5, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT || readOcr1a() == 0) {
+		why = "firmware not regulating before the open-load injection";
+		goto fail;
+	}
+
+	g_forceAdc0Mv = 5;    /* 5 mA < LD_OPEN_CURRENT_MA (20 mA) */
+	g_forceAdc1Mv = 2450; /* >= 2400 mV, < maxLdV (2500 mV) */
+	if (!runUntil(ocrZeroPredicate, NULL, 3000000u, &why)) {
+		g_forceAdc0Mv = -1;
+		g_forceAdc1Mv = -1;
+		goto fail;
+	}
+	g_forceAdc0Mv = -1;
+	g_forceAdc1Mv = -1;
+
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset instead of an open-load trip";
+		goto fail;
+	}
+	if (!advanceCycles(200000u, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_LD_OPEN_ERROR) {
+		printf("  (post-injection state=%u OCR1A=%u display=\"%s\")\n",
+		       (unsigned)firmwareState(), (unsigned)readOcr1a(), g_displayText);
+		why = "open-load injection did not latch LD_OPEN_ERROR";
+		goto fail;
+	}
+	if (readOcr1a() != 0) {
+		why = "PWM restarted during the open-load error";
+		goto fail;
+	}
+	if (strcmp(g_displayText, "Eop") != 0) {
+		printf("  (display=\"%s\")\n", g_displayText);
+		why = "open-load error mnemonic Eop was not rendered";
+		goto fail;
+	}
+
+	/* Acknowledge: one button press returns to CONTROL, soft-started. */
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!advanceCycles(80000u, &why)) /* 40 ms: debounce + control ticks */
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		printf("  (post-ack state=%u)\n", (unsigned)firmwareState());
+		why = "button did not leave LD_OPEN_ERROR";
+		goto fail;
+	}
+	dutyAfterAck = (int)readOcr1a();
+	if (dutyAfterAck >= expected / 2) {
+		printf("  (duty after ack=%d, steady state ~%d)\n", dutyAfterAck,
+		       expected);
+		why = "no re-ramp after the open-load error (duty jumped)";
+		goto fail;
+	}
+	if (!waitDutyNear(expected, 3, 8, &why))
+		goto fail;
+	if (g_displayValue != setpoint) {
+		why = "display did not return to the numeric setpoint";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset while recovering from the open-load error";
+		goto fail;
+	}
+
+	printf("  open load (V=2450 mV, I=5 mA) -> Eop, duty after ack=%d -> "
+	       "re-ramp to %u\n", dutyAfterAck, (unsigned)readOcr1a());
+	printf("PASS: scenario_ld_open\n");
+	return true;
+
+fail:
+	g_forceAdc0Mv = -1;
+	g_forceAdc1Mv = -1;
+	printf("FAIL: scenario_ld_open - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 20: WDT-reset hygiene.
+ * A watchdog reset leaves MCUCSR.WDRF set, and simavr (like silicon) restarts
+ * the watchdog at its shortest timeout. The old firmware never cleared the
+ * flag, so it re-reset before init completed (boot loop). Force that exact
+ * condition (raise WDRF, avr_reset()) and require a normal boot: flag cleared,
+ * CONTROL reached, and no further MCU reset for more than 3 s.
+ */
+static bool scenarioWdrfClear(void)
+{
+	const char *why = NULL;
+	uint32_t resetsBaseline;
+	uint32_t framesBefore;
+
+	gp_avr->data[REG_MCUSR] |= 0x08u; /* WDRF, as after a real WDT reset */
+	avr_reset(gp_avr);
+	setEncoderPhase(ENC_IDLE);
+	setButton(false);
+
+	if (!runLoops(3, &why))
+		goto fail;
+	if (hasWdtReset()) {
+		why = "firmware left MCUCSR.WDRF set after boot";
+		goto fail;
+	}
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		printf("  (post-reset state=%u)\n", (unsigned)firmwareState());
+		why = "firmware did not reach CONTROL_LD_CURRENT after a WDT reset";
+		goto fail;
+	}
+
+	resetsBaseline = g_resetCount;
+	framesBefore = g_displayFrames;
+	if (!advanceCycles(6000000u, &why)) /* 3 s @ 2 MHz > 2 s WDT */
+		goto fail;
+	if (g_resetCount != resetsBaseline) {
+		printf("  %u reset(s) after the forced WDT reset\n",
+		       (unsigned)(g_resetCount - resetsBaseline));
+		why = "WDT boot loop: MCU reset again after the WDT reset";
+		goto fail;
+	}
+	if (hasWdtReset()) {
+		why = "MCUCSR.WDRF set again while running";
+		goto fail;
+	}
+	if (g_displayFrames - framesBefore < 5) {
+		why = "display stopped refreshing after the WDT reset";
+		goto fail;
+	}
+
+	printf("  forced WDT reset -> WDRF cleared, CONTROL, 0 further resets, "
+	       "%u display frames\n", (unsigned)(g_displayFrames - framesBefore));
+	printf("PASS: scenario_wdrf_clear\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_wdrf_clear - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
  * The PASS must come from the injected full-scale ADC1 sample (1023 counts ->
  * LD_MV = 2557 mV >= maxLdV = 2500 mV), not from a startup trip: first prove
  * the firmware is really in CONTROL_LD_CURRENT with a live PWM output, then
@@ -1198,6 +1374,11 @@ static bool scenarioOvervoltage(void)
 	}
 	if (readOcr1a() != 0) {
 		why = "PWM restarted after the overvoltage trip";
+		goto fail;
+	}
+	if (strcmp(g_displayText, "Evo") != 0) {
+		printf("  (display=\"%s\")\n", g_displayText);
+		why = "overvoltage error mnemonic Evo was not rendered";
 		goto fail;
 	}
 	if (g_resetCount != resetsBefore)
@@ -1364,7 +1545,9 @@ int main(int argc, char **argv)
 		scenarioOvercurrent,
 		scenarioWdtAlive,
 		scenarioButtonSetmax,
+		scenarioLdOpen,
 		scenarioOvervoltage,
+		scenarioWdrfClear,
 		scenarioEepromDefaults,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));

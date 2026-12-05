@@ -1,5 +1,14 @@
 # ARCHIVE_KANBAN
 
+## Спринт 3 «надёжность и функционал» (2026-12-05 — закрыт)
+Пайплайн: coder_agent → reviewer_agent, по одной задаче. 5/5 PASSED (задача 17 — после одного REJECTED: кламп apply_set_max по единицам + декодер харнесса под ISR-мультиплексор).
+- [x] 16. [FEAT][units] Физические единицы: 1 отсчёт=1 мА (калибровка в board.h), мВ=cnt·5/2; дефолты maxLdI=300 мА / maxLdV=2500 мВ (реальные интерлоки); фикстур харнесса удалён, трипы честные. Закрыл BACKLOG: maxLdV=0, maxLdI=1024, SET_MAX_CURENT.
+- [x] 17. [FEAT][arch] Неблокирующая архитектура: индикатор — мультиплекс из Timer0-ISR (clk/8, ~1 кГц, кадр 3 мс, двойная буферизация SCR_D); АЦП — фоновая цепочка в ISR (32×4, adcReady-семафор); кнопка — неблокирующая, 20 мс/500 мс; SET_MAX_* неблокирующие, timeout 10 с; энкодер 100 Гц; ревью-2: клампы мА≤1023/мВ≤3000, декодер харнесса через avr_register_io_write(0x32).
+- [x] 18. [FEAT][EEPROM] Конфиг 8 байт @0 (magic 0xA5 | maxLdI | maxLdV | threshold | CRC-8/MAXIM): CfgLoad с дефолтами при порче, кламп даже валидного мусора; CfgSave на выходе из редакторов; scenario_eeprom_defaults (defaults/valid/oversized).
+- [x] 19. [FEAT][ramp] Софт-старт: рампа 250 мА/с (1 мА/4 мс), ПИД и индикация на rampedSetLdI; scenario_setpoint_ramp (82 промежуточных сэмпла, peak +5, 336 мс).
+- [x] 20. [FEAT][interlock] LD_OPEN (V≥2400 мВ при I<20 мА → Eop), мнемоники Eoc/Evo/Eop на индикаторе (глифы из leds7.h), re-ramp при выходе из ВСЕХ ошибок (enter_control_from_fault), WDRF-гигиена (boot-loop устранён); сценарии ld_open, wdrf_clear.
+- Итог: `make sim-test` = 10/10 (конвергенции 25/80/150, рампа, трипы 300 мА/2500 мВ, обрыв, кнопки/SET_MAX, WDT, EEPROM).
+
 ## Спринт 2 «simavr-интеграционные тесты» (2026-12-04/05 — закрыт)
 Пайплайн: coder_agent → reviewer_agent; ENV-задачи — Оркестратор. 8/8 PASSED (задача 10 — ренью после нахождения бага 12; харнесс-правки ревьюера + фальсификация фикстура).
 - [x] 8. [ENV][WSL2] Ubuntu 26.04.1 LTS установлена (`wsl --install -d Ubuntu`, elevation+reboot пользователем).
