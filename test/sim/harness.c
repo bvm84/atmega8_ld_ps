@@ -158,8 +158,8 @@ _Static_assert(offsetof(DeviceCbMirror, deviceState) == 0, "device_cb layout cha
 _Static_assert(offsetof(DeviceCbMirror, maxLdI) == 7, "device_cb layout changed");
 _Static_assert(offsetof(DeviceCbMirror, maxLdV) == 9, "device_cb layout changed");
 
-/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (26 bytes at
- * EEPROM_CFG_ADDR = 0; v4 layout, task 41). simavr has no avr->eeprom[] member
+/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (28 bytes at
+ * EEPROM_CFG_ADDR = 0; v5 layout, task 44). simavr has no avr->eeprom[] member
  * in this version; the block is accessed through AVR_IOCTL_EEPROM_GET/SET. */
 typedef struct {
 	uint8_t magic;
@@ -180,10 +180,12 @@ typedef struct {
 	uint16_t fanSetpoint;
 	uint8_t fanMinDuty;
 	uint8_t reserved3;
+	uint8_t reserved4;
+	uint8_t encStepMa;
 	uint8_t crc;
 } __attribute__((packed)) EepromCfgMirror;
 
-_Static_assert(sizeof(EepromCfgMirror) == 26, "EEPROM config layout changed");
+_Static_assert(sizeof(EepromCfgMirror) == 28, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, magic) == 0, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, maxLdI) == 1, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, maxLdV) == 3, "EEPROM config layout changed");
@@ -194,7 +196,8 @@ _Static_assert(offsetof(EepromCfgMirror, tecMaxTemp) == 11, "EEPROM config layou
 _Static_assert(offsetof(EepromCfgMirror, ldP) == 14, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, fanSetpoint) == 21, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, fanMinDuty) == 23, "EEPROM config layout changed");
-_Static_assert(offsetof(EepromCfgMirror, crc) == 25, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, encStepMa) == 26, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, crc) == 27, "EEPROM config layout changed");
 
 /* Mirror of the SRAM struct eeprom_cfg_data from include/eeprom_cfg.h. */
 typedef struct {
@@ -212,6 +215,7 @@ typedef struct {
 	int8_t tecD;
 	uint16_t fanSetpoint;
 	uint8_t fanMinDuty;
+	uint8_t encStepMa;
 	uint8_t valid;
 } GcfgMirror;
 
@@ -221,10 +225,12 @@ _Static_assert(offsetof(GcfgMirror, tecMaxTemp) == 10, "g_cfg layout changed");
 _Static_assert(offsetof(GcfgMirror, ldP) == 12, "g_cfg layout changed");
 _Static_assert(offsetof(GcfgMirror, fanSetpoint) == 18, "g_cfg layout changed");
 _Static_assert(offsetof(GcfgMirror, fanMinDuty) == 20, "g_cfg layout changed");
-_Static_assert(offsetof(GcfgMirror, valid) == 21, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, encStepMa) == 21, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, valid) == 22, "g_cfg layout changed");
 
 #define EEPROM_CFG_ADDR 0u
-#define EEPROM_CFG_MAGIC 0xA8u
+#define EEPROM_CFG_MAGIC 0xA9u
+#define EEPROM_CFG_MAGIC_V4 0xA8u
 #define EEPROM_CFG_MAGIC_V3 0xA7u
 #define EEPROM_CFG_MAGIC_V2 0xA6u
 #define FW_DEFAULT_LD_P 2
@@ -253,6 +259,10 @@ _Static_assert(offsetof(GcfgMirror, valid) == 21, "g_cfg layout changed");
 #define FW_LIMIT_FAN_SETPOINT_MAX 60u
 #define FW_LIMIT_FAN_DUTY_MIN 20u
 #define FW_LIMIT_FAN_DUTY_MAX 80u
+#define FW_DEFAULT_ENC_STEP 1u
+#define FW_LIMIT_ENC_STEP_MIN 1u
+#define FW_LIMIT_ENC_STEP_MAX 10u
+#define FW_MAX_SETPOINT_MA 999u
 
 typedef enum {
 	ENC_LEVEL_B = 1,
@@ -504,6 +514,14 @@ static int firmwareFanMinDuty(void)
 	if (g_cfgAddr == 0)
 		return -1;
 	return gp_avr->data[g_cfgAddr + offsetof(GcfgMirror, fanMinDuty)];
+}
+
+/* Encoder step (task 44), u8 mA per detent. */
+static int firmwareEncStepMa(void)
+{
+	if (g_cfgAddr == 0)
+		return -1;
+	return gp_avr->data[g_cfgAddr + offsetof(GcfgMirror, encStepMa)];
 }
 
 static uint16_t firmwareSetLdI(void)
@@ -2631,9 +2649,9 @@ static bool scenarioCliCommands(void)
 	/* 1. Help: exactly the one-line command list. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
-		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?";
+		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?";
 		goto fail;
 	}
 
@@ -2766,15 +2784,34 @@ static bool scenarioCliCommands(void)
 		goto fail;
 	}
 
-	/* 7. Range/format errors: S0, S999, unknown Q7, over-long line. */
+	/* 7. Range/format errors: S0, S1000, unknown Q7, over-long line.
+	 * Task 44 extended the setpoint range to 999 (3-digit display). */
 	if (!uartCliCommand("S0", text, sizeof(text), &why) ||
 	    strcmp(text, "ER\n") != 0) {
 		why = "S0 was not rejected";
 		goto fail;
 	}
 	if (!uartCliCommand("S999", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "S999 (top of the 3-digit range) was not accepted";
+		goto fail;
+	}
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr) || setI != 999) {
+		printf("  (report=\"%s\")\n", text);
+		why = "S999 did not reach the setpoint";
+		goto fail;
+	}
+	if (!uartCliCommand("S1000", text, sizeof(text), &why) ||
 	    strcmp(text, "ER\n") != 0) {
-		why = "S999 was not rejected";
+		why = "S1000 (above the 3-digit range) was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("S60", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "S60 (restore) was not acknowledged";
 		goto fail;
 	}
 	if (!uartCliCommand("Q7", text, sizeof(text), &why) ||
@@ -2818,7 +2855,7 @@ static bool scenarioCliCommands(void)
 		goto fail;
 	}
 
-	printf("  help=\"R:S:M:N:T:G:O:K:J:F:H:V:?\", I=%d D=%d (expected ~%d), limits "
+	printf("  help=\"A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\", I=%d D=%d (expected ~%d), limits "
 	       "999/2900/T50 round-tripped, 4x ER\n",
 	       setI, duty, expected);
 	printf("PASS: scenario_cli_commands\n");
@@ -2864,7 +2901,7 @@ static bool scenarioCliTec(void)
 	/* 1. Help line includes the new commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help is not the extended command line";
 		goto fail;
@@ -3112,7 +3149,7 @@ static bool scenarioCliPid(void)
 	/* 1. Help line lists the six new gain commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help does not list the PID gain commands";
 		goto fail;
@@ -5083,6 +5120,174 @@ fail:
 	return false;
 }
 
+/* Task 44: encoder step (EEPROM v5, CLI E) and the extended 1..999 setpoint.
+ * Phase 0: a v4 record (0xA8, crc@25) -> v5 defaults, encStepMa = 1.
+ * Phase 1: E5 -> OK, live g_cfg and the persisted record (encStepMa@26).
+ * Phase 2: S100, five forward detents = +25 mA (base click check), then one
+ *          forward = +5 mA and three back = -15 mA exactly.
+ * Phase 3: E0/E11 -> ER, the live value stays 5.
+ * Phase 4: restore E1.
+ */
+static bool waitDisplayValue(int p_target, const char **p_pp_why)
+{
+	g_moveTarget = p_target;
+	return runUntil(displayEqualsTarget, NULL, 8000000u, p_pp_why);
+}
+
+static bool scenarioEncStep(void)
+{
+	const char *why = NULL;
+	char text[UART_TX_CAPTURE_MAX + 1];
+	uint8_t raw[sizeof(EepromCfgMirror)];
+	EepromCfgMirror saved;
+	int setI = 0, curI = 0, curV = 0, duty = 0, state = 0;
+	int maxI = 0, maxV = 0, thr = 0;
+	static const char *const bad[] = { "E0", "E11" };
+
+	/* 0. v4 record -> full v5 defaults (encStepMa 1). */
+	memset(raw, 0, sizeof(raw));
+	raw[0] = EEPROM_CFG_MAGIC_V4;
+	raw[25] = cfgCrc8(raw, 25); /* v4 crc byte (now reserved4) */
+	if (!eepromWrite(EEPROM_CFG_ADDR, raw, sizeof(raw))) {
+		why = "cannot write the v4 record";
+		goto fail;
+	}
+	forceReset(0x01u); /* PORF: normal boot */
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareEncStepMa() != (int)FW_DEFAULT_ENC_STEP) {
+		printf("  v4 record -> encStepMa=%d\n", firmwareEncStepMa());
+		why = "a v4 record did not fall back to encStepMa 1";
+		goto fail;
+	}
+	printf("  v4 record (0xA8) -> v5 defaults, encStepMa=%d\n",
+	       firmwareEncStepMa());
+
+	/* 1. E5: live + persisted. */
+	if (!uartCliCommand("E5", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		printf("  (E5=\"%s\")\n", text);
+		why = "E5 was not accepted";
+		goto fail;
+	}
+	if (firmwareEncStepMa() != 5) {
+		why = "E5 did not update the live g_cfg";
+		goto fail;
+	}
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&saved, sizeof(saved)) ||
+	    !cfgIsValid(&saved) || saved.encStepMa != 5) {
+		printf("  saved: magic=0x%02x encStep=%u crc=0x%02x\n",
+		       (unsigned)saved.magic, (unsigned)saved.encStepMa,
+		       (unsigned)saved.crc);
+		why = "CfgSave did not persist encStepMa";
+		goto fail;
+	}
+	printf("  E5 -> OK, persisted (magic 0x%02x, encStepMa=%u)\n",
+	       (unsigned)saved.magic, (unsigned)saved.encStepMa);
+
+	/* Move the encoder position off its 1..254 floor first, so the three
+	 * reverse detents below are all real counts. */
+	for (int i = 0; i < 5; i++) {
+		if (!encoderDetent(+1, 2, &why) || !advanceMs(2, &why))
+			goto fail;
+	}
+	if (!waitDisplayValue(26, &why)) {
+		why = "five 5 mA clicks did not ramp to 26 mA";
+		goto fail;
+	}
+	if ((int)firmwareSetLdI() != 26) {
+		printf("  (setLdI=%u)\n", (unsigned)firmwareSetLdI());
+		why = "five 5 mA clicks did not add 25 mA";
+		goto fail;
+	}
+
+	/* 2. Base 100 mA via CLI (the same source, same 1..999 clamp). */
+	if (!uartCliCommand("S100", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "S100 was not accepted";
+		goto fail;
+	}
+	if (!waitDisplayValue(100, &why)) {
+		why = "S100 did not ramp to the 3-digit setpoint";
+		goto fail;
+	}
+
+	/* One forward click: +5 mA. */
+	if (!encoderDetent(+1, 2, &why) || !advanceMs(2, &why))
+		goto fail;
+	if (!waitDisplayValue(105, &why)) {
+		why = "one click did not add 5 mA";
+		goto fail;
+	}
+	if ((int)firmwareSetLdI() != 105) {
+		printf("  (setLdI=%u)\n", (unsigned)firmwareSetLdI());
+		why = "one 5 mA click did not reach 105 mA";
+		goto fail;
+	}
+	if (!uartCliCommand("R", text, sizeof(text), &why) ||
+	    !cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr) || setI != 105) {
+		printf("  (R=\"%s\")\n", text);
+		why = "R does not show the +5 mA click";
+		goto fail;
+	}
+
+	/* Three back: -15 mA exactly. */
+	for (int i = 0; i < 3; i++)
+		if (!encoderDetent(-1, 2, &why) || !advanceMs(2, &why))
+			goto fail;
+	if (!waitDisplayValue(90, &why)) {
+		why = "three reverse clicks did not subtract 15 mA";
+		goto fail;
+	}
+	if ((int)firmwareSetLdI() != 90 || g_displayValue != 90) {
+		printf("  (setLdI=%u display=%d)\n", (unsigned)firmwareSetLdI(),
+		       g_displayValue);
+		why = "three 5 mA clicks back were not exactly -15 mA";
+		goto fail;
+	}
+	printf("  E5: 100 -> +5 -> 105 -> -15 -> 90 mA (R I=%d)\n", setI);
+
+	/* 3. Step bounds. */
+	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+		if (!uartCliCommand(bad[i], text, sizeof(text), &why) ||
+		    strcmp(text, "ER\n") != 0) {
+			printf("  (%s=\"%s\")\n", bad[i], text);
+			why = "an out-of-range encoder step was accepted";
+			goto fail;
+		}
+	}
+	if (firmwareEncStepMa() != 5) {
+		why = "a rejected E command changed encStepMa";
+		goto fail;
+	}
+	printf("  E0/E11 -> ER, encStepMa stays 5\n");
+
+	/* 4. Restore the default step for any later run. */
+	if (!uartCliCommand("E1", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "E1 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (firmwareEncStepMa() != (int)FW_DEFAULT_ENC_STEP) {
+		why = "E1 did not restore the default step";
+		goto fail;
+	}
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&saved, sizeof(saved)) ||
+	    !cfgIsValid(&saved) || saved.encStepMa != FW_DEFAULT_ENC_STEP) {
+		why = "the restored E1 step was not persisted";
+		goto fail;
+	}
+
+	printf("PASS: scenario_enc_step (v4->v5 defaults, E5, +5/-15 exact, "
+	       "E0/E11 ER, E1 restored)\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_enc_step - %s\n", why ? why : "unknown");
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	const char *elfPath = argc > 1 ? argv[1] : DEFAULT_ELF;
@@ -5119,6 +5324,7 @@ int main(int argc, char **argv)
 		scenarioMillisWrap,
 		scenarioFanEngages,
 		scenarioFanCli,
+		scenarioEncStep,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 

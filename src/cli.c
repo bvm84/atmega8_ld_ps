@@ -6,7 +6,7 @@
  *   V        версия прошивки: "v" FW_VERSION "\n" (FW_VERSION из CFLAGS)
  *   R        CSV-статус: I<set> C<cur> V<mV> D<duty> S<state> L<maxI> <maxV>
  *            T<thr> X<tecSet> H<tecDuty> B<tecTemp>
- *   S<mA>    уставка ЛД 1..254 (в deviceCb.setLdI, смягчается рампой)
+ *   S<mA>    уставка ЛД 1..999 (в deviceCb.setLdI, смягчается рампой)
  *   M<mA>    лимит тока 1..1023 + CfgSave
  *   N<mV>    лимит напряжения 1..3000 + CfgSave
  *   T<mA>    пороговый ток 0..254 в конфиг + CfgSave
@@ -17,6 +17,7 @@
  *   J<C>     порог перегрева ЛД 30..80 + CfgSave
  *   F<C>     уставка вентилятора 20..60 + CfgSave (задача 41)
  *   H<%>     полка старта вентилятора 20..80 % + CfgSave
+ *   E<mA>    шаг тока энкодера в режиме ЛД, 1..10 мА/клик + CfgSave
  *   A/B/C    PID ЛД: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
  *   U/W/Y    PID TEC: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
  *            (0 допустим для всех: pid_Init делит на factor+1)
@@ -44,12 +45,12 @@ extern void PidApply(void);
 /* Единственные "настоящие" строки — в PROGMEM (UartSendP читает байты
  * через pgm_read_byte). CSV-отчёт собирается из одиночных символов-констант
  * и чисел, поэтому отдельных строк там нет. */
-static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?\n";
+static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n";
 static const char cli_ver[] PROGMEM = "v" FW_VERSION "\n";
 static const char cli_ok[] PROGMEM = "OK\n";
 static const char cli_err[] PROGMEM = "ER\n";
 
-/* За границы железа: S/T 254, M 1023, N 3000 — всё максимум 4 цифры,
+/* За границы железа: S 999, M 1023, N 3000 — всё максимум 4 цифры,
  * поэтому 5+ цифр отвергаем без риска переполнения uint16_t. */
 #define CLI_DIGITS_MAX 4u
 
@@ -178,7 +179,8 @@ void CliPoll(void) {
 		}
 		break;
 	case 'S':
-		if (AsciiToU16(arg, &value) && cli_in_range(value, 1u, 254u)) {
+		if (AsciiToU16(arg, &value) &&
+		    cli_in_range(value, 1u, LD_ENC_MAX_MA)) {
 			deviceCb.setLdI = value; /* рампа смягчит ступень */
 			UartSendP(cli_ok);
 			return;
@@ -266,6 +268,17 @@ void CliPoll(void) {
 		}
 		break;
 	}
+	case 'E':
+		/* Encoder step (task 44): mA per LD detent, persisted + applied
+		 * on the next click (no live-state reset needed). */
+		if (AsciiToU16(arg, &value) &&
+		    cli_in_range(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
+			g_cfg.encStepMa = (uint8_t)value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
 	case 'A':
 	case 'B':
 	case 'C':

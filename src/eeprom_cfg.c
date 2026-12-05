@@ -3,7 +3,7 @@
  *
  * Persistent configuration (maxLdI / maxLdV / ldThreshold, the TEC fields
  * tecSetpoint / tecMaxDuty / tecMaxTemp and the six PID gains of the LD and
- * TEC loops, plus the fan setpoint/start floor, EEPROM v4) with an integrity
+ * TEC loops, the fan setpoint/start floor and the LD encoder step, EEPROM v5) with an integrity
  * check.
  * One packed record at EEPROM_CFG_ADDR; see eeprom_cfg.h for the byte layout.
  *
@@ -76,6 +76,7 @@ static void cfg_defaults(void)
 	g_cfg.tecD = TEC_D_FACTOR;
 	g_cfg.fanSetpoint = FAN_DEFAULT_SETPOINT_C;
 	g_cfg.fanMinDuty = FAN_DEFAULT_MIN_DUTY;
+	g_cfg.encStepMa = LD_ENC_STEP_DEFAULT_MA;
 	g_cfg.valid = 0;
 }
 
@@ -114,6 +115,11 @@ void CfgLoad(void)
 	if (minDuty < FAN_DUTY_LIMIT_MIN) minDuty = FAN_DUTY_LIMIT_MIN;
 	else if (minDuty > FAN_DUTY_LIMIT_MAX) minDuty = FAN_DUTY_LIMIT_MAX;
 	g_cfg.fanMinDuty = minDuty;
+	/* Encoder step (v5) is 8-bit: clamp it in 8-bit arithmetic too. */
+	uint8_t encStep = raw.encStepMa;
+	if (encStep < LD_ENC_STEP_MA_MIN) encStep = LD_ENC_STEP_MA_MIN;
+	else if (encStep > LD_ENC_STEP_MA_MAX) encStep = LD_ENC_STEP_MA_MAX;
+	g_cfg.encStepMa = encStep;
 	g_cfg.valid = 1;
 }
 
@@ -136,6 +142,8 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV)
 	raw.fanSetpoint = g_cfg.fanSetpoint;
 	raw.fanMinDuty = g_cfg.fanMinDuty;
 	raw.reserved3 = 0;
+	raw.reserved4 = 0;
+	raw.encStepMa = g_cfg.encStepMa;
 	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
 
 	for (uint8_t i = 0; i < sizeof(raw); i++)

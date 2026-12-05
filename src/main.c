@@ -17,7 +17,7 @@ void PidApply(void) {
 /* Не static: CLI (src/cli.c) читает уставку/лимиты и пишет setLdI/maxLd*. */
 device_cb deviceCb = {
 	.deviceState = CONTROL_LD_CURRENT,
-	.setLdI = 0,
+	.setLdI = 1u,
 	.currentLdI = 0,
 	.currentLdV = 0,
 	.maxLdI = LD_MAX_CURRENT_MA,
@@ -51,8 +51,10 @@ static uint8_t maxEditBaseEnc;
 static uint16_t maxEditBaseVal;
 /* Последнее применённое положение энкодера: setLdI переписывается только
  * при движении ручки, иначе уставка, заданная по UART (команда S), жила бы
- * один тик. Энкодер остаётся "последним писателем". */
-static uint8_t encValueApplied;
+ * один тик. Энкодер остаётся "последним писателем". Стартовая позиция
+ * EncoderValue = 1: без синхронизации первый тик принял бы её за +1 клик
+ * (и уставка стала бы равна encStepMa вместо 1 мА). */
+static uint8_t encValueApplied = 1;
 /* NTC1, целочисленная конверсия (TEC_C в board.h), обновляется каждый тик.
  * Не static: CLI (задача 30) показывает текущую температуру в отчёте R. */
 int16_t tecTempC;
@@ -106,7 +108,7 @@ static void display_error(uint8_t state) {
 	shownValue = 0xFFFFu; /* не число: следующий CONTROL обязан перерисовать */
 }
 /* Наивный slew-rate: движемся к уставке энкодера с ограниченной скоростью.
- * Границы — сама уставка (setLdI уже заклемплен 1..254 декодером). */
+ * Границы — сама уставка (setLdI уже заклемплен 1..LD_ENC_MAX_MA). */
 static void ramp_setpoint(void) {
 	if (++rampTickCount < LD_SETPOINT_RAMP_TICK_DIV) return;
 	rampTickCount = 0;
@@ -154,9 +156,11 @@ static void toggle_edit_mode(uint8_t p_enc) {
 	} else {
 		editMode = 0;
 		encoder_set((uint8_t)deviceCb.setLdI);
-		/* Локальная encValue этого тика ещё "тецовая": считаем её
-		 * применённой, иначе CONTROL ниже принял бы её за шаг тока. */
-		encValueApplied = p_enc;
+		/* Позиция энкодера — uint8 (1..254), уставка может быть до 999:
+		 * фиксируем фактическое (заклемпленное) положение, иначе CONTROL
+		 * примет разницу за шаг тока (задача 44, дельта-правка). */
+		encValueApplied = (uint8_t)(deviceCb.setLdI > 254u ? 254u
+								   : deviceCb.setLdI);
 		dp_set(0);
 	}
 	shownValid = 0; /* перерисовать кадр под новый режим */
@@ -417,8 +421,22 @@ int main(void)
 				 * по-прежнему игнорируется. */
 				if (event == BUTTON_LONG_PRESS) toggle_edit_mode(encValue);
 				if (editMode == 0) {
+					/* Задача 44: энкодер — относительная правка
+					 * (позиция uint8 1..254), один клик =
+					 * g_cfg.encStepMa мА, уставка 1..999
+					 * (3-значный дисплей; maxLdI-лимит
+					 * по-прежнему до 1023 мА). */
 					if (encValue != encValueApplied) {
-						deviceCb.setLdI = encValue; // encValue is the setpoint in mA
+						const int16_t d =
+							(int16_t)encValue -
+							(int16_t)encValueApplied;
+						int16_t s = (int16_t)deviceCb.setLdI +
+							    (int16_t)(d * (int16_t)g_cfg.encStepMa);
+
+						if (s < 1) s = 1;
+						else if (s > (int16_t)LD_ENC_MAX_MA)
+							s = (int16_t)LD_ENC_MAX_MA;
+						deviceCb.setLdI = (uint16_t)s;
 						encValueApplied = encValue;
 					}
 				} else if (encValue != encValueApplied) {

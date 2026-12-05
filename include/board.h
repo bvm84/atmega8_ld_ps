@@ -138,6 +138,14 @@
  * so the voltage limit must not be clamped by the current range). */
 #define LD_MAX_CURRENT_LIMIT_MA 1023u
 #define LD_MAX_VOLTAGE_LIMIT_MV 3000u
+/* Encoder current step (task 44): one LD-mode detent moves the setpoint by
+ * encStepMa mA, persisted in EEPROM v5. The step itself is clamped 1..10 at
+ * load and by the CLI; the setpoint range stays 1..999 mA (the 3-digit
+ * display), while the maxLdI interlock still accepts up to 1023 mA. */
+#define LD_ENC_STEP_MA_MIN 1
+#define LD_ENC_STEP_MA_MAX 10
+#define LD_ENC_STEP_DEFAULT_MA 1
+#define LD_ENC_MAX_MA 999u
 /* Open-load interlock (LD_OPEN_ERROR): a laser diode that is disconnected (or
  * has an open bond wire) sits at the driver's compliance voltage while no
  * current can flow. The voltage threshold is just below LD_MAX_VOLTAGE_MV so a
