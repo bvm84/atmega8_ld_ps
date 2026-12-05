@@ -2114,9 +2114,9 @@ static bool scenarioCliCommands(void)
 	/* 1. Help: exactly the one-line command list. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "R:S:M:N:T:?\n") != 0) {
+	if (strcmp(text, "R:S:M:N:T:G:O:K:J:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
-		why = "help is not the single line R:S:M:N:T:?";
+		why = "help is not the single line R:S:M:N:T:G:O:K:J:?";
 		goto fail;
 	}
 
@@ -2286,7 +2286,7 @@ static bool scenarioCliCommands(void)
 		goto fail;
 	}
 
-	printf("  help=\"R:S:M:N:T:?\", I=%d D=%d (expected ~%d), limits "
+	printf("  help=\"R:S:M:N:T:G:O:K:J:?\", I=%d D=%d (expected ~%d), limits "
 	       "999/2900/T50 round-tripped, 4x ER\n",
 	       setI, duty, expected);
 	printf("PASS: scenario_cli_commands\n");
@@ -2294,6 +2294,263 @@ static bool scenarioCliCommands(void)
 
 fail:
 	printf("FAIL: scenario_cli_commands - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/* Task 30 report tail: X<tecSetpoint> H<tecDuty> B<tecTemp> after the CSV. */
+static bool cliParseReportTec(const char *p_text, int *p_set, int *p_cur,
+			      int *p_volt, int *p_duty, int *p_state,
+			      int *p_maxI, int *p_maxV, int *p_thr,
+			      int *p_tecSet, int *p_tecDuty, int *p_tecTemp)
+{
+	return sscanf(p_text, "I%d C%d V%d D%d S%d L%d %d T%d X%d H%d B%d",
+		      p_set, p_cur, p_volt, p_duty, p_state, p_maxI, p_maxV,
+		      p_thr, p_tecSet, p_tecDuty, p_tecTemp) == 11;
+}
+
+/*
+ * Task 30: extended CLI (G/O/K/J, report tail X/H/B).
+ * G30 moves the TEC target and persists it (explicit save). The thermal plant
+ * starts hot, so the TEC loop must actually drive the peltier (H>0) and settle
+ * at 30 C; R must report X30/H/B. Out-of-range G, K, J are rejected. K250 and
+ * J70 are checked through the EEPROM record. O must be the same toggle as the
+ * LONG press: with the encoder, TEC mode edits the temperature and leaves the
+ * LD current alone, the second O returns to LD. Everything is restored at the
+ * end (G25/K200/J45) because these commands write EEPROM.
+ */
+static bool scenarioCliTec(void)
+{
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	char text[UART_TX_CAPTURE_MAX + 1];
+	int setI = 0, curI = 0, curV = 0, duty = 0, state = 0;
+	int maxI = 0, maxV = 0, thr = 0, tecSet = 0, tecDuty = 0, tecTemp = 0;
+	int inBandMs = 0;
+	int ldBefore = 0;
+	EepromCfgMirror cfg;
+
+	/* 1. Help line includes the new commands. */
+	if (!uartCliCommand("?", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "R:S:M:N:T:G:O:K:J:?\n") != 0) {
+		printf("  (help=\"%s\")\n", text);
+		why = "help is not the extended command line";
+		goto fail;
+	}
+
+	/* 2. G30: acknowledged, reported as X30, and the TEC loop cools to it. */
+	tecModelStart(35.0, 35.0);
+	if (!uartCliCommand("G30", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "OK\n") != 0) {
+		why = "G30 was not acknowledged";
+		goto fail;
+	}
+	if (firmwareTecSetpoint() != 30) {
+		printf("  (tecSetpoint=%u)\n", (unsigned)firmwareTecSetpoint());
+		why = "G30 did not update g_cfg.tecSetpoint";
+		goto fail;
+	}
+	for (int ms = 0; ms < 10000; ms += 20) {
+		if (!advanceCycles(40000u, &why)) /* 20 ms @ 2 MHz */
+			goto fail;
+		if (g_tecTempC >= 29.0 && g_tecTempC <= 31.0)
+			inBandMs += 20;
+		else
+			inBandMs = 0;
+		if (inBandMs >= 1000)
+			break;
+	}
+	if (inBandMs < 1000) {
+		printf("  (last T=%.2f C, tecDuty=%u)\n", g_tecTempC,
+		       readOcr1b());
+		why = "TEC loop did not converge to the G30 setpoint";
+		goto fail;
+	}
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReportTec(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			       &maxV, &thr, &tecSet, &tecDuty, &tecTemp)) {
+		printf("  (report=\"%s\")\n", text);
+		why = "report does not have the X/H/B tail";
+		goto fail;
+	}
+	if (tecSet != 30 || tecDuty == 0 || tecTemp < 29 || tecTemp > 31) {
+		printf("  (X=%d H=%d B=%d)\n", tecSet, tecDuty, tecTemp);
+		why = "X/H/B do not reflect the running 30 C TEC loop";
+		goto fail;
+	}
+	if (tecDuty > firmwareTecMaxDuty()) {
+		why = "reported TEC duty exceeds the configured clamp";
+		goto fail;
+	}
+	printf("  G30 -> OK, R X=%d H=%d B=%d\n", tecSet, tecDuty, tecTemp);
+
+	/* 3. Range errors: G below/above 5..60, K 0/256, J 29/81. */
+	if (!uartCliCommand("G4", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "G4 (below 5 C) was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("G61", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "G61 (above 60 C) was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("K0", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "K0 (below 1) was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("K256", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "K256 (above 255) was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("J29", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "J29 (below 30 C) was not rejected";
+		goto fail;
+	}
+	if (!uartCliCommand("J81", text, sizeof(text), &why) ||
+	    strcmp(text, "ER\n") != 0) {
+		why = "J81 (above 80 C) was not rejected";
+		goto fail;
+	}
+
+	/* 4. K250 / J70 persisted in EEPROM (CfgSave writes the whole record). */
+	if (!uartCliCommand("K250", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "K250 was not acknowledged";
+		goto fail;
+	}
+	memset(&cfg, 0, sizeof(cfg));
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&cfg, sizeof(cfg)) ||
+	    !cfgIsValid(&cfg) || cfg.tecMaxDuty != 250 ||
+	    cfg.tecSetpoint != 30) {
+		printf("  (cfg tecSet=%u duty=%u)\n", (unsigned)cfg.tecSetpoint,
+		       (unsigned)cfg.tecMaxDuty);
+		why = "K250 was not persisted with the G30 setpoint";
+		goto fail;
+	}
+	if (!uartCliCommand("J70", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "J70 was not acknowledged";
+		goto fail;
+	}
+	memset(&cfg, 0, sizeof(cfg));
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&cfg, sizeof(cfg)) ||
+	    !cfgIsValid(&cfg) || cfg.tecMaxTemp != 70 ||
+	    cfg.tecMaxDuty != 250) {
+		printf("  (cfg duty=%u temp=%u)\n", (unsigned)cfg.tecMaxDuty,
+		       (unsigned)cfg.tecMaxTemp);
+		why = "J70 was not persisted";
+		goto fail;
+	}
+
+	/* 5. O toggles exactly like LONG: encoder edits the temperature in TEC
+	 * mode while the LD setpoint stays put; the second O returns to LD. */
+	ldBefore = (int)firmwareSetLdI();
+	if (!uartCliCommand("O", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "O was not acknowledged";
+		goto fail;
+	}
+	if (!runLoops(2, &why))
+		goto fail;
+	if (!dpLit()) {
+		why = "O did not switch to TEC (dp/PB0 low)";
+		goto fail;
+	}
+	if (g_displayValue != (int)firmwareTecSetpoint()) {
+		printf("  (display=%d tecSetpoint=%u)\n", g_displayValue,
+		       (unsigned)firmwareTecSetpoint());
+		why = "TEC mode after O does not show the temperature";
+		goto fail;
+	}
+	if (!encoderMoveTo(35, &why))
+		goto fail;
+	if (firmwareTecSetpoint() != 35) {
+		printf("  (tecSetpoint=%u)\n", (unsigned)firmwareTecSetpoint());
+		why = "encoder in TEC mode after O did not edit the temperature";
+		goto fail;
+	}
+	if ((int)firmwareSetLdI() != ldBefore) {
+		printf("  (setLdI=%u was %d)\n", (unsigned)firmwareSetLdI(),
+		       ldBefore);
+		why = "encoder in TEC mode changed the LD current";
+		goto fail;
+	}
+	if (!uartCliCommand("O", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "second O was not acknowledged";
+		goto fail;
+	}
+	if (!runLoops(2, &why))
+		goto fail;
+	if (dpLit()) {
+		why = "second O did not return to LD (dp/PB0 lit)";
+		goto fail;
+	}
+	if (g_displayValue != ldBefore || (int)firmwareSetLdI() != ldBefore) {
+		printf("  (display=%d setLdI=%u)\n", g_displayValue,
+		       (unsigned)firmwareSetLdI());
+		why = "LD setpoint was not restored after the second O";
+		goto fail;
+	}
+
+	/* 6. Restore the shared defaults for the following scenarios. */
+	if (!uartCliCommand("G25", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "G25 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("K200", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "K200 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (!uartCliCommand("J45", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "J45 (restore) was not acknowledged";
+		goto fail;
+	}
+	if (firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT ||
+	    firmwareTecMaxDuty() != FW_DEFAULT_TEC_DUTY ||
+	    firmwareTecMaxTemp() != FW_DEFAULT_TEC_TEMP) {
+		printf("  (TEC %u/%u/%u)\n", (unsigned)firmwareTecSetpoint(),
+		       (unsigned)firmwareTecMaxDuty(),
+		       (unsigned)firmwareTecMaxTemp());
+		why = "G25/K200/J45 did not restore the TEC defaults";
+		goto fail;
+	}
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReportTec(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			       &maxV, &thr, &tecSet, &tecDuty, &tecTemp) ||
+	    tecSet != FW_DEFAULT_TEC_SETPOINT) {
+		printf("  (report=\"%s\")\n", text);
+		why = "R does not show the restored TEC setpoint";
+		goto fail;
+	}
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the extended CLI scenario";
+		goto fail;
+	}
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware left CONTROL during the extended CLI scenario";
+		goto fail;
+	}
+
+	printf("  G/O/K/J: G30 converged, K250/J70 persisted, O toggled LD<->TEC; "
+	       "restored 25/200/45\n");
+	printf("PASS: scenario_cli_tec\n");
+	tecModelStop();
+	return true;
+
+fail:
+	tecModelStop();
+	printf("FAIL: scenario_cli_tec - %s\n", why ? why : "unknown");
 	return false;
 }
 
@@ -3013,6 +3270,7 @@ int main(int argc, char **argv)
 		scenarioWdrfClear,
 		scenarioUartTransport,
 		scenarioCliCommands,
+		scenarioCliTec,
 		scenarioEepromDefaults,
 		scenarioEepromV2,
 		scenarioTecConverges,

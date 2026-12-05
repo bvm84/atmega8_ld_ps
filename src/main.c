@@ -44,8 +44,9 @@ static uint16_t maxEditBaseVal;
  * при движении ручки, иначе уставка, заданная по UART (команда S), жила бы
  * один тик. Энкодер остаётся "последним писателем". */
 static uint8_t encValueApplied;
-/* NTC1, целочисленная конверсия (TEC_C в board.h), обновляется каждый тик. */
-static int16_t tecTempC;
+/* NTC1, целочисленная конверсия (TEC_C в board.h), обновляется каждый тик.
+ * Не static: CLI (задача 30) показывает текущую температуру в отчёте R. */
+int16_t tecTempC;
 /* До первого усреднённого пакета АЦП adcTecTemp == 0: это не отказ датчика,
  * просто ещё нет измерения, поэтому Etn разрешён только после первого пакета. */
 static uint8_t tecSampleSeen;
@@ -148,6 +149,10 @@ static void toggle_edit_mode(uint8_t p_enc) {
 		dp_set(0);
 	}
 	shownValid = 0; /* перерисовать кадр под новый режим */
+}
+/* CLI O (задача 30): тот же LONG-toggle, без дублирования логики. */
+void EditModeToggle(void) {
+	toggle_edit_mode(encoder_scan());
 }
 void pwm_output(uint8_t duty) {
 	OCR1AH = 0;

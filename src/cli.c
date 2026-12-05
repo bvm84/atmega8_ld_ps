@@ -2,12 +2,18 @@
  * cli.c — UART-команды поверх UartPollLine() (задача 24).
  *
  * Формат: одна буква + число без пробелов ("S100"), лишнее -> ER.
- *   ?        справка (одна строка R:S:M:N:T:?)
- *   R        CSV-статус: I<set> C<cur> V<mV> D<duty> S<state> L<maxI> <maxV> T<thr>
+ *   ?        справка (одна строка R:S:M:N:T:G:O:K:J:?)
+ *   R        CSV-статус: I<set> C<cur> V<mV> D<duty> S<state> L<maxI> <maxV>
+ *            T<thr> X<tecSet> H<tecDuty> B<tecTemp>
  *   S<mA>    уставка ЛД 1..254 (в deviceCb.setLdI, смягчается рампой)
  *   M<mA>    лимит тока 1..1023 + CfgSave
  *   N<mV>    лимит напряжения 1..3000 + CfgSave
  *   T<mA>    пороговый ток 0..254 в конфиг + CfgSave
+ *   G<C>     уставка TEC 5..60 + CfgSave (режим правки не трогает; энкодер
+ *            в TEC правит ту же цель live, без сохранения)
+ *   O        toggle editMode LD/TEC (эквивалент LONG-нажатия)
+ *   K<duty>  кламп TEC PWM 1..255 + CfgSave
+ *   J<C>     порог перегрева ЛД 30..80 + CfgSave
  *
  * Числа: свой AsciiToU16 / десятичный вывод (без printf и без strtol —
  * flash дорог). Деление на 10 — константа, GCC сворачивает его в
@@ -22,11 +28,15 @@
 
 /* deviceCb живёт в main.c (не static, чтобы CLI видел уставку/лимиты). */
 extern device_cb deviceCb;
+/* Экспорт из main.c для задачи 30: текущая температура NTC1 (°C, может быть
+ * отрицательной) и toggle режима правки (общая реализация с LONG-кнопкой). */
+extern int16_t tecTempC;
+extern void EditModeToggle(void);
 
 /* Единственные "настоящие" строки — в PROGMEM (UartSendP читает байты
  * через pgm_read_byte). CSV-отчёт собирается из одиночных символов-констант
  * и чисел, поэтому отдельных строк там нет. */
-static const char cli_help[] PROGMEM = "R:S:M:N:T:?\n";
+static const char cli_help[] PROGMEM = "R:S:M:N:T:G:O:K:J:?\n";
 static const char cli_ok[] PROGMEM = "OK\n";
 static const char cli_err[] PROGMEM = "ER\n";
 
@@ -50,6 +60,16 @@ static void cli_putu16(uint16_t p_value) {
 		p_value /= 10u;
 	} while (p_value != 0u);
 	while (n != 0u) cli_putc(digits[--n]);
+}
+
+/* Температура NTC1 знаковая (TEC_C ниже 0 °C даёт минус): B-поле отчёта. */
+static void cli_puti16(int16_t p_value) {
+	if (p_value < 0) {
+		cli_putc('-');
+		cli_putu16((uint16_t)(-(int32_t)p_value));
+	} else {
+		cli_putu16((uint16_t)p_value);
+	}
 }
 
 /* "123" -> 123. Только цифры, минимум одна, максимум CLI_DIGITS_MAX;
@@ -94,6 +114,15 @@ static void CliReport(void) {
 	cli_putc(' ');
 	cli_putc('T');
 	cli_putu16(g_cfg.ldThreshold);
+	cli_putc(' ');
+	cli_putc('X');
+	cli_putu16(g_cfg.tecSetpoint);
+	cli_putc(' ');
+	cli_putc('H');
+	cli_putu16((uint16_t)OCR1BL);
+	cli_putc(' ');
+	cli_putc('B');
+	cli_puti16(tecTempC);
 	cli_putc('\n');
 	UartSendBuf((const uint8_t *)cliOut, cliLen);
 }
@@ -155,6 +184,45 @@ void CliPoll(void) {
 	case 'T':
 		if (AsciiToU16(arg, &value) && cli_in_range(value, 0u, 254u)) {
 			g_cfg.ldThreshold = value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	case 'G':
+		/* Явная команда пользователя: в отличие от live-правки энкодером
+		 * (без CfgSave), G сразу сохраняет уставку, чтобы она пережила
+		 * reset. editMode не меняется — TEC-петля читает g_cfg каждый тик
+		 * (slew в main.c). */
+		if (AsciiToU16(arg, &value) &&
+		    cli_in_range(value, TEC_SETPOINT_LIMIT_MIN_C,
+				 TEC_SETPOINT_LIMIT_MAX_C)) {
+			g_cfg.tecSetpoint = value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	case 'O':
+		if (arg[0] == '\0') {
+			EditModeToggle();
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	case 'K':
+		if (AsciiToU16(arg, &value) &&
+		    cli_in_range(value, TEC_DUTY_LIMIT_MIN, TEC_DUTY_LIMIT_MAX)) {
+			g_cfg.tecMaxDuty = value;
+			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
+			UartSendP(cli_ok);
+			return;
+		}
+		break;
+	case 'J':
+		if (AsciiToU16(arg, &value) &&
+		    cli_in_range(value, TEC_TEMP_LIMIT_MIN_C, TEC_TEMP_LIMIT_MAX_C)) {
+			g_cfg.tecMaxTemp = value;
 			CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
 			UartSendP(cli_ok);
 			return;

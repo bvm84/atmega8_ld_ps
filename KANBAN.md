@@ -23,7 +23,7 @@
 - [x] 27. [FEAT][NTC] Конверсия NTC1→°C (целочисленная, константы board.h), детект отказа датчика counts-вне-диапазона → Etn, интерлок перегрева ЛД Eot (NTC1 ≥ tecMaxTemp, в любом режиме); харнесс: обратная модель °C→counts. coder→reviewer.
 - [x] 28. [FEAT][TEC PID] Второй PID (reuse pid.c, свой struct/параметры) → OCR1B, кламп 0..tecMaxDuty; контур активен ВСЕГДА (оба одновременно); pid_Reset_Integrator на старте; харнесс: модель пелтье с тепловой инерцией (dT/dt = (duty·k − нагрузка)), сценарий конвергенции температуры. coder→reviewer.
 - [x] 29. [FEAT][mode toggle] Долгое нажатие в CONTROL → toggle редактируемой уставки LD↔TEC: энкодер → активная уставка, дисплей → активная (dp = индикатор режима TEC), slew TEC ~2°C/с; EEPROM v2 (magic 0xA6): +tecSetpoint, +tecMaxDuty, +tecMaxTemp; харнесс-сценарии переключения. coder→reviewer.
-- [ ] 30. [FEAT][CLI ext] Команды G<°C>, O (toggle), K<duty>/J<°C> (лимиты TEC в конфиг); R дополняется M<mode> X<temp> H<tecDuty>; харнесс-сценарии. coder→reviewer.
+- [x] 30. [FEAT][CLI ext] Команды G<°C>, O (toggle), K<duty>/J<°C> (лимиты TEC в конфиг); R дополняется M<mode> X<temp> H<tecDuty>; харнесс-сценарии. coder→reviewer.
 - [ ] 31. [TEST+DOC] Полный прогон 15+ сценариев; Readme/HARDWARE.md синхронизированы с финальным поведением; коммит. coder→reviewer.
 
 - ~~maxLdV=0 стартовый трип~~, ~~maxLdI=1024 недостижим~~, ~~SET_MAX_CURENT недостижим~~ — закрыто задачей 16 (дефолты 300 мА/2500 мВ, реальный трип, вход через OC-ошибку).
