@@ -23,6 +23,19 @@ static uint8_t shownValid;
  * поэтому ШИМ не прыгает на всю ступень энкодера. */
 static uint16_t rampedSetLdI;
 static uint8_t rampTickCount;
+/* Режим редактирования (задача 29): 0 = ток ЛД, 1 = температура TEC.
+ * Намеренно НЕ сохраняется в EEPROM: при каждом включении старт в LD (0)
+ * — так зафиксировано в задаче 29 (экономия байт и предсказуемый boot).
+ * LONG-нажатие в CONTROL переключает, SHORT игнорируется; в ошибках и
+ * редакторах переключение недоступно. */
+static uint8_t editMode;
+/* TEC-уставка со своим slew (2 C/с, TEC_SETPOINT_RAMP_*): PID видит
+ * rampedTecSetpoint, энкодер пишет цель g_cfg.tecSetpoint. */
+static int16_t rampedTecSetpoint;
+static uint16_t tecRampTickCount;
+/* Положение энкодера на прошлом шаге правки TEC (правка относительная:
+ * delta прибавляется к g_cfg.tecSetpoint, абсолютная шкала — только для ЛД). */
+static uint8_t tecLastEnc;
 /* Неблокирующие SET_MAX_*: момент входа (timeout) и база для энкодера. */
 static uint32_t stateEnteredMs;
 static uint8_t maxEditBaseEnc;
@@ -70,8 +83,9 @@ void display_out(uint16_t value) {
 }
 void display(void) {
 	/* Индикация следует рампе: пользователь видит текущую цель ПИД, а не
-	 * мгновенное положение энкодера (как у реального CC-драйвера). */
-	display_out(rampedSetLdI);
+	 * мгновенное положение энкодера (как у реального CC-драйвера).
+	 * В режиме TEC (editMode=1) — целевая температура в °C (целые). */
+	display_out(editMode ? g_cfg.tecSetpoint : rampedSetLdI);
 }
 /* Ошибки показывают мнемонику (Eoc/Evo/Eop) в обход utoa. */
 static void display_error(uint8_t state) {
@@ -92,6 +106,49 @@ static void ramp_setpoint(void) {
 		if (rampedSetLdI < deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
 	}
 }
+/* TEC-уставка: 1 C / 500 тиков = 2 C/с. Цель — g_cfg.tecSetpoint (правится
+ * энкодером в режиме TEC или CLI в задаче 30); PID получает rampedTecSetpoint. */
+static void ramp_tec_setpoint(void) {
+	if (++tecRampTickCount < TEC_SETPOINT_RAMP_TICK_DIV) return;
+	tecRampTickCount = 0;
+	if (rampedTecSetpoint < (int16_t)g_cfg.tecSetpoint) {
+		rampedTecSetpoint = (int16_t)(rampedTecSetpoint + TEC_SETPOINT_RAMP_C_PER_TICK);
+		if (rampedTecSetpoint > (int16_t)g_cfg.tecSetpoint)
+			rampedTecSetpoint = (int16_t)g_cfg.tecSetpoint;
+	} else if (rampedTecSetpoint > (int16_t)g_cfg.tecSetpoint) {
+		rampedTecSetpoint = (int16_t)(rampedTecSetpoint - TEC_SETPOINT_RAMP_C_PER_TICK);
+		if (rampedTecSetpoint < (int16_t)g_cfg.tecSetpoint)
+			rampedTecSetpoint = (int16_t)g_cfg.tecSetpoint;
+	}
+}
+/* dp (PB0) — индикатор режима: горит только в режиме TEC. PB0 — выход и
+ * не трогается мультиплексом (seg_isr маскирует PB6/PB7), поэтому достаточно
+ * PORTB-latch. ATOMIC: ISR тоже read-modify-write-ит PORTB (катоды/ШИМ). */
+static void dp_set(uint8_t p_on) {
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	{
+		if (p_on) SB(PORTB, PB0);
+		else CB(PORTB, PB0);
+	}
+}
+/* LONG в CONTROL: LD <-> TEC. При возврате в LD абсолютная шкала энкодера
+ * снова привязывается к текущей уставке тока (encoder_set), поэтому ни
+ * уставка ЛД, ни показания не прыгают. */
+static void toggle_edit_mode(uint8_t p_enc) {
+	if (editMode == 0) {
+		editMode = 1;
+		tecLastEnc = p_enc;
+		dp_set(1);
+	} else {
+		editMode = 0;
+		encoder_set((uint8_t)deviceCb.setLdI);
+		/* Локальная encValue этого тика ещё "тецовая": считаем её
+		 * применённой, иначе CONTROL ниже принял бы её за шаг тока. */
+		encValueApplied = p_enc;
+		dp_set(0);
+	}
+	shownValid = 0; /* перерисовать кадр под новый режим */
+}
 void pwm_output(uint8_t duty) {
 	OCR1AH = 0;
 	OCR1AL = duty;
@@ -100,7 +157,8 @@ void pwm_output(uint8_t duty) {
  * включённом COM1B нулевой OCR1B всё равно даёт datasheet-спайки ~0.4%
  * (заметка BACKLOG задачи 22). Без COM1B пин следует за PORTB-latch (0). */
 static void tec_pwm(uint8_t duty) {
-	if (duty > TEC_MAX_DUTY) duty = TEC_MAX_DUTY;
+	if ((uint16_t)duty > g_cfg.tecMaxDuty)
+		duty = (uint8_t)g_cfg.tecMaxDuty;
 	if (duty == 0) {
 		if (VB(TCCR1A, COM1B1) || VB(PORTB, PB2)) {
 			CB(TCCR1A, COM1B1);
@@ -119,7 +177,8 @@ static void tec_pwm(uint8_t duty) {
 /* Петля TEC работает независимо от автомата ЛД: при ошибках ЛД ток нулевой,
  * но охлаждение должно жить (правильная семантика для лазера). Останавливает
  * её только отказ датчика NTC1 (Etn) — без измерения температуры PID не
- * запускается. Уставка пока константа TEC_DEFAULT_SETPOINT_C (задача 29). */
+ * запускается. Уставка — g_cfg.tecSetpoint через свой slew (задача 29),
+ * кламп duty — g_cfg.tecMaxDuty. */
 static void tec_control(uint8_t ntcOk) {
 	if (!tecSampleSeen) return; /* ещё нет ни одного усреднённого пакета АЦП */
 	if (!ntcOk) {
@@ -134,21 +193,23 @@ static void tec_control(uint8_t ntcOk) {
 	}
 	if (++tecPidDiv < TEC_PID_TICK_DIV) return;
 	tecPidDiv = 0;
+	const int16_t setpoint = rampedTecSetpoint;
+	const int16_t dutyMax = (int16_t)g_cfg.tecMaxDuty;
 	/* Integral separation: вдали от уставки работает только P, иначе
 	 * медленная тепловая петля накопит интеграл на подходе. */
-	const int16_t err = (int16_t)(tecTempC - TEC_DEFAULT_SETPOINT_C);
+	const int16_t err = (int16_t)(tecTempC - setpoint);
 	if (err > TEC_INTEGRAL_BAND_C || err < -TEC_INTEGRAL_BAND_C)
 		pid_Reset_Integrator(&pidTec);
 	const int32_t sumBefore = pidTec.sumError;
 	/* AVR221 считает (setpoint - processValue): при перегреве выход
 	 * отрицательный, охлаждению нужен положительный duty — инвертируем. */
-	const int16_t out = pid_Controller(TEC_DEFAULT_SETPOINT_C, tecTempC, &pidTec);
+	const int16_t out = pid_Controller(setpoint, tecTempC, &pidTec);
 	int16_t duty;
 	if (out > 0) { /* ниже уставки: TEC выключен, интегратор не растим */
 		duty = 0;
 		pidTec.sumError = sumBefore;
-	} else if (out < -TEC_MAX_DUTY) { /* упёрлись в ограничение драйвера */
-		duty = TEC_MAX_DUTY;
+	} else if (out < -dutyMax) { /* упёрлись в ограничение драйвера */
+		duty = dutyMax;
 		pidTec.sumError = sumBefore;
 	} else {
 		duty = (int16_t)(-out);
@@ -223,6 +284,9 @@ int main(void)
 	CfgLoad();
 	deviceCb.maxLdI = clamp_limit(g_cfg.maxLdI, LD_MAX_CURRENT_LIMIT_MA);
 	deviceCb.maxLdV = clamp_limit(g_cfg.maxLdV, LD_MAX_VOLTAGE_LIMIT_MV);
+	/* TEC PID стартует прямо с конфигурированной уставки (без рампы от 0:
+	 * охлаждать надо сразу), дальше slew ведёт rampedTecSetpoint. */
+	rampedTecSetpoint = (int16_t)g_cfg.tecSetpoint;
 
 	/* Timer0: overflow, clk/8, TCNT0 preload 6 -> ~1 kHz. Один разряд
 	 * индикатора за тик (полный кадр ~3 мс), st_millis и control-тик — с
@@ -285,8 +349,26 @@ int main(void)
 
 		switch (deviceCb.deviceState) {
 			case CONTROL_LD_CURRENT: {
-				if (encValue != encValueApplied) {
-					deviceCb.setLdI = encValue; // encValue is the setpoint in mA
+				/* LONG переключает режим правки LD <-> TEC; SHORT
+				 * по-прежнему игнорируется. */
+				if (event == BUTTON_LONG_PRESS) toggle_edit_mode(encValue);
+				if (editMode == 0) {
+					if (encValue != encValueApplied) {
+						deviceCb.setLdI = encValue; // encValue is the setpoint in mA
+						encValueApplied = encValue;
+					}
+				} else if (encValue != encValueApplied) {
+					/* TEC: относительная правка от g_cfg.tecSetpoint,
+					 * кламп 5..60 (шкала энкодера абсолютная для ЛД
+					 * и 1 клик = 1 C для температуры). */
+					int16_t t = (int16_t)g_cfg.tecSetpoint +
+						    ((int16_t)encValue - (int16_t)tecLastEnc);
+					if (t < TEC_SETPOINT_LIMIT_MIN_C)
+						t = TEC_SETPOINT_LIMIT_MIN_C;
+					if (t > TEC_SETPOINT_LIMIT_MAX_C)
+						t = TEC_SETPOINT_LIMIT_MAX_C;
+					g_cfg.tecSetpoint = (uint16_t)t;
+					tecLastEnc = encValue;
 					encValueApplied = encValue;
 				}
 				ramp_setpoint(); // софт-старт: rampedSetLdI -> setLdI
@@ -312,11 +394,12 @@ int main(void)
 					enter_state(LD_OVERVOLTAGE_ERROR);
 					break;
 				}
-				/* Перегрев ЛД: NTC1 >= TEC_MAX_TEMP_C (45 C). Значение
-				 * температуры имеет смысл только при исправном датчике:
-				 * при counts вне диапазона перегрева не объявляем, а
+				/* Перегрев ЛД: NTC1 >= g_cfg.tecMaxTemp (дефолт 45 C,
+				 * кламп 30..80 при загрузке). Значение температуры
+				 * имеет смысл только при исправном датчике: при
+				 * counts вне диапазона перегрева не объявляем, а
 				 * уходим в Etn следующим интерлоком. */
-				if (ntcOk && tecTempC >= TEC_MAX_TEMP_C) {
+				if (ntcOk && tecTempC >= (int16_t)g_cfg.tecMaxTemp) {
 					pwm_output(0);
 					enter_state(TEC_OVERTEMP_ERROR);
 					break;
@@ -332,7 +415,11 @@ int main(void)
 				if (pidOut < 0) pidOut = 0;
 				if (pidOut > 255) pidOut = 255;
 				pwm_output((uint8_t)pidOut);
-				if (!shownValid || shownValue != rampedSetLdI) display();
+				/* Активная уставка на дисплее: мА (рампа) в LD,
+				 * целые °C (цель) в TEC. */
+				const uint16_t active = editMode ? g_cfg.tecSetpoint
+								 : rampedSetLdI;
+				if (!shownValid || shownValue != active) display();
 				break;
 			}
 			case SET_MAX_CURENT: {
@@ -388,7 +475,8 @@ int main(void)
 				break;
 			}
 		}
-		/* Петля TEC — вне автомата ЛД (см. tec_control). */
+		/* Петля TEC — вне автомата ЛД (см. tec_control); свой slew уставки. */
+		ramp_tec_setpoint();
 		tec_control(ntcOk);
 		wdt_reset(); //переодически сбрасываем собаку чтобы не улетететь в ресет
 	}

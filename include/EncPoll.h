@@ -24,6 +24,7 @@
 #define BUTTON_LONG_MS 500u
 
 uint8_t encoder_scan(void);
+void encoder_set(uint8_t p_value);
 uint8_t encoder_button(void);
 
 

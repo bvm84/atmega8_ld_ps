@@ -52,6 +52,14 @@ uint8_t encoder_scan(void) {
 	if (EncoderValue > 254) EncoderValue = 254; //600 = 6A current
 	return EncoderValue;
 }
+/* Called by main.c on the mode toggle: force the absolute position back to the
+ * LD setpoint so the knob resumes from the current current (the TEC branch
+ * edited the temperature, not the encoder counter). */
+void encoder_set(uint8_t p_value) {
+	if (p_value < 1) p_value = 1;
+	if (p_value > 254) p_value = 254;
+	EncoderValue = p_value;
+}
 /*
  * Non-blocking button with st_millis()-based debounce.
  *

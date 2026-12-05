@@ -113,7 +113,8 @@ enum {
  *         - COOL_PER_DUTY * tecDuty            (Peltier pumping)
  *
  * The constants are picked so the closed loop with the firmware gains
- * (TEC_P=8 duty/C, TEC_I=2 at a 10 Hz update, TEC_MAX_DUTY=200) pulls 35 C
+ * (TEC_P=8 duty/C, TEC_I=2 at a 10 Hz update, g_cfg.tecMaxDuty=200 default)
+ * pulls 35 C
  * down to the 25 C setpoint in ~5 s and then holds it inside the sensor's
  * 1 C quantum (the unavoidable limit cycle of a whole-degree sensor: the
  * integrator trims until it freezes at the holding duty and the P term
@@ -147,30 +148,60 @@ _Static_assert(offsetof(DeviceCbMirror, deviceState) == 0, "device_cb layout cha
 _Static_assert(offsetof(DeviceCbMirror, maxLdI) == 7, "device_cb layout changed");
 _Static_assert(offsetof(DeviceCbMirror, maxLdV) == 9, "device_cb layout changed");
 
-/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (8 bytes at
- * EEPROM_CFG_ADDR = 0). simavr has no avr->eeprom[] member in this version;
- * the block is accessed through AVR_IOCTL_EEPROM_GET/SET (avr_eeprom.h). */
+/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (14 bytes at
+ * EEPROM_CFG_ADDR = 0; v2 layout, task 29). simavr has no avr->eeprom[] member
+ * in this version; the block is accessed through AVR_IOCTL_EEPROM_GET/SET. */
 typedef struct {
 	uint8_t magic;
 	uint16_t maxLdI;
 	uint16_t maxLdV;
 	uint16_t ldThreshold;
+	uint16_t tecSetpoint;
+	uint16_t tecMaxDuty;
+	uint16_t tecMaxTemp;
 	uint8_t crc;
 } __attribute__((packed)) EepromCfgMirror;
 
-_Static_assert(sizeof(EepromCfgMirror) == 8, "EEPROM config layout changed");
+_Static_assert(sizeof(EepromCfgMirror) == 14, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, magic) == 0, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, maxLdI) == 1, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, maxLdV) == 3, "EEPROM config layout changed");
 _Static_assert(offsetof(EepromCfgMirror, ldThreshold) == 5, "EEPROM config layout changed");
-_Static_assert(offsetof(EepromCfgMirror, crc) == 7, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, tecSetpoint) == 7, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, tecMaxDuty) == 9, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, tecMaxTemp) == 11, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, crc) == 13, "EEPROM config layout changed");
+
+/* Mirror of the SRAM struct eeprom_cfg_data from include/eeprom_cfg.h. */
+typedef struct {
+	uint16_t maxLdI;
+	uint16_t maxLdV;
+	uint16_t ldThreshold;
+	uint16_t tecSetpoint;
+	uint16_t tecMaxDuty;
+	uint16_t tecMaxTemp;
+	uint8_t valid;
+} GcfgMirror;
+
+_Static_assert(offsetof(GcfgMirror, tecSetpoint) == 6, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, tecMaxDuty) == 8, "g_cfg layout changed");
+_Static_assert(offsetof(GcfgMirror, tecMaxTemp) == 10, "g_cfg layout changed");
 
 #define EEPROM_CFG_ADDR 0u
-#define EEPROM_CFG_MAGIC 0xA5u
+#define EEPROM_CFG_MAGIC 0xA6u
 #define FW_DEFAULT_MAX_LDI 300u
 #define FW_DEFAULT_MAX_LDV 2500u
 #define FW_LIMIT_MAX_LDI 1023u
 #define FW_LIMIT_MAX_LDV 3000u
+#define FW_DEFAULT_TEC_SETPOINT 25u
+#define FW_DEFAULT_TEC_DUTY 200u
+#define FW_DEFAULT_TEC_TEMP 45u
+#define FW_LIMIT_TEC_SETPOINT_MIN 5u
+#define FW_LIMIT_TEC_SETPOINT_MAX 60u
+#define FW_LIMIT_TEC_DUTY_MIN 1u
+#define FW_LIMIT_TEC_DUTY_MAX 255u
+#define FW_LIMIT_TEC_TEMP_MIN 30u
+#define FW_LIMIT_TEC_TEMP_MAX 80u
 
 typedef enum {
 	ENC_IDLE = 0,
@@ -199,6 +230,7 @@ static uint16_t g_deviceCbAddr;
 static uint16_t g_encoderValueAddr;
 static uint16_t g_uartOverflowAddr;
 static uint16_t g_pidTecAddr;
+static uint16_t g_cfgAddr;
 static uint32_t g_resetCount;
 
 /* UART transport (task 23): bytes received by the firmware arrive as IRQs on
@@ -218,6 +250,7 @@ typedef struct {
 	uint32_t samples;
 	uint32_t pb1High;
 	uint32_t pb2High;
+	uint32_t pb0High; /* dp = mode indicator (task 29) */
 } PinStats;
 
 static uint8_t g_pinSampleOn;
@@ -320,6 +353,41 @@ static uint16_t firmwareMaxLdV(void)
 	return readU16((uint16_t)(g_deviceCbAddr + offsetof(DeviceCbMirror, maxLdV)));
 }
 
+/* g_cfg fields (eeprom_cfg.c): the active, already clamped configuration. */
+static uint16_t firmwareCfgU16(size_t p_off)
+{
+	if (g_cfgAddr == 0)
+		return 0xFFFFu;
+	return readU16((uint16_t)(g_cfgAddr + p_off));
+}
+
+static uint16_t firmwareTecSetpoint(void)
+{
+	return firmwareCfgU16(offsetof(GcfgMirror, tecSetpoint));
+}
+
+static uint16_t firmwareTecMaxDuty(void)
+{
+	return firmwareCfgU16(offsetof(GcfgMirror, tecMaxDuty));
+}
+
+static uint16_t firmwareTecMaxTemp(void)
+{
+	return firmwareCfgU16(offsetof(GcfgMirror, tecMaxTemp));
+}
+
+static uint16_t firmwareSetLdI(void)
+{
+	if (g_deviceCbAddr == 0)
+		return 0xFFFFu;
+	return readU16((uint16_t)(g_deviceCbAddr + offsetof(DeviceCbMirror, setLdI)));
+}
+
+static bool dpLit(void)
+{
+	return (gp_avr->data[REG_PORTB] & 0x01u) != 0;
+}
+
 static uint16_t readOcr1a(void)
 {
 	return readU16(REG_OCR1AL);
@@ -383,6 +451,7 @@ static int avrStep(void)
 					      (gp_avr->data[REG_PINB] & ~ddr));
 
 		g_pinStats.samples += (uint32_t)elapsed;
+		if (pin & 0x01u) g_pinStats.pb0High += (uint32_t)elapsed; /* dp */
 		if (pin & 0x02u) g_pinStats.pb1High += (uint32_t)elapsed; /* OC1A */
 		if (pin & 0x04u) g_pinStats.pb2High += (uint32_t)elapsed; /* OC1B */
 	}
@@ -903,6 +972,13 @@ static bool initSim(const char *p_elfPath)
 		fprintf(stderr, "NOTE: pidTec symbol not found; the TEC integrator "
 			"assertions will be skipped\n");
 
+	/* SRAM copy of the EEPROM config; the mode-toggle/Eeprom-v2 scenarios
+	 * assert on the clamped active values (tecSetpoint etc.). */
+	g_cfgAddr = findDataSymbol("g_cfg");
+	if (g_cfgAddr == 0)
+		fprintf(stderr, "NOTE: g_cfg symbol not found; the mode-toggle and "
+			"EEPROM-v2 assertions will fail\n");
+
 	printf("simavr: %s @ %u Hz, firmware %s, deviceCb @0x%03x\n",
 	       gp_avr->mmcu, (unsigned)gp_avr->frequency, p_elfPath,
 	       (unsigned)g_deviceCbAddr);
@@ -1347,12 +1423,43 @@ static bool scenarioButtonSetmax(void)
 		goto fail;
 	}
 
-	/* In CONTROL_LD_CURRENT a long press is read and discarded by main.c. */
+	/* Task 29: in CONTROL a LONG press toggles LD <-> TEC; SHORT is still
+	 * ignored. Toggle to TEC and back, leaving the firmware in LD mode so
+	 * every following scenario sees the old behaviour. The LD loop must keep
+	 * regulating in TEC mode (the TEC loop is independent). */
 	framesBefore = g_displayFrames;
-	if (!buttonHold(1200000u, &why)) /* 600 ms -> LONG */
+	if (!buttonHold(80000u, &why)) /* 40 ms -> SHORT */
 		goto fail;
 	if (!runLoops(2, &why))
 		goto fail;
+	if (dpLit() || g_displayValue != setpoint) {
+		why = "short press changed the edit mode";
+		goto fail;
+	}
+	if (!buttonHold(1200000u, &why)) /* 600 ms -> LONG -> TEC */
+		goto fail;
+	if (!runLoops(2, &why))
+		goto fail;
+	if (!dpLit()) {
+		why = "LONG press did not switch to TEC (dp/PB0 low)";
+		goto fail;
+	}
+	if (g_displayValue != (int)firmwareTecSetpoint()) {
+		printf("  (display=%d tecSetpoint=%u)\n", g_displayValue,
+		       (unsigned)firmwareTecSetpoint());
+		why = "TEC mode does not show the temperature setpoint";
+		goto fail;
+	}
+	if (!waitDutyNear(expected, 3, 3, &why))
+		goto fail;
+	if (!buttonHold(1200000u, &why)) /* LONG -> back to LD */
+		goto fail;
+	if (!runLoops(2, &why))
+		goto fail;
+	if (dpLit()) {
+		why = "dp/PB0 stays lit after switching back to LD";
+		goto fail;
+	}
 	if (!waitDutyNear(expected, 3, 3, &why))
 		goto fail;
 	if (g_displayFrames == framesBefore) {
@@ -1365,7 +1472,7 @@ static bool scenarioButtonSetmax(void)
 	}
 
 	printf("  OV error wait + SET_MAX_VOLTAGE exited by button; "
-	       "CONTROL ignores long press\n");
+	       "CONTROL LONG toggles LD/TEC, SHORT ignored\n");
 	printf("PASS: scenario_button_setmax (voltage limit path)\n");
 	return true;
 
@@ -1626,7 +1733,7 @@ fail:
 
 /*
  * Task 27: laser-diode over-temperature interlock (Eot).
- * NTC1 = 50 C (>= TEC_MAX_TEMP_C = 45) must cut the PWM in CONTROL, render
+ * NTC1 = 50 C (>= g_cfg.tecMaxTemp default 45) must cut the PWM in CONTROL, render
  * "Eot", and stay latched until the button; 25 C is below the threshold and
  * must not trip (the default working point of every other scenario).
  */
@@ -2226,11 +2333,14 @@ static bool scenarioEepromDefaults(void)
 	printf("  zeroed EEPROM -> defaults %u mA / %u mV\n",
 	       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV());
 
-	/* 2. Valid record -> limits come from EEPROM. */
+	/* 2. Valid record -> limits come from EEPROM (TEC fields included, v2). */
 	memset(&cfg, 0, sizeof(cfg));
 	cfg.magic = EEPROM_CFG_MAGIC;
 	cfg.maxLdI = 400;
 	cfg.maxLdV = 2600;
+	cfg.tecSetpoint = 35;
+	cfg.tecMaxDuty = 150;
+	cfg.tecMaxTemp = 60;
 	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
 	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
 		why = "cannot write a valid EEPROM record";
@@ -2245,8 +2355,19 @@ static bool scenarioEepromDefaults(void)
 		why = "valid EEPROM record was not applied";
 		goto fail;
 	}
-	printf("  valid EEPROM -> %u mA / %u mV\n",
-	       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV());
+	if (firmwareTecSetpoint() != 35 || firmwareTecMaxDuty() != 150 ||
+	    firmwareTecMaxTemp() != 60) {
+		printf("  valid EEPROM -> TEC %u/%u/%u\n",
+		       (unsigned)firmwareTecSetpoint(),
+		       (unsigned)firmwareTecMaxDuty(),
+		       (unsigned)firmwareTecMaxTemp());
+		why = "valid EEPROM TEC fields were not applied";
+		goto fail;
+	}
+	printf("  valid EEPROM -> %u mA / %u mV, TEC %u C/%u/%u C\n",
+	       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV(),
+	       (unsigned)firmwareTecSetpoint(), (unsigned)firmwareTecMaxDuty(),
+	       (unsigned)firmwareTecMaxTemp());
 
 	/* 3. The firmware rewrites the record when it leaves SET_MAX_CURENT.
 	 * (The duty-cycle predicate is useless here: a 1 mA setpoint can
@@ -2284,15 +2405,21 @@ static bool scenarioEepromDefaults(void)
 		why = "cannot read back the EEPROM record";
 		goto fail;
 	}
-	if (!cfgIsValid(&saved) || saved.maxLdI != 400 || saved.maxLdV != 2600) {
-		printf("  saved: magic=0x%02x maxLdI=%u maxLdV=%u crc=0x%02x\n",
+	if (!cfgIsValid(&saved) || saved.maxLdI != 400 || saved.maxLdV != 2600 ||
+	    saved.tecSetpoint != 35 || saved.tecMaxDuty != 150 ||
+	    saved.tecMaxTemp != 60) {
+		printf("  saved: magic=0x%02x maxLdI=%u maxLdV=%u tec=%u/%u/%u crc=0x%02x\n",
 		       (unsigned)saved.magic, (unsigned)saved.maxLdI,
-		       (unsigned)saved.maxLdV, (unsigned)saved.crc);
+		       (unsigned)saved.maxLdV, (unsigned)saved.tecSetpoint,
+		       (unsigned)saved.tecMaxDuty, (unsigned)saved.tecMaxTemp,
+		       (unsigned)saved.crc);
 		why = "CfgSave did not persist a valid record";
 		goto fail;
 	}
-	printf("  CfgSave -> magic/CRC valid, %u mA / %u mV persisted\n",
-	       (unsigned)saved.maxLdI, (unsigned)saved.maxLdV);
+	printf("  CfgSave -> magic/CRC valid, %u mA / %u mV / TEC %u/%u/%u persisted\n",
+	       (unsigned)saved.maxLdI, (unsigned)saved.maxLdV,
+	       (unsigned)saved.tecSetpoint, (unsigned)saved.tecMaxDuty,
+	       (unsigned)saved.tecMaxTemp);
 
 	/* 4. CRC-valid but huge limits are clamped on load. */
 	cfg.maxLdI = 60000u;
@@ -2321,6 +2448,308 @@ static bool scenarioEepromDefaults(void)
 fail:
 	g_forceAdc0Mv = -1;
 	printf("FAIL: scenario_eeprom_defaults - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 29: EEPROM v2 (magic 0xA6, 14 bytes).
+ * Phase 1: zeroed EEPROM -> defaults incl. the TEC fields (25 C / 200 / 45 C).
+ * Phase 2: a valid record with TEC 30 C / 180 / 50 C is applied on reset and
+ *          the closed loop must now hold 30 C (the setpoint moved the
+ *          equilibrium by 5 C vs the previous default scenario).
+ * Phase 3: a CRC-valid but absurd TEC record is clamped (60/255/30).
+ * Phase 4: restore the default record for the following TEC scenarios.
+ */
+static bool scenarioEepromV2(void)
+{
+	const char *why = NULL;
+	uint8_t raw[sizeof(EepromCfgMirror)];
+	EepromCfgMirror cfg;
+
+	/* 1. Garbage -> all defaults. */
+	memset(raw, 0x00, sizeof(raw));
+	if (!eepromWrite(EEPROM_CFG_ADDR, raw, sizeof(raw))) {
+		why = "cannot access simavr EEPROM";
+		goto fail;
+	}
+	avr_reset(gp_avr);
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareMaxLdI() != FW_DEFAULT_MAX_LDI ||
+	    firmwareMaxLdV() != FW_DEFAULT_MAX_LDV ||
+	    firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT ||
+	    firmwareTecMaxDuty() != FW_DEFAULT_TEC_DUTY ||
+	    firmwareTecMaxTemp() != FW_DEFAULT_TEC_TEMP) {
+		printf("  garbage EEPROM -> %u/%u TEC %u/%u/%u\n",
+		       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV(),
+		       (unsigned)firmwareTecSetpoint(),
+		       (unsigned)firmwareTecMaxDuty(),
+		       (unsigned)firmwareTecMaxTemp());
+		why = "corrupt EEPROM did not fall back to the TEC defaults";
+		goto fail;
+	}
+	printf("  garbage EEPROM -> defaults %u mA/%u mV, TEC %u C/%u/%u C\n",
+	       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV(),
+	       (unsigned)firmwareTecSetpoint(), (unsigned)firmwareTecMaxDuty(),
+	       (unsigned)firmwareTecMaxTemp());
+
+	/* 2. Valid v2 record with TEC setpoint 30 C. */
+	memset(&cfg, 0, sizeof(cfg));
+	cfg.magic = EEPROM_CFG_MAGIC;
+	cfg.maxLdI = FW_DEFAULT_MAX_LDI;
+	cfg.maxLdV = FW_DEFAULT_MAX_LDV;
+	cfg.tecSetpoint = 30;
+	cfg.tecMaxDuty = 180;
+	cfg.tecMaxTemp = 50;
+	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
+	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
+		why = "cannot write the v2 record";
+		goto fail;
+	}
+	avr_reset(gp_avr);
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareTecSetpoint() != 30 || firmwareTecMaxDuty() != 180 ||
+	    firmwareTecMaxTemp() != 50) {
+		printf("  v2 EEPROM -> TEC %u/%u/%u\n",
+		       (unsigned)firmwareTecSetpoint(),
+		       (unsigned)firmwareTecMaxDuty(),
+		       (unsigned)firmwareTecMaxTemp());
+		why = "v2 TEC fields were not applied";
+		goto fail;
+	}
+
+	/* The plant starts 5 C above the new setpoint; the loop must cool to 30. */
+	tecModelStart(35.0, 35.0);
+	if (!encoderMoveTo(100, &why))
+		goto fail;
+	int inBandMs = 0;
+	int printedAt = -500;
+	for (int ms = 0; ms < 10000; ms += 20) {
+		if (!advanceCycles(40000u, &why)) /* 20 ms @ 2 MHz */
+			goto fail;
+		if (ms - printedAt >= 500) {
+			printf("  t=%4d ms T=%5.2f C tecDuty=%3u\n", ms,
+			       g_tecTempC, readOcr1b());
+			printedAt = ms;
+		}
+		if (g_tecTempC >= 29.0 && g_tecTempC <= 31.0)
+			inBandMs += 20;
+		else
+			inBandMs = 0;
+		if (inBandMs >= 1000)
+			break;
+	}
+	if (inBandMs < 1000) {
+		printf("  (last T=%.2f C, tecDuty=%u)\n", g_tecTempC,
+		       readOcr1b());
+		why = "TEC did not converge to the configured 30 C";
+		goto fail;
+	}
+	if (readOcr1b() > 180) {
+		why = "TEC duty exceeded the configured 180 clamp";
+		goto fail;
+	}
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware left CONTROL during the v2 TEC run";
+		goto fail;
+	}
+	tecModelStop();
+
+	/* 3. CRC-valid garbage is clamped per field. */
+	cfg.tecSetpoint = 99;
+	cfg.tecMaxDuty = 1000;
+	cfg.tecMaxTemp = 5;
+	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
+	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
+		why = "cannot write the clamped v2 record";
+		goto fail;
+	}
+	avr_reset(gp_avr);
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareTecSetpoint() != FW_LIMIT_TEC_SETPOINT_MAX ||
+	    firmwareTecMaxDuty() != FW_LIMIT_TEC_DUTY_MAX ||
+	    firmwareTecMaxTemp() != FW_LIMIT_TEC_TEMP_MIN) {
+		printf("  oversized v2 EEPROM -> TEC %u/%u/%u\n",
+		       (unsigned)firmwareTecSetpoint(),
+		       (unsigned)firmwareTecMaxDuty(),
+		       (unsigned)firmwareTecMaxTemp());
+		why = "oversized TEC fields were not clamped on load";
+		goto fail;
+	}
+	printf("  oversized v2 -> clamped TEC %u C/%u/%u C\n",
+	       (unsigned)firmwareTecSetpoint(), (unsigned)firmwareTecMaxDuty(),
+	       (unsigned)firmwareTecMaxTemp());
+
+	/* 4. Defaults back, for the TEC scenarios that follow. */
+	memset(&cfg, 0, sizeof(cfg));
+	cfg.magic = EEPROM_CFG_MAGIC;
+	cfg.maxLdI = FW_DEFAULT_MAX_LDI;
+	cfg.maxLdV = FW_DEFAULT_MAX_LDV;
+	cfg.tecSetpoint = FW_DEFAULT_TEC_SETPOINT;
+	cfg.tecMaxDuty = FW_DEFAULT_TEC_DUTY;
+	cfg.tecMaxTemp = FW_DEFAULT_TEC_TEMP;
+	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
+	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
+		why = "cannot restore the default record";
+		goto fail;
+	}
+	avr_reset(gp_avr);
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT) {
+		why = "default TEC record did not load";
+		goto fail;
+	}
+
+	printf("PASS: scenario_eeprom_v2\n");
+	return true;
+
+fail:
+	tecModelStop();
+	printf("FAIL: scenario_eeprom_v2 - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 29: edit-mode toggle. LONG in CONTROL switches LD <-> TEC, SHORT is
+ * ignored. In TEC mode the encoder edits g_cfg.tecSetpoint (1 click = 1 C,
+ * clamped 5..60), the display shows whole degrees and dp (PB0) is lit. The LD
+ * setpoint must not move while the temperature is edited; switching back
+ * restores the mA display and the encoder drives the current again.
+ */
+static bool scenarioModeToggle(void)
+{
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	PinStats pins;
+	int inBand;
+	int ldBefore = 0;
+
+	if (!encoderMoveTo(50, &why))
+		goto fail;
+	if (!waitDutyNear(expectedDuty(50), 3, 5, &why))
+		goto fail;
+	ldBefore = (int)firmwareSetLdI();
+	if (ldBefore != 50) {
+		printf("  (setLdI=%d)\n", ldBefore);
+		why = "LD setpoint did not reach 50 mA";
+		goto fail;
+	}
+	if (dpLit()) {
+		why = "dp/PB0 lit in LD mode";
+		goto fail;
+	}
+
+	/* SHORT in CONTROL: ignored. */
+	if (!buttonHold(80000u, &why)) /* 40 ms */
+		goto fail;
+	if (!runLoops(2, &why))
+		goto fail;
+	if (dpLit() || g_displayValue != 50) {
+		why = "SHORT press toggled the mode";
+		goto fail;
+	}
+
+	/* LONG -> TEC: display = 25 C, dp on. */
+	if (!buttonHold(1200000u, &why)) /* 600 ms */
+		goto fail;
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareTecSetpoint() != FW_DEFAULT_TEC_SETPOINT) {
+		why = "TEC mode did not start from the default setpoint 25 C";
+		goto fail;
+	}
+	if (g_displayValue != (int)firmwareTecSetpoint()) {
+		printf("  (display=%d)\n", g_displayValue);
+		why = "TEC mode display is not the temperature setpoint";
+		goto fail;
+	}
+	if (!dpLit()) {
+		why = "dp/PB0 is not lit in TEC mode";
+		goto fail;
+	}
+	if (!pinSampleWindow(200000u, &pins, &why)) /* 100 ms */
+		goto fail;
+	if (pins.samples == 0 ||
+	    (double)pins.pb0High / (double)pins.samples < 0.99) {
+		printf("  (PB0 high %lu/%lu)\n", (unsigned long)pins.pb0High,
+		       (unsigned long)pins.samples);
+		why = "PB0/dp is not continuously high in TEC mode";
+		goto fail;
+	}
+
+	/* Encoder edits the temperature: 25 -> 35 C. */
+	if (!encoderMoveTo(35, &why))
+		goto fail;
+	if (firmwareTecSetpoint() != 35) {
+		printf("  (tecSetpoint=%u)\n", (unsigned)firmwareTecSetpoint());
+		why = "encoder did not edit g_cfg.tecSetpoint";
+		goto fail;
+	}
+	if (g_displayValue != 35) {
+		why = "TEC display did not follow the temperature";
+		goto fail;
+	}
+	if ((int)firmwareSetLdI() != ldBefore) {
+		why = "LD setpoint changed while editing the TEC temperature";
+		goto fail;
+	}
+	/* The TEC ramp (2 C/s) fed by PID: after 1 s the target must be reached. */
+	inBand = 0;
+	for (int i = 0; i < 100; i++) {
+		if (!advanceCycles(20000u, &why)) /* 10 ms x 100 = 1 s */
+			goto fail;
+		if (readOcr1b() <= firmwareTecMaxDuty())
+			inBand++;
+	}
+	if (inBand != 100) {
+		why = "TEC duty exceeded the configured clamp";
+		goto fail;
+	}
+
+	/* LONG -> back to LD: display 50 mA, dp off, TEC setpoint kept. */
+	if (!buttonHold(1200000u, &why))
+		goto fail;
+	if (!runLoops(2, &why))
+		goto fail;
+	if (dpLit()) {
+		why = "dp/PB0 stays lit after switching back to LD";
+		goto fail;
+	}
+	if (g_displayValue != 50 || (int)firmwareSetLdI() != 50) {
+		printf("  (display=%d setLdI=%u)\n", g_displayValue,
+		       (unsigned)firmwareSetLdI());
+		why = "LD setpoint was not preserved across the mode toggle";
+		goto fail;
+	}
+	if (firmwareTecSetpoint() != 35) {
+		why = "TEC setpoint lost when leaving TEC mode";
+		goto fail;
+	}
+
+	/* Encoder drives the LD current again. */
+	if (!encoderMoveTo(60, &why))
+		goto fail;
+	if ((int)firmwareSetLdI() != 60) {
+		printf("  (setLdI=%u)\n", (unsigned)firmwareSetLdI());
+		why = "encoder does not control the LD current after the toggle";
+		goto fail;
+	}
+	if (!waitDutyNear(expectedDuty(60), 3, 8, &why))
+		goto fail;
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the mode toggle";
+		goto fail;
+	}
+
+	printf("  LD 50 mA -> LONG -> TEC 25->35 C (dp on) -> LONG -> LD 50->60 mA\n");
+	printf("PASS: scenario_mode_toggle\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_mode_toggle - %s\n", why ? why : "unknown");
 	return false;
 }
 
@@ -2585,8 +3014,10 @@ int main(int argc, char **argv)
 		scenarioUartTransport,
 		scenarioCliCommands,
 		scenarioEepromDefaults,
+		scenarioEepromV2,
 		scenarioTecConverges,
 		scenarioTecAntiReset,
+		scenarioModeToggle,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 

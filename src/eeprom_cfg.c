@@ -1,7 +1,8 @@
 /*
  * eeprom_cfg.c
  *
- * Persistent limits (maxLdI / maxLdV / ldThreshold) with an integrity check.
+ * Persistent configuration (maxLdI / maxLdV / ldThreshold and the TEC fields
+ * tecSetpoint / tecMaxDuty / tecMaxTemp) with an integrity check.
  * One packed record at EEPROM_CFG_ADDR; see eeprom_cfg.h for the byte layout.
  *
  * CRC is CRC-8/MAXIM (Dallas/Maxim): reflected polynomial 0x8C, init 0,
@@ -38,11 +39,24 @@ static void cfg_read_raw(EepromCfg *p_raw)
 		p[i] = eeprom_read_byte((const uint8_t *)(EEPROM_CFG_ADDR + i));
 }
 
+/* Per-unit load-time clamp: a stale record must not disable an interlock
+ * (0) and must not exceed the physical range. The defaults already sit
+ * inside these bands, so CfgLoad() can clamp uniformly. */
+static uint16_t cfg_clamp(uint16_t p_value, uint16_t p_min, uint16_t p_max)
+{
+	if (p_value < p_min) return p_min;
+	if (p_value > p_max) return p_max;
+	return p_value;
+}
+
 static void cfg_defaults(void)
 {
 	g_cfg.maxLdI = LD_MAX_CURRENT_MA;
 	g_cfg.maxLdV = LD_MAX_VOLTAGE_MV;
 	g_cfg.ldThreshold = 0;
+	g_cfg.tecSetpoint = TEC_DEFAULT_SETPOINT_C;
+	g_cfg.tecMaxDuty = TEC_DEFAULT_MAX_DUTY;
+	g_cfg.tecMaxTemp = TEC_DEFAULT_MAX_TEMP_C;
 	g_cfg.valid = 0;
 }
 
@@ -58,9 +72,16 @@ void CfgLoad(void)
 		return;
 	}
 
-	g_cfg.maxLdI = raw.maxLdI;
-	g_cfg.maxLdV = raw.maxLdV;
-	g_cfg.ldThreshold = raw.ldThreshold;
+	g_cfg.maxLdI = cfg_clamp(raw.maxLdI, 1u, LD_MAX_CURRENT_LIMIT_MA);
+	g_cfg.maxLdV = cfg_clamp(raw.maxLdV, 1u, LD_MAX_VOLTAGE_LIMIT_MV);
+	/* Threshold has no reported limit yet (reserved, 0..254 mA). */
+	g_cfg.ldThreshold = cfg_clamp(raw.ldThreshold, 0u, 254u);
+	g_cfg.tecSetpoint = cfg_clamp(raw.tecSetpoint, TEC_SETPOINT_LIMIT_MIN_C,
+				      TEC_SETPOINT_LIMIT_MAX_C);
+	g_cfg.tecMaxDuty = cfg_clamp(raw.tecMaxDuty, TEC_DUTY_LIMIT_MIN,
+				     TEC_DUTY_LIMIT_MAX);
+	g_cfg.tecMaxTemp = cfg_clamp(raw.tecMaxTemp, TEC_TEMP_LIMIT_MIN_C,
+				     TEC_TEMP_LIMIT_MAX_C);
 	g_cfg.valid = 1;
 }
 
@@ -73,6 +94,9 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV)
 	raw.maxLdI = maxLdI;
 	raw.maxLdV = maxLdV;
 	raw.ldThreshold = g_cfg.ldThreshold;
+	raw.tecSetpoint = g_cfg.tecSetpoint;
+	raw.tecMaxDuty = g_cfg.tecMaxDuty;
+	raw.tecMaxTemp = g_cfg.tecMaxTemp;
 	raw.crc = cfg_crc8(p, (uint8_t)offsetof(EepromCfg, crc));
 
 	for (uint8_t i = 0; i < sizeof(raw); i++)

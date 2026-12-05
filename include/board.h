@@ -32,11 +32,17 @@
 #define TEC_P_FACTOR 8
 #define TEC_I_FACTOR 2
 #define TEC_D_FACTOR 0
+/* TEC configuration defaults (EEPROM v2, task 29). The active values live in
+ * g_cfg; these are used only when the record is missing/corrupt. */
 /* Driver protection: the Peltier current is not measured, so the duty is
  * capped well below full scale. */
-#define TEC_MAX_DUTY 200
-/* Until EEPROM v2 / mode toggle (task 29) the TEC setpoint is a constant. */
+#define TEC_DEFAULT_MAX_DUTY 200
 #define TEC_DEFAULT_SETPOINT_C 25
+/* Load-time clamps for the TEC fields (garbage EEPROM must stay safe). */
+#define TEC_SETPOINT_LIMIT_MIN_C 5
+#define TEC_SETPOINT_LIMIT_MAX_C 60
+#define TEC_DUTY_LIMIT_MIN 1
+#define TEC_DUTY_LIMIT_MAX 255
 /* A 1 kHz PID on a 1 C-quantised, seconds-scale plant integrates far too
  * fast; the TEC loop is updated every 100th control tick (10 Hz). */
 #define TEC_PID_TICK_DIV 100u
@@ -50,6 +56,11 @@
  * 1 mA / 4 ms = 250 mA/s, i.e. the full 254 mA travel takes ~1.02 s. */
 #define LD_SETPOINT_RAMP_MA_PER_TICK 1u
 #define LD_SETPOINT_RAMP_TICK_DIV    4u
+/* TEC setpoint soft-start (task 29): 1 C every 500 control ticks = 2 C/s, so a
+ * full 5..60 C excursion takes ~27 s. Applied to rampedTecSetpoint; the encoder
+ * writes the target g_cfg.tecSetpoint directly. */
+#define TEC_SETPOINT_RAMP_C_PER_TICK 1
+#define TEC_SETPOINT_RAMP_TICK_DIV   500u
 //Macros definitions
 #define B(bit_no)         (1 << (bit_no))
 #define CB(reg, bit_no)   (reg) &= ~B(bit_no)
@@ -106,9 +117,11 @@
 #define NTC_CNT_PER_DEG 10
 #define TEC_C(cnt) ((int16_t)(((int32_t)(int16_t)(cnt) - (int32_t)NTC_CNT_AT_0C) / \
 			      (int32_t)NTC_CNT_PER_DEG))
-/* Over-temperature trip for the laser diode (NTC1 >= 45 C). EEPROM v2 moves
- * this into g_cfg (task 29); until then it is a board constant. */
-#define TEC_MAX_TEMP_C 45
+/* Over-temperature trip for the laser diode (NTC1 >= g_cfg.tecMaxTemp, default
+ * 45 C; EEPROM v2 / task 29). Clamped at load to 30..80 C. */
+#define TEC_DEFAULT_MAX_TEMP_C 45
+#define TEC_TEMP_LIMIT_MIN_C 30
+#define TEC_TEMP_LIMIT_MAX_C 80
 
 #define CONTROL_LD_CURRENT      10
 #define SET_MAX_CURENT          11
