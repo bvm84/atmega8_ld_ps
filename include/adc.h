@@ -16,5 +16,7 @@ typedef struct adc_cb {
 void adc_init(void);
 /* Non-blocking: returns 1 when a new 32-pass average batch is published. */
 uint8_t adc_poll(adc_cb *out);
+/* Task 46: batch published and not yet consumed (sleep work_pending peek). */
+uint8_t adc_pending(void);
 
 #endif

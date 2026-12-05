@@ -1062,6 +1062,18 @@ static bool firmwareStartupReady(const void *p_ctx)
 	return g_adcTriggers >= 1;
 }
 
+/* Task 46 sleep instrumentation (see initSim): called by simavr exactly when
+ * the core executes SLEEP and stays asleep until the next interrupt. Returning
+ * immediately keeps the simulation at full speed. */
+static uint32_t g_sleepEntries;
+
+static void sleepNotify(avr_t *p_avr, avr_cycle_count_t p_howLong)
+{
+	(void)p_avr;
+	(void)p_howLong;
+	g_sleepEntries++;
+}
+
 static bool initSim(const char *p_elfPath)
 {
 	memset(&g_firmware, 0, sizeof(g_firmware));
@@ -1081,6 +1093,15 @@ static bool initSim(const char *p_elfPath)
 		fprintf(stderr, "FAIL: avr_init() failed\n");
 		return false;
 	}
+
+	/* Task 46: the firmware now executes SLEEP. simavr would otherwise use
+	 * avr_callback_sleep_raw(), i.e. it would block the harness in wall-clock
+	 * time for every simulated sleep (the scenarios cover seconds of MCU
+	 * time). Count the entries instead: cycles still advance through the
+	 * cycle timers, so sleep is modelled at full speed and the scenario can
+	 * prove the core really entered it (gp_avr->state flips back to running
+	 * inside the same avr_run() call when the interrupt is serviced). */
+	gp_avr->sleep = sleepNotify;
 
 	/* Keep an ELF-provided frequency; otherwise run at the board's 2 MHz. */
 	gp_avr->frequency = g_firmware.frequency ? g_firmware.frequency : DEFAULT_FREQ_HZ;
@@ -5288,6 +5309,144 @@ fail:
 	return false;
 }
 
+/*
+ * Task 46: event-driven main loop (ADC Noise Reduction sleep).
+ *
+ * Motivation is noise, not current: the MCU is <0.1 % of the system, but its
+ * instruction fetch/multiplex noise must be absent while the precision shunt
+ * ADC converts. The scenarios prove the sleep does not cost functionality:
+ *  (a) the core really enters SLEEP between events (simavr sleep hook);
+ *  (b) st_millis keeps counting at ~1 kHz (Timer0 ISR wakes the core);
+ *  (c) the P loop still settles on a new setpoint (ADC/Timer0 wakeups);
+ *  (d) the encoder still publishes exact detents although it is sampled only
+ *      on the 1 kHz tick (~1 ms, same as before; agree N=2 stays valid);
+ *  (e) CLI `R` is served after an RX wakeup (ring/ISR are not stalled);
+ *  (f) no reset and WDRF=0 (the WDT is fed on every wakeup).
+ */
+static bool scenarioSleep(void)
+{
+	const int setpoint = 40;
+	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
+	const uint32_t sleepsBefore = g_sleepEntries;
+	const char *why = NULL;
+	char text[UART_TX_CAPTURE_MAX + 1];
+	int setI = 0, curI = 0, curV = 0, duty = 0, state = 0;
+	int maxI = 0, maxV = 0, thr = 0;
+
+	/* (a)+(b) The superloop must actually execute SLEEP, and Timer0 must
+	 * still tick ~1 kHz while the core sleeps. In simavr the cycle timers
+	 * keep running during cpu_Sleeping, so 1 s of simulated time advances
+	 * st_timer0_millis by ~1000 (allow the wakeup granularity). */
+	if (!advanceMs(100, &why))
+		goto fail;
+	if (g_sleepEntries == sleepsBefore) {
+		why = "main loop never entered sleep";
+		goto fail;
+	}
+	{
+		const uint32_t msBefore = readMillisCounter();
+
+		if (!advanceMs(1000, &why))
+			goto fail;
+		const uint32_t delta = readMillisCounter() - msBefore;
+
+		if (delta < 950u || delta > 1050u) {
+			printf("  (st_millis delta=%lu for 1000 ms)\n",
+			       (unsigned long)delta);
+			why = "st_millis is not ticking at ~1 kHz under sleep";
+			goto fail;
+		}
+	}
+
+	/* (c) Control loop alive: setpoint via CLI. The encoder position is not
+	 * aligned to the setpoint after the previous scenario's S100, so a
+	 * relative move cannot use encoderMoveTo() here. */
+	if (!uartCliCommand("S40", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "S40 was not acknowledged under sleep";
+		goto fail;
+	}
+	if (!waitDutyNear(expected, 3, 5, &why))
+		goto fail;
+
+	/* (d) Encoder under sleep: one exact detent each way (8 ms per detent at
+	 * 2 ms per phase). setLdI is read through its ELF symbol; one detent is
+	 * g_cfg.encStepMa = 1 mA (scenario_enc_step restored E1). */
+	{
+		const int base = (int)firmwareSetLdI();
+
+		if (base != setpoint) {
+			printf("  (setLdI=%d after S40)\n", base);
+			why = "S40 did not set the 40 mA target";
+			goto fail;
+		}
+		if (!encoderDetent(+1, 2, &why))
+			goto fail;
+		if (!advanceMs(8, &why)) /* 1 ms tick applies it + ramp */
+			goto fail;
+		if ((int)firmwareSetLdI() != base + 1) {
+			printf("  (forward: setLdI=%u)\n",
+			       (unsigned)firmwareSetLdI());
+			why = "a forward detent was lost while the core slept";
+			goto fail;
+		}
+		if (!encoderDetent(-1, 2, &why))
+			goto fail;
+		if (!advanceMs(8, &why))
+			goto fail;
+		if ((int)firmwareSetLdI() != base) {
+			printf("  (reverse: setLdI=%u)\n",
+			       (unsigned)firmwareSetLdI());
+			why = "a reverse detent was lost while the core slept";
+			goto fail;
+		}
+	}
+
+	/* (e) RX wakeup + CLI: `R` must answer with the running loop state. */
+	{
+		const uint32_t framesBefore = g_fullDisplayFrames;
+
+		if (!uartCliCommand("R", text, sizeof(text), &why))
+			goto fail;
+		if (g_fullDisplayFrames == framesBefore) {
+			why = "7-segment display stopped under sleep";
+			goto fail;
+		}
+	}
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr)) {
+		printf("  (report=\"%s\")\n", text);
+		why = "R did not answer after an RX wakeup";
+		goto fail;
+	}
+	if (state != FW_STATE_CONTROL_LD_CURRENT || abs(setI - setpoint) > 1 ||
+	    abs(duty - expected) > 5) {
+		printf("  (state=%d I=%d D=%d expected ~%d)\n", state, setI, duty,
+		       expected);
+		why = "R shows the control loop off its setpoint under sleep";
+		goto fail;
+	}
+
+	/* (f) Watchdog hygiene: no reset, WDRF clear. */
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset during event-driven sleep";
+		goto fail;
+	}
+	if (hasWdtReset()) {
+		why = "MCUCSR.WDRF set after sleeping";
+		goto fail;
+	}
+
+	printf("PASS: scenario_sleep (cpu_Sleeping reached, st_millis ~1 kHz, "
+	       "encoder exact, R answered, WDRF=0)\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_sleep - %s\n", why ? why : "unknown");
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	const char *elfPath = argc > 1 ? argv[1] : DEFAULT_ELF;
@@ -5325,6 +5484,7 @@ int main(int argc, char **argv)
 		scenarioFanEngages,
 		scenarioFanCli,
 		scenarioEncStep,
+		scenarioSleep,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 

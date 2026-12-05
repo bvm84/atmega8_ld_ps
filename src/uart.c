@@ -43,6 +43,13 @@ static uint8_t uart_pop(uint8_t *p_byte) {
 	return 1;
 }
 
+/* Task 46: any bytes left in the ring (newline included) mean the main loop
+ * still owes UartPollLine()/CliPoll() a pass. head is ISR-owned, tail is
+ * main-owned; both are 8-bit, read under the caller's cli(). */
+uint8_t UartRxPending(void) {
+	return (uint8_t)(uartHead != uartTail);
+}
+
 uint8_t UartPollLine(void) {
 	uint8_t c;
 

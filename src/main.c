@@ -2,6 +2,8 @@
 #include "eeprom_cfg.h"
 #include "uart.h"
 #include "cli.h"
+#include <avr/sleep.h>
+#include <avr/interrupt.h>
 extern uint8_t SCR_D[SCR_SIZE];
 static struct PID_DATA pidData; //структура ПИД
 static struct PID_DATA pidTec;  //ПИД петли TEC (пельтье), свои коэффициенты
@@ -61,6 +63,11 @@ int16_t tecTempC;
 /* До первого усреднённого пакета АЦП adcTecTemp == 0: это не отказ датчика,
  * просто ещё нет измерения, поэтому Etn разрешён только после первого пакета. */
 static uint8_t tecSampleSeen;
+/* Последний усреднённый пакет АЦП: NTC1 обновляется только при приходе
+ * пакета (adc_poll), поэтому и температура/годность считаются там же, а не
+ * каждый 1 мс тик на неизменных counts (иначе 32-битное деление TEC_C
+ * сжигало ~25 % тактов и не оставляло окна для сна, задача 46). */
+static uint8_t ntcOkLast;
 /* Петля TEC: счётчик прореживания (PID на 10 Гц) и признак исправного NTC1
  * на прошлом тике — фронт 0->1 сбрасывает интегратор (анти-windup). */
 static uint8_t tecPidDiv;
@@ -68,6 +75,19 @@ static uint8_t tecSensorOk;
 /* Вентилятор (задача 41): прореживание PID до 10 Гц. */
 static uint8_t fanPidDiv;
 
+/* Task 46: is there work a sleeping CPU would otherwise postpone? Checked
+ * under cli() right before sleep_cpu(), so an event raised between the
+ * polling pass above and the sleep instruction is not lost. All three flags
+ * are 8-bit (atomic reads on AVR); the tick peek does not clear the flag.
+ * No ADC/UART accessors existed before: adcReady and the UART ring are
+ * file-static, so the flags are exported through tiny peeks.
+ * NOTE on the motivation: this is NOT about consumption (the MCU is <0.1 %
+ * of the system). Sleep stops the CPU so the main loop's digital noise
+ * (instruction fetch, LED multiplex is in the ISR) is absent while the
+ * precision shunt ADC converts. */
+static uint8_t work_pending(void) {
+	return (uint8_t)(st_tick_pending() || adc_pending() || UartRxPending());
+}
 /* Editor/EEPROM clamp: never 0 (a 0 limit would trip forever) and never
  * above the physical range (a stale huge value must not disable the
  * interlock). */
@@ -372,6 +392,12 @@ int main(void)
 	TIMSK |= _BV(TOIE0);
 
 	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
+	/* Task 46: SM = 01 (ADC Noise Reduction) on ATmega8. The ADC chain is
+	 * continuous (the ADC ISR re-arms ADSC), so a conversion is always in
+	 * flight: sleep_cpu() is guaranteed to end on the next conversion
+	 * complete (plus Timer0 1 kHz and RX, whichever comes first). The ADC
+	 * noise canceler is active exactly while the core sleeps. */
+	set_sleep_mode(SLEEP_MODE_ADC);
 	PidApply(); //коэффициенты из g_cfg (EEPROM v3), board.h — только дефолты
 	/* Вентилятор: коэффициенты фиксированы (board.h, tuning TBD), в EEPROM
 	 * только уставка и полка. */
@@ -384,17 +410,31 @@ int main(void)
 	stateEnteredMs = st_millis();
 	shownValid = 0;
 
-	/* Суперцикл без блокировок: опрос кнопки/энкодера, забор готового
-	 * усреднения АЦП, и по тику 1 кГц — управление/интерлоки/состояния. */
+	/* Суперцикл без блокировок: забор готового усреднения АЦП, UART, и по
+	 * тику 1 кГц — управление/интерлоки/состояния.
+	 * Задача 46: между событиями ядро спит (ADC Noise Reduction) —
+	 * ADC-ISR/Timer0/RX будят его.
+	 * Энкодер и кнопка опрашиваются ровно раз в тик Timer0 (~1 мс), как
+	 * старый суперцикл: agree-фильтр N=2 (src/EncPoll.c) рассчитан на
+	 * такой период. Сэмпл на каждом пробуждении (несколько кГц) был бы
+	 * вреден: он режет глитчи короче двух периодов, и механический
+	 * дребезг 1-5 мс проходил бы в декодер. Сэмпл стоит в КОНЦЕ тика, а
+	 * не сразу за ISR: момент выборки не привязан жёстко к фазе Timer0,
+	 * поэтому дребезг контактов не может годами алиаситься в одну и ту же
+	 * фазу 1 мс-сэмплера (иначе пара разных 0.15 мс всплесков читалась
+	 * как устойчивый уровень). */
 	while(1)
 	{
-		const uint8_t btn = encoder_button();
-		if (btn != BUTTON_NO_PRESS) btnEvent = btn; /* не терять событие между тиками */
-		encValue = encoder_scan();
-
 		if (adc_poll(&adcCurrentValues)) {
 			deviceCb.currentLdI = LD_MA(adcCurrentValues.adcLdI);
 			deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
+			/* NTC1 -> градусы: только когда пришёл новый пакет (значение
+			 * adcTecTemp между пакетами не меняется). ntcOk — сырые counts
+			 * внутри исправного диапазона термистора. */
+			const uint16_t ntcCounts = adcCurrentValues.adcTecTemp;
+			ntcOkLast = (uint8_t)((ntcCounts >= NTC_CNT_MIN &&
+					       ntcCounts <= NTC_CNT_MAX) ? 1u : 0u);
+			tecTempC = TEC_C(ntcCounts);
 			tecSampleSeen = 1; /* первый усреднённый пакет NTC получен */
 		}
 
@@ -402,6 +442,20 @@ int main(void)
 		if (UartPollLine()) CliPoll();
 
 		if (!st_tick()) {
+			/* Anti-race (avr-libc pattern): decision and sleep are atomic.
+			 * An event that arrives after the pass above re-checks under
+			 * cli() and aborts the sleep instead of waiting 1 ms for it. */
+			cli();
+			if (!work_pending()) {
+				sleep_enable();
+				sei();
+				sleep_cpu();
+				sleep_disable();
+			} else {
+				sei();
+			}
+			/* Fed on every wakeup (the ADC ISR wakes the core on every
+			 * conversion): WDT 2 s has an enormous margin. */
 			wdt_reset();
 			continue;
 		}
@@ -409,11 +463,9 @@ int main(void)
 		const uint8_t event = btnEvent;
 		btnEvent = BUTTON_NO_PRESS;
 
-		/* NTC1 -> градусы в каждом контроль-цикле (целочисленно). ntcOk —
-		 * сырые counts внутри исправного диапазона термистора. */
-		const uint16_t ntcCounts = adcCurrentValues.adcTecTemp;
-		const uint8_t ntcOk = (ntcCounts >= NTC_CNT_MIN && ntcCounts <= NTC_CNT_MAX) ? 1u : 0u;
-		tecTempC = TEC_C(ntcCounts);
+		/* NTC1 -> градусы обновлены в ветке adc_poll (см. выше); здесь
+		 * используется последнее измерение. */
+		const uint8_t ntcOk = ntcOkLast;
 
 		switch (deviceCb.deviceState) {
 			case CONTROL_LD_CURRENT: {
@@ -569,6 +621,16 @@ int main(void)
 		ramp_tec_setpoint();
 		tec_control(ntcOk);
 		fan_control(ntcOk);
+		/* 1 kHz control tick: sample the knob/button once per tick at the
+		 * same ~1 ms cadence as the old superloop (see the loop comment).
+		 * At the end of the body the sample instant is not locked to the
+		 * Timer0 ISR; the switch above uses the values from the previous
+		 * tick (a 1 ms latency no input path can notice). */
+		{
+			const uint8_t btn = encoder_button();
+			if (btn != BUTTON_NO_PRESS) btnEvent = btn;
+			encValue = encoder_scan();
+		}
 		wdt_reset(); //переодически сбрасываем собаку чтобы не улетететь в ресет
 	}
 }

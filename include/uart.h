@@ -21,6 +21,8 @@ void UartSendP(const char *p_str);
 void UartSendBuf(const uint8_t *p_buf, uint8_t p_len);
 /* Вызывать только из главного цикла: 1 = строка готова (UartLine()/UartLineOverflow()). */
 uint8_t UartPollLine(void);
+/* Task 46: незавершённые/новые RX-байты в кольце (гейт сна). */
+uint8_t UartRxPending(void);
 const char *UartLine(void);
 /* 1 = последняя строка была длиннее UART_LINE_MAX (CLI ответит ER, задача 24). */
 uint8_t UartLineOverflow(void);

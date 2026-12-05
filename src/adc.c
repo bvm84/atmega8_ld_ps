@@ -21,9 +21,10 @@ static volatile uint8_t adcReady;   /* 32-pass average batch published */
 void adc_init(void) {
 	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), ADC0
 	ADCSRA = 0b10001111; //ADEN, прерывание от АЦП, делитель 128
-	/* MCUCR.SE (ADC noise canceler) намеренно не взводится: он работает
-	 * только в ADC Noise Reduction sleep, а прошивка sleep не использует —
-	 * выигрыша по шуму нет, только мёртвый бит (HARDWARE.md, ADC). */
+	/* Задача 46: ADC Noise Canceler включается самим входом в ADC Noise
+	 * Reduction sleep (SM=01 + SE). MCUCR.SE здесь не взводится: его
+	 * ставит/снимает sleep_enable()/sleep_disable() вокруг sleep_cpu(),
+	 * иначе SE оставался бы взведён в активном режиме. */
 	AdcCounter = 0;
 	AdcPass = 0;
 	adcReady = 0;
@@ -32,7 +33,6 @@ void adc_init(void) {
 
 ISR(ADC_vect) {
 	const uint8_t ch = AdcCounter;
-
 	adcSums[ch] += ADCW; //читаем значение текущего канала
 	AdcCounter = (uint8_t)((ch + 1) & 0b11); //следующий канал, wrap 0..3
 	if (AdcCounter == 0) {
@@ -50,10 +50,15 @@ ISR(ADC_vect) {
 	ADCSRA |= (_BV(ADSC)); //перезапуск преобразования
 }
 
+/* Task 46: sleep gate peek. Set only in the ADC ISR, single byte -> atomic;
+ * no clear, adc_poll() stays the only consumer. */
+uint8_t adc_pending(void) {
+	return adcReady;
+}
+
 uint8_t adc_poll(adc_cb *out) {
 	uint32_t sums[N_CHANNELS];
 	uint8_t ready;
-
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
 	{
 		ready = adcReady;

@@ -50,3 +50,8 @@ uint8_t st_tick(void) {
 	}
 	return tick;
 }
+/* Task 46: peek without clearing, called with interrupts already disabled by
+ * the sleep anti-race block (src/main.c). */
+uint8_t st_tick_pending(void) {
+	return st_controlTick;
+}
