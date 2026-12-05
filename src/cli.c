@@ -48,7 +48,7 @@ extern void PidApply(void);
  * и чисел, поэтому отдельных строк там нет. */
 /** @cond CLI_PROGMEM_STRINGS */
 /* Строка справки (команда ?), ответ на V, OK и ER — данные, не API. */
-static const char CLI_HELP[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n";
+static const char CLI_HELP[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:Z:?\n";
 static const char CLI_VER[] PROGMEM = "v" FW_VERSION "\n";
 static const char CLI_OK[] PROGMEM = "OK\n";
 static const char CLI_ERR[] PROGMEM = "ER\n";
@@ -182,6 +182,34 @@ static void CliReport(void) {
 }
 
 /**
+ * @brief Отчёт boot-калибровки нуля АЦП по команде Z
+ *
+ * Формат: `Z<zeroI> <zeroV> P<p2pI> <p2pV>[ !]\n` — знаковые offset
+ * ADC0/ADC1 в counts, peak-to-peak калибровочной фазы и флаг `!`, если
+ * |offset| вышел за ADC_ZERO_LIMIT (ноль принудительно 0). NTC1 в
+ * калибровке не участвует. Отчёт собирается в общем буфере g_cliOut и не
+ * попадает в R.
+ */
+static void CliZeroReport(void) {
+	g_cliLen = 0;
+	PutC('Z');
+	PutI16((int16_t)g_adcZero[0]);
+	PutC(' ');
+	PutI16((int16_t)g_adcZero[1]);
+	PutC(' ');
+	PutC('P');
+	PutU16(g_adcNoiseP2p[0]);
+	PutC(' ');
+	PutU16(g_adcNoiseP2p[1]);
+	if (g_adcZeroSuspicious) {
+		PutC(' ');
+		PutC('!');
+	}
+	PutC('\n');
+	UartSendBuf((const uint8_t *)g_cliOut, g_cliLen);
+}
+
+/**
  * @brief Проверить попадание значения в границы включительно
  * @param p_value проверяемое значение
  * @param p_min нижняя граница
@@ -226,6 +254,12 @@ void CliPoll(void) {
 		case 'R':
 			if (p_arg[0] == '\0') {
 				CliReport();
+				return;
+			}
+			break;
+		case 'Z':
+			if (p_arg[0] == '\0') {
+				CliZeroReport();
 				return;
 			}
 			break;

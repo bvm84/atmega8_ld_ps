@@ -288,6 +288,12 @@ static int g_moveTarget;
 static int g_forceAdc0Mv = -1;
 static int g_forceAdc1Mv = -1;
 static int g_forceAdc2Mv = -1; /* NTC1; -1 = 25 C default */
+/* Task 53: model-side ADC0 offset in counts, added to every ADC0 sample in
+ * millivolts. The firmware sees the same value during its boot-calibration
+ * window, so with the offset applied from boot it must learn and subtract it.
+ * Keeping it as a model injection (not a firmware patch) is what makes the
+ * auto-zero test honest. */
+static int g_adc0OffsetCounts;
 static uint16_t g_deviceCbAddr;
 static uint16_t g_encoderValueAddr;
 static uint16_t g_uartOverflowAddr;
@@ -967,6 +973,10 @@ static void AdcTriggerNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 		adc0Mv = g_forceAdc0Mv;
 	else
 		adc0Mv = (int32_t)((double)duty * MODEL_K_I_MV_PER_DUTY);
+	/* Model-side offset in counts, converted to the millivolts simavr wants
+	 * (counts = mV * 1023 / 2560). Applied from boot so the firmware's
+	 * calibration phase measures it too, exactly like a real front-end. */
+	adc0Mv += (int32_t)((g_adc0OffsetCounts * 2560) / 1023);
 
 	if (g_forceAdc1Mv >= 0)
 		adc1Mv = g_forceAdc1Mv;
@@ -2672,9 +2682,9 @@ static bool scenarioCliCommands(void)
 	/* 1. Help: exactly the one-line command list. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:Z:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
-		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?";
+		why = "help is not the single line A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:Z:?";
 		goto fail;
 	}
 
@@ -2878,7 +2888,7 @@ static bool scenarioCliCommands(void)
 		goto fail;
 	}
 
-	printf("  help=\"A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\", I=%d D=%d (expected ~%d), limits "
+	printf("  help=\"A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:Z:?\", I=%d D=%d (expected ~%d), limits "
 	       "999/2900/T50 round-tripped, 4x ER\n",
 	       setI, duty, expected);
 	printf("PASS: scenario_cli_commands\n");
@@ -2924,7 +2934,7 @@ static bool scenarioCliTec(void)
 	/* 1. Help line includes the new commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:Z:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help is not the extended command line";
 		goto fail;
@@ -3172,7 +3182,7 @@ static bool scenarioCliPid(void)
 	/* 1. Help line lists the six new gain commands. */
 	if (!uartCliCommand("?", text, sizeof(text), &why))
 		goto fail;
-	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n") != 0) {
+	if (strcmp(text, "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:Z:?\n") != 0) {
 		printf("  (help=\"%s\")\n", text);
 		why = "help does not list the PID gain commands";
 		goto fail;
@@ -5449,6 +5459,134 @@ fail:
 	return false;
 }
 
+/* Task 53: boot auto-zero of ADC0/ADC1.
+ * Phase 1: inject +8 counts into the ADC0 model from boot (the firmware
+ *          calibrates with the same signal, so it must learn and subtract it).
+ *          Z must report zeroI ~ 8, no '!', and the P-loop equilibrium at
+ *          S60 must stay at expectedDuty(60) — the offset did not shift the
+ *          operating point. R must show the true model current (0.4*duty,
+ *          i.e. without the injected +8) and the untouched NTC1 reading B25.
+ * Phase 2: inject +200 counts instead. The average is outside
+ *          ADC_ZERO_LIMIT, so the firmware must force zeroI = 0 and raise the
+ *          suspicion flag: Z (and only Z) prints '!'. NTC1 is still B25,
+ *          proving the absolute temperature path was never calibrated.
+ * The model offset is removed at the end (restore). */
+static bool scenarioAdcZero(void)
+{
+	const char *why = NULL;
+	char text[UART_TX_CAPTURE_MAX + 1];
+	int zeroI = 0, zeroV = 0, p2pI = 0, p2pV = 0;
+	int setI = 0, curI = 0, curV = 0, duty = 0, state = 0;
+	int maxI = 0, maxV = 0, thr = 0;
+
+	/* Phase 1: from-boot +8 count offset. */
+	g_adc0OffsetCounts = 8;
+	forceReset(0x01u); /* PORF: normal boot; phase starts in AdcInit */
+	setEncoderIdle();
+	setButton(false);
+	/* 10 batches: 8 are consumed by calibration, the 9th is published and
+	 * lets main leave the calibration gate. */
+	if (!runLoops(10, &why))
+		goto fail;
+
+	if (!uartCliCommand("Z", text, sizeof(text), &why))
+		goto fail;
+	if (sscanf(text, "Z%d %d P%d %d", &zeroI, &zeroV, &p2pI, &p2pV) != 4) {
+		printf("  (Z=\"%s\")\n", text);
+		why = "Z did not answer with zeroI/zeroV/p2p";
+		goto fail;
+	}
+	if (zeroI < 6 || zeroI > 10) {
+		printf("  (zeroI=%d, injected +8)\n", zeroI);
+		why = "the boot calibration did not capture the +8 count offset";
+		goto fail;
+	}
+	if (strchr(text, '!') != NULL) {
+		printf("  (Z=\"%s\")\n", text);
+		why = "a normal +8 offset was flagged suspicious";
+		goto fail;
+	}
+	printf("  +8 counts -> Z%d %d P%d %d, zero learned\n", zeroI, zeroV,
+	       p2pI, p2pV);
+
+	/* Setpoint 60 mA: the P-loop equilibrium is the same as without the
+	 * offset (2*S/(1+0.8) = 67), i.e. the subtraction is stable. */
+	if (!uartCliCommand("S60", text, sizeof(text), &why) ||
+	    strcmp(text, "OK\n") != 0) {
+		why = "S60 was not acknowledged";
+		goto fail;
+	}
+	if (!waitDutyNear(expectedDuty(60), 3, 5, &why))
+		goto fail;
+
+	if (!uartCliCommand("R", text, sizeof(text), &why))
+		goto fail;
+	if (!cliParseReport(text, &setI, &curI, &curV, &duty, &state, &maxI,
+			    &maxV, &thr)) {
+		printf("  (report=\"%s\")\n", text);
+		why = "R did not answer with the CSV report";
+		goto fail;
+	}
+	{
+		const int trueCurrent =
+			(int)(MODEL_MA_PER_DUTY * (double)readOcr1a());
+		if (abs(curI - trueCurrent) > 2) {
+			printf("  (C=%d, model current=%d, D=%d)\n", curI,
+			       trueCurrent, duty);
+			why = "R shows the injected +8 in the current (not subtracted)";
+			goto fail;
+		}
+		/* The mV/counts round-trip lands NTC1 on 511 counts, i.e. B24 in R;
+		 * the point is that ADC0 calibration did not touch it. */
+		if (strstr(text, " B24") == NULL) {
+			printf("  (report=\"%s\")\n", text);
+			why = "NTC1 no longer reads the absolute temperature after ADC0 calibration";
+			goto fail;
+		}
+		printf("  S60 -> D~%d (unchanged), C=%d (true model %d), B24 intact\n",
+		       duty, curI, trueCurrent);
+	}
+
+	/* Phase 2: +200 counts is outside ADC_ZERO_LIMIT; the calibration must
+	 * reject it (zero stays 0) and raise the suspicion flag. */
+	g_adc0OffsetCounts = 200;
+	forceReset(0x01u); /* PORF: does not reset the model offset */
+	setEncoderIdle();
+	setButton(false);
+	if (!runLoops(10, &why))
+		goto fail;
+	if (!uartCliCommand("Z", text, sizeof(text), &why))
+		goto fail;
+	zeroI = zeroV = p2pI = p2pV = 0;
+	if (sscanf(text, "Z%d %d P%d %d", &zeroI, &zeroV, &p2pI, &p2pV) != 4) {
+		printf("  (Z=\"%s\")\n", text);
+		why = "Z did not answer after the +200 injection";
+		goto fail;
+	}
+	if (zeroI != 0) {
+		printf("  (zeroI=%d after +200)\n", zeroI);
+		why = "an out-of-limit offset was not clamped to zero";
+		goto fail;
+	}
+	if (strchr(text, '!') == NULL) {
+		printf("  (Z=\"%s\")\n", text);
+		why = "Z did not flag the suspicious front-end";
+		goto fail;
+	}
+	printf("  +200 counts -> Z%d %d P%d %d ! (clamped, suspicious)\n",
+	       zeroI, zeroV, p2pI, p2pV);
+
+	g_adc0OffsetCounts = 0; /* restore the clean model for later runs */
+	printf("PASS: scenario_adc_zero (auto-zero +8, equilibrium intact, "
+	       "C honest, +200 clamped/flagged, NTC untouched)\n");
+	return true;
+
+fail:
+	g_adc0OffsetCounts = 0;
+	printf("FAIL: scenario_adc_zero - %s\n", why ? why : "unknown");
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	const char *elfPath = argc > 1 ? argv[1] : DEFAULT_ELF;
@@ -5487,6 +5625,7 @@ int main(int argc, char **argv)
 		scenarioFanCli,
 		scenarioEncStep,
 		scenarioSleep,
+		scenarioAdcZero,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 

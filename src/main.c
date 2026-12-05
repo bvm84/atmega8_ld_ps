@@ -508,7 +508,7 @@ int main(void) {
 	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A ШИМ ЛД (COM1A1) только при нормальной загрузке; WGM10=1, 8 бит. COM1B1 включается только внутри TecPwm при duty>0 */
 	TCCR1B = 0b00001001; //такт от CLK=8 МГц, WGM12=1
 	OCR1AH = 0;
-	OCR1AL = abnormalBoot ? 0 : 127; /* авария: ЛД выключен до кнопки */
+	OCR1AL = 0; /* ЛД выключен на старте: boot-калибровке нуля нужен ток 0 */
 	OCR1BH = 0;
 	OCR1BL = 0; /* TEC выкл: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
 	TCNT1 = 0;
@@ -629,6 +629,20 @@ int main(void) {
 					g_cfg.tecSetpoint = (uint16_t)t;
 					g_tecLastEnc = encValue;
 					g_encValueApplied = encValue;
+				}
+				/* Boot-калибровка нуля АЦП (ADC0/ADC1): пока ISR не
+				 * закончил фазу, ШИМ ЛД держится в нуле — ток
+				 * физически 0, и среднее измерение даёт честный
+				 * offset тракта. Уставка и дисплей уже работают,
+				 * рампа стартует с 0 после завершения фазы. */
+				if (!g_adcZeroValid) {
+					PwmOutput(0);
+					const uint16_t active =
+						g_editMode ? g_cfg.tecSetpoint
+							   : g_deviceCb.setLdI;
+					if (!g_shownValid || g_shownValue != active)
+						DisplayOut(active);
+					break;
 				}
 				RampSetpoint(); // софт-старт: g_rampedSetLdI -> setLdI
 				/* Защиты в мА / мВ (LD_MA / LD_MV).
