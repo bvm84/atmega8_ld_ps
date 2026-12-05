@@ -39,6 +39,7 @@
 #include "avr_adc.h"
 #include "avr_eeprom.h"
 #include "avr_ioport.h"
+#include "avr_uart.h"
 
 /* Segment masks are taken from the firmware header (single source of truth). */
 #define _BV(v) (1 << (v))
@@ -54,6 +55,10 @@ enum {
 	REG_OCR1AL = 0x4A,
 	REG_OCR1AH = 0x4B,
 	REG_MCUSR = 0x54,
+	REG_UART_UBRRL = 0x29,
+	REG_UART_UCSRB = 0x2A,
+	REG_UART_UCSRA = 0x2B,
+	REG_UART_UCSRC = 0x40,
 	RAM_START = 0x60,
 };
 
@@ -146,7 +151,17 @@ static int g_forceAdc0Mv = -1;
 static int g_forceAdc1Mv = -1;
 static uint16_t g_deviceCbAddr;
 static uint16_t g_encoderValueAddr;
+static uint16_t g_uartOverflowAddr;
 static uint32_t g_resetCount;
+
+/* UART transport (task 23): bytes received by the firmware arrive as IRQs on
+ * the UART IRQ set; TX bytes written by the firmware are collected here. */
+static avr_irq_t *gp_uartInputIrq;
+static avr_irq_t *gp_uartOutputIrq;
+#define UART_TX_CAPTURE_MAX 64u
+static uint8_t g_uartTx[UART_TX_CAPTURE_MAX];
+static uint32_t g_uartTxCount;
+
 
 /* device_cb.deviceState values (include/board.h; not includable from host). */
 #define FW_STATE_CONTROL_LD_CURRENT 10
@@ -159,6 +174,27 @@ static uint32_t g_resetCount;
 static uint16_t readU16(uint16_t p_addr)
 {
 	return (uint16_t)(gp_avr->data[p_addr] | ((uint16_t)gp_avr->data[p_addr + 1] << 8));
+}
+
+/* Feed one byte into the firmware USART: simavr's input FIFO is driven by
+ * raising UART_IRQ_INPUT; the RX pump then raises RXC at cycles_per_byte. */
+static void uartSendByte(uint8_t p_byte)
+{
+	avr_raise_irq(gp_uartInputIrq, p_byte);
+}
+
+static void uartSend(const char *p_str)
+{
+	while (*p_str)
+		uartSendByte((uint8_t)*p_str++);
+}
+
+/* Simulated terminal -> firmware line. \r is ignored by the firmware, \n ends
+ * the line, so CRLF is fine. */
+static void uartSendLine(const char *p_str)
+{
+	uartSend(p_str);
+	uartSendByte('\n');
 }
 
 /*
@@ -460,6 +496,17 @@ static void PortBNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 	decodeDisplayFromPorts((uint8_t)p_value); /* PB6=CA2, PB7=CA3 */
 }
 
+/* Firmware TX: every byte the firmware writes to UDR (TXEN on) is mirrored
+ * here. Task 23 only initialises the TX path, so the counter must stay 0. */
+static void UartOutputNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
+{
+	(void)p_irq;
+	(void)p_param;
+	if (g_uartTxCount < UART_TX_CAPTURE_MAX)
+		g_uartTx[g_uartTxCount] = (uint8_t)p_value;
+	g_uartTxCount++;
+}
+
 static void AdcTriggerNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 {
 	(void)p_irq;
@@ -588,15 +635,22 @@ static bool initSim(const char *p_elfPath)
 	gp_portBRegIrq = avr_io_getirq(gp_avr, AVR_IOCTL_IOPORT_GETIRQ('B'),
 				       IOPORT_IRQ_REG_PORT);
 
+	gp_uartInputIrq = avr_io_getirq(gp_avr, AVR_IOCTL_UART_GETIRQ('0'),
+					UART_IRQ_INPUT);
+	gp_uartOutputIrq = avr_io_getirq(gp_avr, AVR_IOCTL_UART_GETIRQ('0'),
+					 UART_IRQ_OUTPUT);
+
 	if (!gp_adcIrq[ADC_IRQ_OUT_TRIGGER] || !gp_adcIrq[ADC_IRQ_ADC0] ||
 	    !gp_adcIrq[ADC_IRQ_ADC1] || !gp_pinBIrq[3] || !gp_pinBIrq[4] ||
-	    !gp_pinBIrq[5] || !gp_portBRegIrq) {
+	    !gp_pinBIrq[5] || !gp_portBRegIrq || !gp_uartInputIrq ||
+	    !gp_uartOutputIrq) {
 		fprintf(stderr, "FAIL: required simavr IRQs are not available\n");
 		return false;
 	}
 
 	avr_irq_register_notify(gp_adcIrq[ADC_IRQ_OUT_TRIGGER], AdcTriggerNotify, NULL);
 	avr_irq_register_notify(gp_portBRegIrq, PortBNotify, NULL);
+	avr_irq_register_notify(gp_uartOutputIrq, UartOutputNotify, NULL);
 
 	/* Every write to PORTD (0x32), not only value changes: the multiplexed
 	 * frame must keep being decoded when adjacent digits look identical. */
@@ -630,6 +684,14 @@ static bool initSim(const char *p_elfPath)
 	if (g_encoderValueAddr == 0)
 		fprintf(stderr, "NOTE: EncoderValue symbol not found; the ramp "
 			"scenario will fail\n");
+
+	/* src/uart.c line-overflow latch (file-static). Observed after the main
+	 * loop has consumed a deliberately over-long line: direct proof that the
+	 * RXC ISR, the ring and UartPollLine() all work. */
+	g_uartOverflowAddr = findDataSymbol("uartLastOverflow");
+	if (g_uartOverflowAddr == 0)
+		fprintf(stderr, "NOTE: uartLastOverflow symbol not found; the UART "
+			"overflow assertion will be skipped\n");
 
 	printf("simavr: %s @ %u Hz, firmware %s, deviceCb @0x%03x\n",
 	       gp_avr->mmcu, (unsigned)gp_avr->frequency, p_elfPath,
@@ -1394,6 +1456,120 @@ fail:
 }
 
 /*
+ * Task 23: UART transport (no CLI yet, task 24 owns the command set).
+ * Checks the initialisation registers, then drives the real RX path through
+ * simavr's UART IRQ: bytes are delivered to the RX pump, the RXC interrupt
+ * stores them in the 32-byte ring and UartPollLine() assembles them in the
+ * main loop. Observable proof of the whole chain is the line-overflow latch
+ * (src/uart.c uartLastOverflow): 40 bytes without '\n' must set it, and the
+ * next short line must clear it. Traffic must not reset the MCU, stall the
+ * main loop/display or disturb the running control loop, and the TX path
+ * must stay silent (no CLI yet).
+ */
+static bool scenarioUartTransport(void)
+{
+	const int setpoint = 80;
+	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
+	const uint32_t loopsBefore = g_loopCounter;
+	uint32_t framesBefore;
+	const char *why = NULL;
+
+	if (!gp_uartInputIrq) {
+		why = "UART input IRQ is not available";
+		goto fail;
+	}
+	/* 9600 8N1 @ 2 MHz: UBRRL=12, UCSRC=URSEL|UCSZ1|UCSZ0 (0x86),
+	 * UCSRB=RXCIE|RXEN|TXEN (0x98). */
+	if (gp_avr->data[REG_UART_UBRRL] != 12u) {
+		why = "UBRRL is not 12 (9600 Bd @ 2 MHz)";
+		goto fail;
+	}
+	if (gp_avr->data[REG_UART_UCSRC] != 0x86u) {
+		why = "UCSRC is not 8N1 (URSEL|UCSZ1|UCSZ0)";
+		goto fail;
+	}
+	if (gp_avr->data[REG_UART_UCSRB] != 0x98u) {
+		why = "UCSRB is not RXCIE|RXEN|TXEN";
+		goto fail;
+	}
+
+	/* Known-good control loop: the UART must not disturb it. */
+	if (!encoderMoveTo(setpoint, &why))
+		goto fail;
+	if (!waitDutyNear(expected, 3, 5, &why))
+		goto fail;
+	framesBefore = g_displayFrames;
+
+	/* Short line: accepted, loop stays alive. */
+	uartSendLine("test");
+	if (!advanceCycles(200000u, &why)) /* ~100 ms simulated */
+		goto fail;
+
+	/* 40 junk bytes with no terminator: the 24-byte line buffer overflows and
+	 * the surplus is dropped until '\n'. Must not wedge the firmware. */
+	for (int i = 0; i < 40; i++)
+		uartSendByte('X');
+	uartSendByte('\n');
+	if (!advanceCycles(300000u, &why))
+		goto fail;
+	if (g_uartOverflowAddr != 0 && gp_avr->data[g_uartOverflowAddr] != 1u) {
+		why = "over-long line did not raise the overflow latch";
+		goto fail;
+	}
+
+	/* Next short line: parser resynchronised and cleared the latch. */
+	uartSendLine("AB");
+	if (!advanceCycles(200000u, &why))
+		goto fail;
+	if (g_uartOverflowAddr != 0 && gp_avr->data[g_uartOverflowAddr] != 0u) {
+		why = "overflow latch was not cleared by the next line";
+		goto fail;
+	}
+
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset during UART traffic";
+		goto fail;
+	}
+	if (hasWdtReset()) {
+		why = "MCUCSR.WDRF set after UART traffic";
+		goto fail;
+	}
+	if (g_loopCounter - loopsBefore < 5) {
+		why = "main loop stopped while receiving UART traffic";
+		goto fail;
+	}
+	if (g_displayFrames - framesBefore < 5) {
+		why = "7-segment display stopped after UART traffic";
+		goto fail;
+	}
+	if (abs((int)readOcr1a() - expected) > 3) {
+		why = "PWM stopped tracking the setpoint during UART traffic";
+		goto fail;
+	}
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware left CONTROL_LD_CURRENT during UART traffic";
+		goto fail;
+	}
+	if (g_uartTxCount != 0) {
+		why = "firmware transmitted unsolicited bytes (CLI is task 24)";
+		goto fail;
+	}
+
+	printf("  UBRRL=%u UCSRC=0x%02x UCSRB=0x%02x, overflow latch "
+	       "set/cleared, %u TX byte(s)\n",
+	       (unsigned)gp_avr->data[REG_UART_UBRRL],
+	       (unsigned)gp_avr->data[REG_UART_UCSRC],
+	       (unsigned)gp_avr->data[REG_UART_UCSRB], (unsigned)g_uartTxCount);
+	printf("PASS: scenario_uart_transport\n");
+	return true;
+
+fail:
+	printf("FAIL: scenario_uart_transport - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
  * Task 18: EEPROM configuration persistence.
  * Phase 1: zeroed EEPROM (unprogrammed .eep / garbage) must fail the magic
  *          check and boot with the board defaults 300 mA / 2500 mV.
@@ -1545,6 +1721,7 @@ int main(int argc, char **argv)
 		scenarioLdOpen,
 		scenarioOvervoltage,
 		scenarioWdrfClear,
+		scenarioUartTransport,
 		scenarioEepromDefaults,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));

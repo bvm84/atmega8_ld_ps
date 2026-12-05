@@ -1,5 +1,6 @@
 #include "board.h"
 #include "eeprom_cfg.h"
+#include "uart.h"
 extern uint8_t SCR_D[SCR_SIZE];
 static struct PID_DATA pidData; //структура ПИД
 static device_cb deviceCb = {
@@ -167,6 +168,7 @@ int main(void)
 
 	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
 	pid_Init(P_FACTOR, I_FACTOR, D_FACTOR, &pidData);
+	UartInit(); //9600 8N1, RX-прерывание; после остальных init
 	wdt_reset(); //сбрасываем собаку на всякий пожарный
 	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с
 	sei();
@@ -185,6 +187,11 @@ int main(void)
 		if (adc_poll(&adcCurrentValues)) {
 			deviceCb.currentLdI = LD_MA(adcCurrentValues.adcLdI);
 			deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
+		}
+
+		/* UART-транспорт вычитывается всегда (буфер не переполняется).
+		 * Диспетчер CLI — задача 24: UartLine() / UartLineOverflow(). */
+		if (UartPollLine()) {
 		}
 
 		if (!st_tick()) {
