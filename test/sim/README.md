@@ -4,11 +4,11 @@
 Установка WSL: elevated `wsl -install -d Ubuntu` + reboot. В Ubuntu: `apt install build-essential git`,
 `git clone https://github.com/buserror/simavr && cd simavr/simavr && make && sudo make install` → `libsimavr` в `/usr/local/lib`, headers в `/usr/local/include/simavr`.
 
-Харнесс моделирует нагрузку (ADC0/ADC1 от скважности OCR1A), виртуальный энкодер (PB3/PB4) и кнопку (PB5), дешифрует 7-сегментный индикатор. 20 сценариев (полный список — в Readme.md): установка тока, софт-старт, 150 мА, переток, WDT, правка лимита напряжения, обрыв ЛД, отказ NTC1, перегрев ЛД, перенапряжение, сброс WDRF/безопасная загрузка (E--, кнопка → re-ramp), UART, CLI, CLI TEC, дефолты EEPROM, EEPROM v2, схождение TEC, анти-windup TEC, toggle режима LD↔TEC; у каждого лимит циклов — зависание = FAIL.
+Харнесс моделирует нагрузку (ADC0/ADC1 от скважности OCR1A), виртуальный энкодер (PB3/PB4) и кнопку (PB5), дешифрует 7-сегментный индикатор. 24 сценария (полный список — в Readme.md): установка тока, направление/реверс энкодера, софт-старт, 150 мА, переток, WDT, правка лимита напряжения, обрыв ЛД, отказ NTC1, перегрев ЛД, перенапряжение, сброс WDRF/безопасная загрузка (E--, кнопка → re-ramp), UART, CLI, CLI TEC, CLI PID, дефолты EEPROM, EEPROM v3, схождение TEC, возмущение TEC, анти-windup TEC, toggle режима LD↔TEC, переполнение `st_millis`; у каждого лимит циклов — зависание = FAIL.
 
 Начиная с задачи 16 прошивка стартует с физическими дефолтами (`maxLdI=300` мА, `maxLdV=2500` мВ) и измерениями в мА/мВ (`LD_MA`/`LD_MV`), поэтому стартового трипа нет и SRAM-фикстур больше не применяется: харнесс только читает `deviceCb.deviceState`. Ресеты MCU детектируются по `avr->cycle` (его обнуляет `avr_reset()`) и учитываются как диагностика.
 
-Windows: `wsl -e bash -lc "cd /mnt/c/code/atmega8_ld_ps && make sim-test"` (см. Makefile, таргет `sim-test` — появится в ближайшем коммите).
+Windows: `wsl -e bash -lc "cd /mnt/c/code/atmega8_ld_ps && make sim-test"` (см. Makefile, таргет `sim-test`).
 
 Ручная сборка: WSL/Ubuntu, из корня репозитория, с собранным simavr в `$SIMAVR` (`make` даёт `libsimavr.a` + `simavr/sim/*.h`):
 `gcc -std=gnu11 -O2 -Wall -Wextra -I"$SIMAVR/simavr/sim" -I"$SIMAVR/simavr/sim/avr" test/sim/harness.c "$SIMAVR/libsimavr.a" -lelf -lm -o test/sim/harness`
