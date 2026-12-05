@@ -10,7 +10,7 @@ inline static struct divmod10_t divmodu10(uint32_t n);
  * harness decodes the very same values. */
 const uint8_t digits[] PROGMEM = {
 	d_0,d_1,d_2,d_3,d_4,d_5,d_6,d_7,d_8,d_9,
-	c_E, c_o, c_c, c_V, c_P,
+	c_E, c_o, c_c, c_V, c_P, d_blank,
 };
 static uint8_t digit(uint8_t d) {
 	return pgm_read_byte(&digits[d]);	
@@ -18,17 +18,24 @@ static uint8_t digit(uint8_t d) {
 static uint8_t segDigit;
 
 /* One multiplex step, called from the Timer0 overflow ISR every ~1 ms:
- * 1) both spare cathodes off (PORTB6/7), 2) segments for the current digit,
- * 3) its cathode on, 4) advance. The main loop only writes SCR_D[]; single-byte
- * accesses are atomic, and display_out() swaps the whole frame with IRQs off. */
+ * 1) both spare cathodes off (PORTB6/7) and the PORTD segments/CA1 off,
+ * 2) segments for the current digit split PD2..PD6 | PC4/PC5 (PD0/PD1 are
+ *    UART pins now and stay inputs), 3) its cathode on, 4) advance.
+ * PORTB is only ever masked with ~CC2_CC3_MASK: PB1 (PWM) and the PB3..PB5
+ * pull-ups must survive every multiplex step (ghosting fix). PORTC is masked
+ * with ~SEG_LOW_MASK so the ADC inputs PC0..PC3 are never touched. */
 void seg_isr(void) {
 	uint8_t d = segDigit;
 	uint8_t pb = (uint8_t)(LCD_PORT_2 & (uint8_t)~CC2_CC3_MASK); /* cathodes off */
 
 	LCD_PORT_2 = pb;
+	LCD_PORT_1 = 0; /* PD2..PD6 segments + PD7 CA1 off */
+	LCD_PORT_C = (uint8_t)(LCD_PORT_C & (uint8_t)~SEG_LOW_MASK); /* PC4/PC5 off */
+
 	uint8_t segments = digit(SCR_D[d]);
-	if (d == 0) segments |= _BV(7); /* PD7 = CA1 */
-	LCD_PORT_1 = segments;
+	LCD_PORT_C = (uint8_t)((LCD_PORT_C & (uint8_t)~SEG_LOW_MASK) |
+			       (uint8_t)((segments & 0x03u) << 4));
+	LCD_PORT_1 = (uint8_t)((segments & 0xFCu) | (d == 0 ? _BV(7) : 0)); /* PD7 = CA1 */
 	if (d == 1) LCD_PORT_2 = (uint8_t)(pb | _BV(6)); /* PB6 = CA2 */
 	else if (d == 2) LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
 

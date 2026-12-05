@@ -37,6 +37,12 @@ void display_out(uint16_t value) {
 	uint8_t tmp[SCR_SIZE];
 
 	utoa_fast_div((uint32_t)value, (char *)tmp);
+	/* Ведущие нули не светятся: пустой глиф до первой значащей цифры.
+	 * 0 -> "  0" (последний разряд виден), 25 -> " 25". */
+	if (tmp[0] == 0) {
+		tmp[0] = DISP_GLYPH_BLANK;
+		if (tmp[1] == 0) tmp[1] = DISP_GLYPH_BLANK;
+	}
 	/* Мультиплекс читает SCR_D из ISR: меняем кадр целиком, без разрывов. */
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
 	{
@@ -114,13 +120,13 @@ int main(void)
 	uint8_t btnEvent = BUTTON_NO_PRESS;
 	adc_cb adcCurrentValues = {0, 0, 0, 0};
 	//initiate ports
-	DDRD=255; //all pins on portd are outputs, 7-seg indicator anodes, PD7 - CA1
+	DDRD=0xFC; //PD2..PD6 сегменты + PD7 CA1; PD0/PD1 = UART (входы, без pull-up)
 	DDRB=0b11000111; 
 	//PB0 - dp (7-seg ), PB1 - PWM, PB2 - Error, PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
-	DDRC=0b11110000;//ADC pins inputs
+	DDRC=0b11110000;//PC4/PC5 = сегменты d,e; PC0-PC3 - ADC входы
 	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2, PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
 	//AREF - 5v, or internal 2.56V
-	PORTD=0; // Ставим нули на семисегментнике
+	PORTD=0; // Ставим нули на семисегментнике; PD0/PD1 без pull-up
 	PORTB=0b00111000;// Ставим нули на семисегментнике
 	PORTC=0;
 

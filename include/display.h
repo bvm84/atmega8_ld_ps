@@ -9,8 +9,11 @@
 //Количество цифр в индикаторе
 #define SCR_SIZE 3
 //Определяем порты к которым пподключен семисегментный индиктор
+//PD2..PD6 = сегменты c,b,a,f,g + PD7 = CA1; PC4/PC5 = сегменты d,e
 #define LCD_PORT_1 PORTD
 #define LCD_PORT_2 PORTB
+#define LCD_PORT_C PORTC
+#define SEG_LOW_MASK 0x30 /* PC4/PC5: младшие сегменты d,e */
 struct divmod10_t {
 	uint32_t quot;
 	uint8_t rem;
@@ -24,6 +27,7 @@ enum {
 	DISP_GLYPH_C, /* строчная "c" */
 	DISP_GLYPH_V,
 	DISP_GLYPH_P,
+	DISP_GLYPH_BLANK, /* пустой разряд (гашение ведущих нулей) */
 };
 /* One multiplex step, called from the Timer0 overflow ISR (1 kHz per digit). */
 void seg_isr(void);

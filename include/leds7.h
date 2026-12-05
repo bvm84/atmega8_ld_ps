@@ -115,5 +115,7 @@
 #define c_y (d_9 ^ _a)
 #define c_Y (c_y)
 #define _equal _pref(_g | _a)
+/// пустой глиф: все сегменты выключены (гашение ведущих нулей)
+#define d_blank _space
 
 #endif

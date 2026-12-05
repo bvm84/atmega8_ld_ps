@@ -9,8 +9,9 @@
  * reference to avr-libc iom8.h (ATmega8, avr-libc 2.3.x):
  *
  *   PORTD = _SFR_IO8(0x12) -> data 0x32    PINB = _SFR_IO8(0x16) -> data 0x36
- *   DDRD  = _SFR_IO8(0x11) -> data 0x31    DDRB = _SFR_IO8(0x17) -> data 0x37
- *   PORTB = _SFR_IO8(0x18) -> data 0x38    MCUCSR = _SFR_IO8(0x34) -> data 0x54
+ *   PORTC = _SFR_IO8(0x15) -> data 0x35    DDRD = _SFR_IO8(0x11) -> data 0x31
+ *   DDRB  = _SFR_IO8(0x17) -> data 0x37    PORTB = _SFR_IO8(0x18) -> data 0x38
+ *   MCUCSR = _SFR_IO8(0x34) -> data 0x54
  *   OCR1AL = _SFR_IO8(0x2A) -> 0x4A       OCR1AH = _SFR_IO8(0x2B) -> 0x4B
  *   RAMSTART = 0x60                       RAMEND = 0x45F
  *
@@ -47,6 +48,7 @@
 /* ATmega8 data-space register addresses (see header comment). */
 enum {
 	REG_PORTD = 0x32,
+	REG_PORTC = 0x35,
 	REG_PINB = 0x36,
 	REG_PORTB = 0x38,
 	REG_OCR1AL = 0x4A,
@@ -139,8 +141,6 @@ static uint32_t g_displayFrames;
 static int g_displayValue = -1;
 static char g_displayText[4];
 static uint8_t g_displayMask[3];
-static uint8_t g_cathodeSeen;
-static int g_displayStep;
 static int g_moveTarget;
 static int g_forceAdc0Mv = -1;
 static int g_forceAdc1Mv = -1;
@@ -363,9 +363,9 @@ static char glyphFromMask(uint8_t p_mask)
 {
 	static const uint8_t glyphMasks[] = {
 		d_0, d_1, d_2, d_3, d_4, d_5, d_6, d_7, d_8, d_9,
-		c_E, c_o, c_c, c_V, c_P,
+		c_E, c_o, c_c, c_V, c_P, d_blank,
 	};
-	static const char glyphNames[] = "0123456789Eocvp";
+	static const char glyphNames[] = "0123456789Eocvp ";
 
 	for (size_t i = 0; i < sizeof(glyphMasks); i++)
 		if (p_mask == glyphMasks[i])
@@ -373,14 +373,20 @@ static char glyphFromMask(uint8_t p_mask)
 	return 0;
 }
 
+static int digitFromChar(char c)
+{
+	if (c >= '0' && c <= '9')
+		return c - '0';
+	if (c == ' ') /* BLANK glyph: leading zero suppressed */
+		return 0;
+	return -1;
+}
+
 static void recordDisplayDigit(int p_pos, uint8_t p_mask)
 {
 	g_displayMask[p_pos] = p_mask;
 	if (p_pos != 2)
 		return;
-
-	if (g_cathodeSeen == 0)
-		return; /* no CA2/CA3 was driven during this frame */
 
 	const char hundreds = glyphFromMask(g_displayMask[0]);
 	const char tens = glyphFromMask(g_displayMask[1]);
@@ -394,73 +400,64 @@ static void recordDisplayDigit(int p_pos, uint8_t p_mask)
 	g_displayText[2] = ones;
 	g_displayText[3] = '\0';
 
-	if (hundreds >= '0' && hundreds <= '9' && tens >= '0' &&
-	    tens <= '9' && ones >= '0' && ones <= '9') {
-		g_displayValue = (hundreds - '0') * 100 + (tens - '0') * 10 +
-				 (ones - '0');
-	} else {
+	const int h = digitFromChar(hundreds);
+	const int t = digitFromChar(tens);
+	const int o = digitFromChar(ones);
+
+	if (h >= 0 && t >= 0 && o >= 0)
+		g_displayValue = h * 100 + t * 10 + o;
+	else
 		g_displayValue = -1; /* letters: not a numeric frame any more */
-	}
 	g_displayFrames++;
 }
 
 /*
- * Cathodes: PD7 = CA1, PB6 = CA2, PB7 = CA3. display.c keeps PB6/PB7 latched
- * (CC2_CC3_MASK == 0xC0 preserves them instead of clearing), so cathode levels
- * alone cannot attribute a digit after the first frame. seg_isr() always scans
- * cathode 0, 1, 2 in order, therefore the PORTD write stream is decoded as:
- * PD7 set -> position 0, next two writes -> positions 1 and 2. The PORTB hook
- * is kept for cathode telemetry/validation.
- *
- * The firmware writes PORTD from the Timer0 ISR even when the byte does not
- * change (identical adjacent digits), and simavr raises IOPORT_IRQ_REG_PORT
- * only on value changes, which used to freeze g_displayValue. So every OUT/STS
- * to PORTD is intercepted at the IO-write level instead of via the pin IRQ.
+ * Task 21 pin remap: segments d/e now live on PC4/PC5 while PD2..PD6 carry
+ * c,b,a,f,g, so a digit mask is split across two ports:
+ *   m = (PORTD & 0x7C) | ((PORTC >> 4) & 0x03)   (PD7 is CA1, not a segment)
+ * Cathodes: PD7 = CA1, PB6 = CA2, PB7 = CA3. The firmware switches the
+ * active cathode *after* writing both segment ports, so every cathode-on
+ * transition is the sampling point: read both ports straight from avr->data[]
+ * (no need for a PORTC write hook) and attribute the mask to its position.
+ * seg_isr() always scans 0 -> 1 -> 2, so position 2 completes a frame.
  */
-static void decodePortDByte(uint8_t value)
+static void decodeDisplayFromPorts(uint8_t p_portB)
 {
-	if (value & 0x80u) {
-		g_cathodeSeen = 0;
-		recordDisplayDigit(0, (uint8_t)(value & 0x7Fu));
-		g_displayStep = 1;
-		return;
-	}
+	const uint8_t pd = gp_avr->data[REG_PORTD];
+	const uint8_t pc = gp_avr->data[REG_PORTC];
+	int pos;
 
-	const uint8_t segments = (uint8_t)(value & 0x7Fu);
-	if (segments == 0) {
-		/* Still advance: a blank digit must not desync the frame. */
-		if (g_displayStep == 1)
-			g_displayStep = 2;
-		else if (g_displayStep == 2)
-			g_displayStep = 0;
-		return;
-	}
+	if (p_portB & 0x40u)
+		pos = 1; /* PB6 = CA2 */
+	else if (p_portB & 0x80u)
+		pos = 2; /* PB7 = CA3 */
+	else if (pd & 0x80u)
+		pos = 0; /* PD7 = CA1 */
+	else
+		return; /* all cathodes off: mid-step, not a sample */
 
-	if (g_displayStep == 1) {
-		recordDisplayDigit(1, segments);
-		g_displayStep = 2;
-	} else if (g_displayStep == 2) {
-		recordDisplayDigit(2, segments);
-		g_displayStep = 0;
-	}
+	const uint8_t mask =
+		(uint8_t)((pd & 0x7Cu) | ((pc >> 4) & 0x03u));
+	recordDisplayDigit(pos, mask);
 }
 
-/* simavr >= 1.7 chains multiple write watchers on one register via an internal
- * muxer, so the ioport handler (pin/IRQ modelling) keeps running. */
+/* Every OUT/STS to PORTD is intercepted at the IO-write level: identical
+ * adjacent digits must keep refreshing the decoded frame (simavr only raises
+ * the pin IRQ on value changes). Position 0 samples here (PD7 = CA1). */
 static void PortDWriteNotify(avr_t *p_avr, avr_io_addr_t p_addr, uint8_t p_value,
 			     void *p_param)
 {
-	(void)p_avr;
 	(void)p_addr;
 	(void)p_param;
-	decodePortDByte(p_value);
+	(void)p_value;
+	decodeDisplayFromPorts(p_avr->data[REG_PORTB]);
 }
 
 static void PortBNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 {
 	(void)p_irq;
 	(void)p_param;
-	g_cathodeSeen |= (uint8_t)p_value & 0xC0u; /* PB6=CA2, PB7=CA3 */
+	decodeDisplayFromPorts((uint8_t)p_value); /* PB6=CA2, PB7=CA3 */
 }
 
 static void AdcTriggerNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)

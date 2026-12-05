@@ -3,8 +3,14 @@
 Симулятор: simavr (WSL2 Ubuntu), таргет `make sim-test` (см. Readme.md «Интеграционные тесты (simavr)»).
 Спринты 1–3 закрыты (7/7, 8/8, 5/5) — см. ARCHIVE_KANBAN.md.
 
-## TODO
-(пусто)
+## TODO — спринт 4 «UART CLI + пин-ремап» (2026-12-05)
+Контекст: PD0/PD1 конфликтуют с сегментами. Решение (пользователь): ERROR_IN не нужен → PB2/OC1B под ШИМ пелтье; PC4/PC5 свободны → туда перебрасываются 2 сегмента; PD0/PD1 → UART. Дисплей+энкодер+UART одновременно.
+- [x] 21. [FEAT][remap+backlog] seg_isr: маску цифры резать bits0-1→PC4/PC5, bits2-7→PORTD (DDRD=0xFC, DDRC|=PC4/PC5); ghosting-маска катодов (гасить CA биты корректно) + сохранение pull-up PB3-5; гашение ведущих нулей; харнесс-декодер под двухпортовые цифры (PORTD-колбэк + чтение PORTC). coder→reviewer.
+- [ ] 22. [FIX+TEC] Убрать пустой ISR TIMER1_COMPA + OCIE1A (~25% CPU); OCR1B/COM1B — закрепить PB2 за ШИМ пелтье (duty 0, комментарий-платформа под будущий TEC-ПИД); Makefile — честная файл-цель без перелинковки. coder→reviewer.
+- [ ] 23. [FEAT][UART] src/uart.c: 9600 8N1 (UBRR=12 @2 МГц, +0.2%), RX-ISR + кольцевой буфер 32Б, сборщик строк (\r/\n), TX-поллинг UDRE; API uart_init/uart_getline/uart_send. coder→reviewer.
+- [ ] 24. [FEAT][CLI] src/cli.c: команды ?/R/S/M/N/T → OK/ER; формат чисел через divmodu10 (без printf); R = CSV «I set, C ток, V мВ, D duty, S состояние, L maxI, maxV, T порог»; S — уставка (рампа!), M/N — лимиты через apply-клампы + CfgSave, T — порог в конфиг; строки PROGMEM. coder→reviewer.
+- [ ] 25. [TEST][harness] Сценарии через simavr UART IRQ (AVR_IOCTL_UART_GETIRQ): CLI set/report/limits/порог/мусор-устойчивость/переполнение строки; индикация после ремапа проверена. coder→reviewer.
+- [ ] 26. [DOC][Readme+HARDWARE.md] Новая карта сигналов: PD0/PD1=UART RXD/TXD, PC4/PC5=сегменты индикатора (переброс с PD0/PD1), PD2-6=сегменты, PD7/PB6/PB7=катоды, PB0=dp (он же резерв под направление TEC), PB1=OC1A ШИМ ЛД, PB2=OC1B ШИМ пелтье (бывш. ERROR_IN), PB3/4/5=энкодер/кнопка, PC0-3=АЦП (Cur/V/NTC1/NTC2); раздел «UART CLI»; раздел «TEC» (дизайн выше: петля NTC1→°C→PID→OC1B, однонаправленное охлаждение, интерлоки Etn/Eot, кламп tecMaxDuty, EEPROM v2 magic 0xA6, mode-toggle длинным нажатием); примечание про перекидку 2 проводов на плате. coder→reviewer.
 
 - [x] 16. [FEAT][units] Калибровка и физические единицы: константы АЦП→мА/мВ (целочисленная математика), уставка/лимиты/индикация в мА; дефолты maxLdI=300 мА, maxLdV=2500 мВ (реальный интерлок, достижимый инжекцией); харнесс: убрать фикстур maxLdV, пересчитать равновесия, овернапряжение от инжекции против дефолта. coder→reviewer.
 - [x] 17. [FEAT][arch] Неблокирующий цикл: мультиплексирование индикатора из прерывания таймера (убрать _delay из seg_dyn), АЦП — фоновая цепочка в ISR, управляющий цикл — фикс-тик 1 кГц (детерминированный dt для ПИД); SET_MAX_* без бесконечных while. sim-test зелёный. coder→reviewer.
@@ -13,7 +19,13 @@
 - [x] 20. [FEAT][interlock] Интерлок обрыва ЛД (V в полноразряде при I≈0 → состояние LD_OPEN_ERROR) + сброс WDRF при старте + коды ошибок на индикаторе (Eoc/Evo/Eop); сценарии харнесса. coder→reviewer.
 
 
-## BACKLOG (не блокирует)
+## TODO — спринт 5 «TEC-контур пелтье» (после спринта 4; дизайн: см. чат-обоснование 2026-12-05)
+- [ ] 27. [FEAT][NTC] Конверсия NTC1→°C (целочисленная, константы board.h), детект отказа датчика counts-вне-диапазона → Etn, интерлок перегрева ЛД Eot (NTC1 ≥ tecMaxTemp, в любом режиме); харнесс: обратная модель °C→counts. coder→reviewer.
+- [ ] 28. [FEAT][TEC PID] Второй PID (reuse pid.c, свой struct/параметры) → OCR1B, кламп 0..tecMaxDuty; контур активен ВСЕГДА (оба одновременно); pid_Reset_Integrator на старте; харнесс: модель пелтье с тепловой инерцией (dT/dt = (duty·k − нагрузка)), сценарий конвергенции температуры. coder→reviewer.
+- [ ] 29. [FEAT][mode toggle] Долгое нажатие в CONTROL → toggle редактируемой уставки LD↔TEC: энкодер → активная уставка, дисплей → активная (dp = индикатор режима TEC), slew TEC ~2°C/с; EEPROM v2 (magic 0xA6): +tecSetpoint, +tecMaxDuty, +tecMaxTemp; харнесс-сценарии переключения. coder→reviewer.
+- [ ] 30. [FEAT][CLI ext] Команды G<°C>, O (toggle), K<duty>/J<°C> (лимиты TEC в конфиг); R дополняется M<mode> X<temp> H<tecDuty>; харнесс-сценарии. coder→reviewer.
+- [ ] 31. [TEST+DOC] Полный прогон 15+ сценариев; Readme/HARDWARE.md синхронизированы с финальным поведением; коммит. coder→reviewer.
+
 - ~~maxLdV=0 стартовый трип~~, ~~maxLdI=1024 недостижим~~, ~~SET_MAX_CURENT недостижим~~ — закрыто задачей 16 (дефолты 300 мА/2500 мВ, реальный трип, вход через OC-ошибку).
 - Пороги кнопки энкодера: LONG-порог ≈8 мс — человеческое нажатие почти всегда LONG; требует калибровки по st_millis().
 - display.c: `LCD_PORT_2 &= CC2_CC3_MASK` (0xC0) не гасит катоды CA2/CA3 (маска инвертирована) → ghosting; и затирает биты PORTB3-5 (pull-up кнопки/энкодера).
