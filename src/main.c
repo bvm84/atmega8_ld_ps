@@ -1,3 +1,13 @@
+/**
+ * @file  main.c
+ * @brief Автомат состояний драйвера ЛД: суперцикл, защиты, ПИД и сон
+ *
+ * Главный цикл событийный: между ADC-пакетом, control-тиком 1 кГц и
+ * UART-байтами ядро спит в режиме ADC Noise Reduction (подавление
+ * цифрового шума при прецизионном измерении). Вся срочная работа —
+ * в прерываниях, главный цикл занимается автоматом состояний, защитами,
+ * тремя петлями ПИД (ЛД, TEC, вентилятор) и индикацией.
+ */
 #include "board.h"
 #include "eeprom_cfg.h"
 #include "uart.h"
@@ -5,18 +15,24 @@
 #include <avr/sleep.h>
 #include <avr/interrupt.h>
 extern uint8_t SCR_D[SCR_SIZE];
-static struct PID_DATA pidData; //структура ПИД
-static struct PID_DATA pidTec; //ПИД петли TEC (пельтье), свои коэффициенты
-static struct PID_DATA pidFan; //ПИД вентилятора (задача 41), NTC1, PC3 ШИМ
-/* Task 36: both loops take their gains from the loaded g_cfg (EEPROM v3),
- * never from the static board.h constants. Called after every CLI gain
- * change too: pid_Init() also recomputes maxError/maxSumError and resets the
- * integrator, which is the right behaviour when the tuning changes. */
+static struct PID_DATA pidData; /**< Состояние ПИД петли тока ЛД. */
+static struct PID_DATA pidTec; /**< Состояние ПИД петли TEC (Пельтье). */
+static struct PID_DATA pidFan; /**< Состояние ПИД вентилятора (NTC1, ШИМ PC3). */
+/**
+ * @brief Пересчитать ПИД обеих регулируемых петель из g_cfg
+ *
+ * Обе петли берут коэффициенты из загруженной конфигурации (EEPROM), а не
+ * из статических констант board.h. Вызывается и после каждой правки
+ * коэффициентов через CLI: pid_Init() заодно пересчитывает
+ * maxError/maxSumError и сбрасывает интегратор — верное поведение при
+ * смене настройки.
+ */
 void PidApply(void) {
 	pid_Init(g_cfg.ldP, g_cfg.ldI, g_cfg.ldD, &pidData);
 	pid_Init(g_cfg.tecP, g_cfg.tecI, g_cfg.tecD, &pidTec);
 }
 /* Не static: CLI (src/cli.c) читает уставку/лимиты и пишет setLdI/maxLd*. */
+/** Текущее состояние и уставки драйвера (общие с CLI). */
 device_cb deviceCb = {
 	.deviceState = CONTROL_LD_CURRENT,
 	.setLdI = 1u,
@@ -27,76 +43,98 @@ device_cb deviceCb = {
 };
 /* Что сейчас реально выведено на индикатор (SCR_D обновляется только по
  * изменению: мультиплекс держит кадр из прерывания). */
-static uint16_t shownValue;
-static uint8_t shownValid;
+static uint16_t shownValue; /**< Число, которое сейчас на индикаторе. */
+static uint8_t shownValid; /**< 1 — кадр действителен, перерисовка не нужна. */
 /* Софт-старт: текущая цель ПИД. Стартует с 0 и каждый контроль-тик (точнее,
  * раз в LD_SETPOINT_RAMP_TICK_DIV тиков) подтягивается к deviceCb.setLdI,
  * поэтому ШИМ не прыгает на всю ступень энкодера. */
-static uint16_t rampedSetLdI;
-static uint8_t rampTickCount;
-/* Режим редактирования (задача 29): 0 = ток ЛД, 1 = температура TEC.
- * Намеренно НЕ сохраняется в EEPROM: при каждом включении старт в LD (0)
- * — так зафиксировано в задаче 29 (экономия байт и предсказуемый boot).
- * LONG-нажатие в CONTROL переключает, SHORT игнорируется; в ошибках и
- * редакторах переключение недоступно. */
-static uint8_t editMode;
-/* TEC-уставка со своим slew (2 C/с, TEC_SETPOINT_RAMP_*): PID видит
+static uint16_t rampedSetLdI; /**< Текущая цель ПИД тока (после рампы), мА. */
+static uint8_t rampTickCount; /**< Счётчик тиков до следующего шага рампы ЛД. */
+/* Режим редактирования: 0 = ток ЛД, 1 = температура TEC.
+ * Намеренно НЕ сохраняется в EEPROM: при каждом включении старт в ЛД (0) —
+ * экономия байт и предсказуемая загрузка. Длинное нажатие в CONTROL
+ * переключает, короткое игнорируется; в ошибках и редакторах переключение
+ * недоступно. */
+static uint8_t editMode; /**< 0 — правка тока ЛД, 1 — правка температуры TEC. */
+/* TEC-уставка со своим slew (2 °C/с, TEC_SETPOINT_RAMP_*): ПИД видит
  * rampedTecSetpoint, энкодер пишет цель g_cfg.tecSetpoint. */
-static int16_t rampedTecSetpoint;
-static uint16_t tecRampTickCount;
+static int16_t rampedTecSetpoint; /**< Сглаженная уставка TEC для ПИД, °C. */
+static uint16_t tecRampTickCount; /**< Счётчик тиков до следующего шага рампы TEC. */
 /* Положение энкодера на прошлом шаге правки TEC (правка относительная:
  * delta прибавляется к g_cfg.tecSetpoint, абсолютная шкала — только для ЛД). */
-static uint8_t tecLastEnc;
+static uint8_t tecLastEnc; /**< Позиция энкодера на прошлой правке TEC. */
 /* Неблокирующие SET_MAX_*: момент входа (timeout) и база для энкодера. */
-static uint32_t stateEnteredMs;
-static uint8_t maxEditBaseEnc;
-static uint16_t maxEditBaseVal;
+static uint32_t stateEnteredMs; /**< st_millis() входа в текущее состояние. */
+static uint8_t maxEditBaseEnc; /**< Позиция энкодера на входе в редактор лимита. */
+static uint16_t maxEditBaseVal; /**< Значение лимита на входе в редактор. */
 /* Последнее применённое положение энкодера: setLdI переписывается только
  * при движении ручки, иначе уставка, заданная по UART (команда S), жила бы
- * один тик. Энкодер остаётся "последним писателем". Стартовая позиция
+ * один тик. Энкодер остаётся «последним писателем». Стартовая позиция
  * EncoderValue = 1: без синхронизации первый тик принял бы её за +1 клик
  * (и уставка стала бы равна encStepMa вместо 1 мА). */
-static uint8_t encValueApplied = 1;
-/* NTC1, целочисленная конверсия (TEC_C в board.h), обновляется каждый тик.
- * Не static: CLI (задача 30) показывает текущую температуру в отчёте R. */
-int16_t tecTempC;
+static uint8_t encValueApplied = 1; /**< Позиция энкодера, уже учтённая в уставке. */
+/* NTC1, целочисленная конверсия (TEC_C в board.h), обновляется при приходе
+ * пакета АЦП. Не static: CLI показывает текущую температуру в отчёте R. */
+int16_t tecTempC; /**< Текущая температура NTC1, °C (может быть отрицательной). */
 /* До первого усреднённого пакета АЦП adcTecTemp == 0: это не отказ датчика,
  * просто ещё нет измерения, поэтому Etn разрешён только после первого пакета. */
-static uint8_t tecSampleSeen;
+static uint8_t tecSampleSeen; /**< 1 — хотя бы один усреднённый пакет NTC получен. */
 /* Последний усреднённый пакет АЦП: NTC1 обновляется только при приходе
  * пакета (adc_poll), поэтому и температура/годность считаются там же, а не
  * каждый 1 мс тик на неизменных counts (иначе 32-битное деление TEC_C
- * сжигало ~25 % тактов и не оставляло окна для сна, задача 46). */
-static uint8_t ntcOkLast;
-/* Петля TEC: счётчик прореживания (PID на 10 Гц) и признак исправного NTC1
+ * сжигало ~25 % тактов и не оставляло окна для сна). */
+static uint8_t ntcOkLast; /**< 1 — counts NTC1 в исправном диапазоне. */
+/* Петля TEC: счётчик прореживания (ПИД на 10 Гц) и признак исправного NTC1
  * на прошлом тике — фронт 0->1 сбрасывает интегратор (анти-windup). */
-static uint8_t tecPidDiv;
-static uint8_t tecSensorOk;
-/* Вентилятор (задача 41): прореживание PID до 10 Гц. */
-static uint8_t fanPidDiv;
+static uint8_t tecPidDiv; /**< Счётчик прореживания ПИД TEC. */
+static uint8_t tecSensorOk; /**< 1 — NTC1 был исправен на прошлой итерации. */
+/* Вентилятор: прореживание ПИД до 10 Гц. */
+static uint8_t fanPidDiv; /**< Счётчик прореживания ПИД вентилятора. */
 
-/* Task 46: is there work a sleeping CPU would otherwise postpone? Checked
- * under cli() right before sleep_cpu(), so an event raised between the
- * polling pass above and the sleep instruction is not lost. All three flags
- * are 8-bit (atomic reads on AVR); the tick peek does not clear the flag.
- * No ADC/UART accessors existed before: adcReady and the UART ring are
- * file-static, so the flags are exported through tiny peeks.
- * NOTE on the motivation: this is NOT about consumption (the MCU is <0.1 %
- * of the system). Sleep stops the CPU so the main loop's digital noise
- * (instruction fetch, LED multiplex is in the ISR) is absent while the
- * precision shunt ADC converts. */
+/**
+ * @brief Есть ли работа, которую спящее ядро иначе отложило бы
+ *
+ * Проверяется под cli() прямо перед sleep_cpu(), поэтому событие,
+ * поднятое между проходом опроса и инструкцией сна, не теряется. Все три
+ * флага 8-битные (на AVR читаются атомарно); проверка тика флаг не
+ * сбрасывает. adcReady и кольцо UART — file-static, поэтому наружу отданы
+ * крошечные «подглядыватели».
+ *
+ * О мотивации: дело НЕ в потреблении (MCU — <0.1 % системы). Сон
+ * останавливает ядро, чтобы цифровой шум главного цикла (выборка команд;
+ * мультиплекс индикатора — в прерывании) не мешал прецизионному АЦП
+ * шунта.
+ *
+ * @return 1, если есть необработанное событие
+ */
 static uint8_t work_pending(void) {
 	return (uint8_t)(st_tick_pending() || adc_pending() || UartRxPending());
 }
-/* Editor/EEPROM clamp: never 0 (a 0 limit would trip forever) and never
- * above the physical range (a stale huge value must not disable the
- * interlock). */
+/**
+ * @brief Ограничить лимит редактора/EEPROM
+ *
+ * Никогда не 0 (лимит 0 срабатывал бы вечно) и не выше физического
+ * диапазона (устаревшее огромное значение не должно отключать защиту).
+ *
+ * @param p_value значение
+ * @param p_max верхняя граница
+ * @return значение в [1, p_max]
+ */
 static uint16_t clamp_limit(uint16_t p_value, uint16_t p_max) {
 	if (p_value < 1u) return 1u;
 	if (p_value > p_max) return p_max;
 	return p_value;
 }
 
+/**
+ * @brief Вывести число на индикатор
+ *
+ * Ведущие нули не светятся: пустой глиф до первой значащей цифры
+ * (0 -> "  0", 25 -> " 25"). Кадр SCR_D меняется целиком под ATOMIC —
+ * мультиплекс читает его из прерывания.
+ *
+ * @param value число для вывода
+ */
 void display_out(uint16_t value) {
 	uint8_t tmp[SCR_SIZE];
 
@@ -114,20 +152,31 @@ void display_out(uint16_t value) {
 	shownValue = value;
 	shownValid = 1;
 }
+/**
+ * @brief Показать активную уставку текущего режима
+ *
+ * Индикация следует рампе: пользователь видит текущую цель ПИД, а не
+ * мгновенное положение энкодера (как у реального CC-драйвера). В режиме
+ * TEC — целевая температура в °C (целые).
+ */
 void display(void) {
-	/* Индикация следует рампе: пользователь видит текущую цель ПИД, а не
-	 * мгновенное положение энкодера (как у реального CC-драйвера).
-	 * В режиме TEC (editMode=1) — целевая температура в °C (целые). */
 	display_out(editMode ? g_cfg.tecSetpoint : rampedSetLdI);
 }
-/* Ошибки показывают мнемонику (Eoc/Evo/Eop) в обход utoa. */
+/**
+ * @brief Показать мнемонику ошибки
+ * @param state состояние автомата, задающее буквы Eoc/Evo/Eop/Etn/Eot/E--
+ */
 static void display_error(uint8_t state) {
 	display_error_code(state);
 	shownValid = 1;
 	shownValue = 0xFFFFu; /* не число: следующий CONTROL обязан перерисовать */
 }
-/* Наивный slew-rate: движемся к уставке энкодера с ограниченной скоростью.
- * Границы — сама уставка (setLdI уже заклемплен 1..LD_ENC_MAX_MA). */
+/**
+ * @brief Шаг софт-старта уставки тока ЛД
+ *
+ * Простой slew-rate: движение к уставке энкодера с ограниченной скоростью.
+ * Границы — сама уставка (setLdI уже заклемплен 1..LD_ENC_MAX_MA).
+ */
 static void ramp_setpoint(void) {
 	if (++rampTickCount < LD_SETPOINT_RAMP_TICK_DIV) return;
 	rampTickCount = 0;
@@ -139,8 +188,12 @@ static void ramp_setpoint(void) {
 		if (rampedSetLdI < deviceCb.setLdI) rampedSetLdI = deviceCb.setLdI;
 	}
 }
-/* TEC-уставка: 1 C / 500 тиков = 2 C/с. Цель — g_cfg.tecSetpoint (правится
- * энкодером в режиме TEC или CLI в задаче 30); PID получает rampedTecSetpoint. */
+/**
+ * @brief Шаг софт-старта уставки TEC
+ *
+ * 1 °C за 500 тиков = 2 °C/с. Цель — g_cfg.tecSetpoint (правится энкодером
+ * в режиме TEC или через CLI); ПИД получает rampedTecSetpoint.
+ */
 static void ramp_tec_setpoint(void) {
 	if (++tecRampTickCount < TEC_SETPOINT_RAMP_TICK_DIV) return;
 	tecRampTickCount = 0;
@@ -154,9 +207,16 @@ static void ramp_tec_setpoint(void) {
 			rampedTecSetpoint = (int16_t)g_cfg.tecSetpoint;
 	}
 }
-/* dp (PB0) — индикатор режима: горит только в режиме TEC. PB0 — выход и
- * не трогается мультиплексом (seg_isr маскирует PB6/PB7), поэтому достаточно
- * PORTB-latch. ATOMIC: ISR тоже read-modify-write-ит PORTB (катоды/ШИМ). */
+/**
+ * @brief Включить/выключить точку индикатора режима TEC
+ *
+ * dp (PB0) горит только в режиме TEC. PB0 — выход и не трогается
+ * мультиплексом (seg_isr маскирует PB6/PB7), поэтому достаточно
+ * PORTB-latch. ATOMIC: прерывание тоже делает read-modify-write PORTB
+ * (катоды/ШИМ).
+ *
+ * @param p_on 1 — точка горит
+ */
 static void dp_set(uint8_t p_on) {
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
 		if (p_on)
@@ -165,9 +225,15 @@ static void dp_set(uint8_t p_on) {
 			CB(PORTB, PB0);
 	}
 }
-/* LONG в CONTROL: LD <-> TEC. При возврате в LD абсолютная шкала энкодера
+/**
+ * @brief Переключить режим правки ЛД <-> TEC
+ *
+ * Длинное нажатие в CONTROL. При возврате в ЛД абсолютная шкала энкодера
  * снова привязывается к текущей уставке тока (encoder_set), поэтому ни
- * уставка ЛД, ни показания не прыгают. */
+ * уставка, ни показания не прыгают.
+ *
+ * @param p_enc текущая позиция энкодера
+ */
 static void toggle_edit_mode(uint8_t p_enc) {
 	if (editMode == 0) {
 		editMode = 1;
@@ -178,32 +244,46 @@ static void toggle_edit_mode(uint8_t p_enc) {
 		encoder_set((uint8_t)deviceCb.setLdI);
 		/* Позиция энкодера — uint8 (1..254), уставка может быть до 999:
 		 * фиксируем фактическое (заклемпленное) положение, иначе CONTROL
-		 * примет разницу за шаг тока (задача 44, дельта-правка). */
+		 * примет разницу за шаг тока (дельта-правка). */
 		encValueApplied = (uint8_t)(deviceCb.setLdI > 254u ? 254u
 								   : deviceCb.setLdI);
 		dp_set(0);
 	}
 	shownValid = 0; /* перерисовать кадр под новый режим */
 }
-/* CLI O (задача 30): тот же LONG-toggle, без дублирования логики. */
+/**
+ * @brief Переключить режим правки по команде CLI O
+ *
+ * Тот же toggle, что и длинное нажатие, без дублирования логики.
+ */
 void EditModeToggle(void) {
 	toggle_edit_mode(encoder_scan());
 }
+/**
+ * @brief Задать скважность ШИМ тока ЛД (OC1A)
+ * @param duty значение 0..255
+ */
 void pwm_output(uint8_t duty) {
 	OCR1AH = 0;
 	OCR1AL = duty;
 }
-/* TEC PWM (PB2/OC1B). «TEC выкл» снимает COM1B, а не пишет OCR1B=0: при
- * включённом COM1B нулевой OCR1B всё равно даёт datasheet-спайки ~0.4%
- * (заметка BACKLOG задачи 22). Без COM1B пин следует за PORTB-latch (0). */
+/**
+ * @brief Задать скважность ШИМ TEC (PB2/OC1B)
+ *
+ * «TEC выкл» снимает COM1B, а не пишет OCR1B=0: при включённом COM1B
+ * нулевой OCR1B всё равно даёт спайки ~0.4 % (по datasheet). Без COM1B
+ * пин следует за PORTB-latch (0). Скважность клемпится g_cfg.tecMaxDuty.
+ *
+ * @param duty желаемая скважность 0..255
+ */
 static void tec_pwm(uint8_t duty) {
 	if ((uint16_t)duty > g_cfg.tecMaxDuty)
 		duty = (uint8_t)g_cfg.tecMaxDuty;
 	if (duty == 0) {
 		if (VB(TCCR1A, COM1B1) || VB(PORTB, PB2)) {
 			CB(TCCR1A, COM1B1);
-			/* The latch itself is forced to 0 (atomically: the segment
-			 * ISR read-modify-writes PORTB for the CA2/CA3 cathodes). */
+			/* Сам latch тоже обнуляется (атомарно: ISR сегментов делает
+			 * read-modify-write PORTB ради катодов CA2/CA3). */
 			ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
 				CB(PORTB, PB2);
 			}
@@ -216,11 +296,17 @@ static void tec_pwm(uint8_t duty) {
 		OCR1BL = duty;
 	}
 }
-/* Петля TEC работает независимо от автомата ЛД: при ошибках ЛД ток нулевой,
- * но охлаждение должно жить (правильная семантика для лазера). Останавливает
- * её только отказ датчика NTC1 (Etn) — без измерения температуры PID не
- * запускается. Уставка — g_cfg.tecSetpoint через свой slew (задача 29),
- * кламп duty — g_cfg.tecMaxDuty. */
+/**
+ * @brief Шаг петли TEC (Пельтье)
+ *
+ * Петля работает независимо от автомата ЛД: при ошибках ЛД ток нулевой, но
+ * охлаждение должно жить (правильная семантика для лазера). Останавливает
+ * её только отказ датчика NTC1 (Etn) — без измерения температуры ПИД не
+ * запускается. Уставка — g_cfg.tecSetpoint через свой slew, кламп
+ * скважности — g_cfg.tecMaxDuty.
+ *
+ * @param ntcOk 1, если NTC1 исправен
+ */
 static void tec_control(uint8_t ntcOk) {
 	if (!tecSampleSeen) return; /* ещё нет ни одного усреднённого пакета АЦП */
 	if (!ntcOk) {
@@ -237,7 +323,7 @@ static void tec_control(uint8_t ntcOk) {
 	tecPidDiv = 0;
 	const int16_t setpoint = rampedTecSetpoint;
 	const int16_t dutyMax = (int16_t)g_cfg.tecMaxDuty;
-	/* Integral separation: вдали от уставки работает только P, иначе
+	/* Интегральное разделение: вдали от уставки работает только P, иначе
 	 * медленная тепловая петля накопит интеграл на подходе. */
 	const int16_t err = (int16_t)(tecTempC - setpoint);
 	if (err > TEC_INTEGRAL_BAND_C || err < -TEC_INTEGRAL_BAND_C)
@@ -258,12 +344,18 @@ static void tec_control(uint8_t ntcOk) {
 	}
 	tec_pwm((uint8_t)duty);
 }
-/* Вентилятор (задача 41): третий PID на NTC1, выход — ШИМ PC3 (32 шага,
- * fanDuty/32). Контур живёт вне автомата ЛД (как TEC), кроме отказа NTC1.
- * Ошибка инвертирована (setpoint=T, process=setpoint): жарко -> положительный
- * выход -> больше duty. Гистерезис 1.5 C: ниже полосы вентилятор обесточен
- * (интегратор сброшен), внутри полосы PID не ниже полки fanMinDuty — так у
- * границы нет 1-тактового мигания. Рекомендация: fanSetpoint > tecSetpoint. */
+/**
+ * @brief Шаг петли вентилятора
+ *
+ * Третий ПИД на NTC1, выход — ШИМ PC3 (32 шага, fanDuty/32). Контур живёт
+ * вне автомата ЛД (как TEC), кроме отказа NTC1. Ошибка инвертирована
+ * (setpoint = T, process = setpoint): жарко -> положительный выход ->
+ * больше скважности. Гистерезис 1.5 °C: ниже полосы вентилятор обесточен
+ * (интегратор сброшен), внутри полосы ПИД не ниже полки fanMinDuty — так у
+ * границы нет 1-тактового мигания. Рекомендация: fanSetpoint > tecSetpoint.
+ *
+ * @param ntcOk 1, если NTC1 исправен
+ */
 static void fan_control(uint8_t ntcOk) {
 	if (!ntcOk) { /* нет датчика/ещё нет пакета АЦП: вентилятор обесточен */
 		fanDuty = 0;
@@ -273,8 +365,8 @@ static void fan_control(uint8_t ntcOk) {
 	if (++fanPidDiv < FAN_PID_TICK_DIV) return;
 	fanPidDiv = 0;
 	const int16_t setpoint = (int16_t)g_cfg.fanSetpoint;
-	/* Гистерезис 1.5 C на целом датчике: T < setpoint-1.5 <=> T <= setpoint-2
-	 * <=> T < setpoint-1 (для 30 C выключение ниже 28.5, т.е. при T<=28). */
+	/* Гистерезис 1.5 °C на целом датчике: T < setpoint-1.5 <=> T <= setpoint-2
+	 * <=> T < setpoint-1 (для 30 °C выключение ниже 28.5, т.е. при T<=28). */
 	if (tecTempC < (int16_t)(setpoint - FAN_HYSTERESIS_C)) {
 		fanDuty = 0;
 		pid_Reset_Integrator(&pidFan);
@@ -292,35 +384,55 @@ static void fan_control(uint8_t ntcOk) {
 	if (out < (int16_t)minDuty) out = (int16_t)minDuty;
 	fanDuty = (uint8_t)out;
 }
+/**
+ * @brief Перейти в новое состояние автомата
+ * @param state новое состояние (CONTROL_* / SET_MAX_* / *_ERROR)
+ */
 static void enter_state(uint8_t state) {
 	deviceCb.deviceState = state;
 	stateEnteredMs = st_millis();
 	shownValid = 0; /* заставить главный цикл перерисовать кадр */
 }
+/**
+ * @brief Войти в редактор лимита с привязкой базы к энкодеру
+ * @param state SET_MAX_CURENT или SET_MAX_VOLTAGE
+ */
 static void enter_set_max(uint8_t state) {
 	enter_state(state);
 	maxEditBaseEnc = encoder_scan(); /* текущее положение энкодера = база */
 	maxEditBaseVal = (state == SET_MAX_CURENT) ? deviceCb.maxLdI : deviceCb.maxLdV;
 }
-/* Выход из любой ошибки — только плавный старт: рампа начинается с 0, чтобы
- * P-контроллер не вбросил полную ступень ШИМ в лазерный диод. Это осознанно
- * меняет поведение всех ошибок и закрывает BACKLOG «re-ramp on enable». */
+/**
+ * @brief Выйти из ошибки в рабочий режим с плавным стартом
+ *
+ * Выход из любой ошибки — только через рамку с 0, чтобы P-контроллер не
+ * вбросил полную ступень ШИМ в лазерный диод. Это осознанно общее
+ * поведение всех ошибок.
+ */
 static void enter_control_from_fault(void) {
 	rampedSetLdI = 0;
 	rampTickCount = 0;
-	/* An abnormal boot leaves OC1A detached (safe boot); a deliberate
-	 * acknowledgement re-attaches it while OCR1A is still 0. */
+	/* Аномальная загрузка оставляет OC1A отключённым (безопасный старт);
+	 * осознанное подтверждение подключает его снова, пока OCR1A ещё 0. */
 	SB(TCCR1A, COM1A1);
 	enter_state(CONTROL_LD_CURRENT);
 }
-/* Правка лимита энкодером относительно момента входа; без блокировок. */
+/**
+ * @brief Применить правку лимита энкодером
+ *
+ * Правка относительна моменту входа в редактор, без блокировок. Кламп —
+ * по физической единице: мА для тока, мВ для напряжения.
+ *
+ * @param state SET_MAX_CURENT или SET_MAX_VOLTAGE
+ * @param enc текущая позиция энкодера
+ */
 static void apply_set_max(uint8_t state, uint8_t enc) {
 	int16_t delta = (int16_t)((int16_t)enc - (int16_t)maxEditBaseEnc);
 	int32_t value = (int32_t)maxEditBaseVal + (int32_t)delta;
 
 	if (value < 1) value = 1;
-	/* Clamp per physical unit: mA for current, mV for voltage. A single
-	 * 1023 clamp used to cut a 2500 mV voltage limit down to 1023 mV. */
+	/* Кламп по физической единице: мА для тока, мВ для напряжения. Единый
+	 * кламп 1023 раньше срезал лимит 2500 мВ до 1023 мВ. */
 	if (state == SET_MAX_CURENT) {
 		if (value > (int32_t)LD_MAX_CURRENT_LIMIT_MA) value = (int32_t)LD_MAX_CURRENT_LIMIT_MA;
 		deviceCb.maxLdI = (uint16_t)value;
@@ -330,20 +442,29 @@ static void apply_set_max(uint8_t state, uint8_t enc) {
 	}
 	display_out((uint16_t)value);
 }
+/**
+ * @brief Точка входа: инициализация железа и вечный суперцикл
+ *
+ * Порядок важен: классификация сброса и безопасное состояние драйвера —
+ * до включения ШИМ; EEPROM — до первого использования лимитов; WDT — после
+ * всех блокирующих инициализаций.
+ *
+ * @return не возвращает управление
+ */
 int main(void) {
 	uint8_t encValue = 1;
 	uint8_t btnEvent = BUTTON_NO_PRESS;
 	adc_cb adcCurrentValues = { 0, 0, 0, 0 };
-	//initiate ports
+	//Инициализация портов
 	DDRD = 0xFC; //PD2..PD6 сегменты + PD7 CA1; PD0/PD1 = UART (входы, без pull-up)
 	DDRB = 0b11000111;
-	SB(DDRB, PB2); /* PB2 = OC1B (TEC PWM): выход, как и было в DDRB=0b11000111 */
-	//PB0 - dp (7-seg ), PB1 - PWM LD (OC1A), PB2 - TEC PWM (OC1B), PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
-	DDRC = 0b11111000; //PC4/PC5 = сегменты d,e; PC3 = Fan PWM (бывш. NTC2); PC0-PC2 - ADC входы
+	SB(DDRB, PB2); /* PB2 = OC1B (ШИМ TEC): выход, как и было в DDRB=0b11000111 */
+	//PB0 - dp (7-seg), PB1 - ШИМ ЛД (OC1A), PB2 - ШИМ TEC (OC1B), PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
+	DDRC = 0b11111000; //PC4/PC5 = сегменты d,e; PC3 = ШИМ вентилятора (бывш. NTC2); PC0-PC2 - входы АЦП
 	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2 (свободен), PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
-	//AREF - 5v, or internal 2.56V
-	PORTD = 0; // Ставим нули на семисегментнике; PD0/PD1 без pull-up
-	PORTB = 0b00111000; // Ставим нули на семисегментнике
+	//AREF - 5 В или внутренний ИОН 2,56 В
+	PORTD = 0; // Нули на семисегментнике; PD0/PD1 без pull-up
+	PORTB = 0b00111000; // Нули на семисегментнике
 	PORTC = 0;
 
 	/* WDT-гигиена и классификация ресета: прочитать и сбросить MCUCSR до
@@ -356,18 +477,20 @@ int main(void) {
 	{
 		const uint8_t mcusr = MCUCSR;
 		MCUCSR = 0;
-		/* WDRF = bit 3 (watchdog), BORF = bit 2 (brown-out). PORF/EXTRF
-		 * (power-on / external) are normal boots and keep the old path. */
+		/* WDRF = бит 3 (сторожевой таймер), BORF = бит 2 (просадка
+		 * питания). PORF/EXTRF (включение/внешний сброс) — нормальная
+		 * загрузка, старый путь сохраняется. */
 		if (mcusr & (B(3) | B(2))) abnormalBoot = 1;
 	}
 	if (abnormalBoot) {
-		pwm_output(0); /* ЛД-ток запрещён немедленно */
+		pwm_output(0); /* ток ЛД запрещён немедленно */
 		deviceCb.deviceState = ABNORMAL_BOOT_ERROR;
 	}
 
-	/* Restore persisted limits; a bad magic/CRC (erased/first boot) falls
-	 * back to the board.h defaults. Clamp even a valid record, so garbage
-	 * that happens to pass the CRC cannot switch the interlocks off. */
+	/* Восстановить сохранённые лимиты; неверные magic/CRC (стёртая EEPROM
+	 * или первый запуск) откатывают на дефолты board.h. Клемпится даже
+	 * валидная запись: мусор, случайно прошедший CRC, не должен отключать
+	 * защиты. */
 	CfgLoad();
 	deviceCb.maxLdI = clamp_limit(g_cfg.maxLdI, LD_MAX_CURRENT_LIMIT_MA);
 	deviceCb.maxLdV = clamp_limit(g_cfg.maxLdV, LD_MAX_VOLTAGE_LIMIT_MV);
@@ -380,41 +503,41 @@ int main(void) {
 	 * того же тика. */
 	TCCR0 = _BV(CS01);
 	TCNT0 = ST_CTC_HANDMADE;
-	SB(TIMSK, TOIE0); // Enable timer0 overflow interrupt
+	SB(TIMSK, TOIE0); // разрешить прерывание переполнения Timer0
 
-	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A LD PWM (COM1A1) only on a normal boot; WGM10=1, 8 бит. COM1B1 включается только внутри tec_pwm при duty>0 */
-	TCCR1B = 0b00001001; //clocked from CLK=8MHZ WGM12=1
+	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A ШИМ ЛД (COM1A1) только при нормальной загрузке; WGM10=1, 8 бит. COM1B1 включается только внутри tec_pwm при duty>0 */
+	TCCR1B = 0b00001001; //такт от CLK=8 МГц, WGM12=1
 	OCR1AH = 0;
-	OCR1AL = abnormalBoot ? 0 : 127; /* abnormal: ЛД выключен до кнопки */
+	OCR1AL = abnormalBoot ? 0 : 127; /* авария: ЛД выключен до кнопки */
 	OCR1BH = 0;
-	OCR1BL = 0; /* TEC off: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
+	OCR1BL = 0; /* TEC выкл: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
 	TCNT1 = 0;
 	/* OCIE1A не нужен: ШИМ OC1A идёт от COM1A без ISR (иначе пустой ISR жёг ~25% CPU). */
 	TIMSK |= _BV(TOIE0);
 
 	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
-	/* Task 46: SM = 01 (ADC Noise Reduction) on ATmega8. The ADC chain is
-	 * continuous (the ADC ISR re-arms ADSC), so a conversion is always in
-	 * flight: sleep_cpu() is guaranteed to end on the next conversion
-	 * complete (plus Timer0 1 kHz and RX, whichever comes first). The ADC
-	 * noise canceler is active exactly while the core sleeps. */
+	/* SM = 01 (ADC Noise Reduction) на ATmega8. Цепочка АЦП непрерывна
+	 * (ISR снова взводит ADSC), поэтому преобразование всегда в полёте:
+	 * sleep_cpu() гарантированно завершится на следующем окончании
+	 * преобразования (или по Timer0 1 кГц, или по RX — что раньше).
+	 * ADC Noise Canceler активен ровно пока ядро спит. */
 	set_sleep_mode(SLEEP_MODE_ADC);
-	PidApply(); //коэффициенты из g_cfg (EEPROM v3), board.h — только дефолты
-	/* Вентилятор: коэффициенты фиксированы (board.h, tuning TBD), в EEPROM
-	 * только уставка и полка. */
+	PidApply(); //коэффициенты из g_cfg (EEPROM), board.h — только дефолты
+	/* Вентилятор: коэффициенты фиксированы (board.h, настройка уточняется),
+	 * в EEPROM только уставка и полка. */
 	pid_Init(FAN_P_FACTOR, FAN_I_FACTOR, FAN_D_FACTOR, &pidFan);
 	UartInit(); //9600 8N1, RX-прерывание; после остальных init
-	wdt_reset(); //сбрасываем собаку на всякий пожарный
-	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с
+	wdt_reset(); //сбрасываем собаку на всякий случай
+	wdt_enable(WDTO_2S); //запускаем собаку с периодом 2 с
 	sei();
 
 	stateEnteredMs = st_millis();
 	shownValid = 0;
 
 	/* Суперцикл без блокировок: забор готового усреднения АЦП, UART, и по
-	 * тику 1 кГц — управление/интерлоки/состояния.
-	 * Задача 46: между событиями ядро спит (ADC Noise Reduction) —
-	 * ADC-ISR/Timer0/RX будят его.
+	 * тику 1 кГц — управление/защиты/состояния.
+	 * Между событиями ядро спит (ADC Noise Reduction) — ADC-ISR/Timer0/RX
+	 * будят его.
 	 * Энкодер и кнопка опрашиваются ровно раз в тик Timer0 (~1 мс), как
 	 * старый суперцикл: agree-фильтр N=2 (src/EncPoll.c) рассчитан на
 	 * такой период. Сэмпл на каждом пробуждении (несколько кГц) был бы
@@ -444,9 +567,9 @@ int main(void) {
 		if (UartPollLine()) CliPoll();
 
 		if (!st_tick()) {
-			/* Anti-race (avr-libc pattern): decision and sleep are atomic.
-			 * An event that arrives after the pass above re-checks under
-			 * cli() and aborts the sleep instead of waiting 1 ms for it. */
+			/* Анти-гонка (паттерн avr-libc): решение и сон атомарны.
+			 * Событие, пришедшее после прохода выше, перепроверяется под
+			 * cli() и отменяет сон, не ожидая его 1 мс. */
 			cli();
 			if (!work_pending()) {
 				sleep_enable();
@@ -456,8 +579,8 @@ int main(void) {
 			} else {
 				sei();
 			}
-			/* Fed on every wakeup (the ADC ISR wakes the core on every
-			 * conversion): WDT 2 s has an enormous margin. */
+			/* Кормим на каждом пробуждении (ADC-ISR будит ядро на каждом
+			 * преобразовании): у WDT 2 с огромный запас. */
 			wdt_reset();
 			continue;
 		}
@@ -471,15 +594,14 @@ int main(void) {
 
 		switch (deviceCb.deviceState) {
 			case CONTROL_LD_CURRENT: {
-				/* LONG переключает режим правки LD <-> TEC; SHORT
-				 * по-прежнему игнорируется. */
+				/* Длинное нажатие переключает режим правки ЛД <-> TEC;
+				 * короткое по-прежнему игнорируется. */
 				if (event == BUTTON_LONG_PRESS) toggle_edit_mode(encValue);
 				if (editMode == 0) {
-					/* Задача 44: энкодер — относительная правка
-					 * (позиция uint8 1..254), один клик =
-					 * g_cfg.encStepMa мА, уставка 1..999
-					 * (3-значный дисплей; maxLdI-лимит
-					 * по-прежнему до 1023 мА). */
+					/* Энкодер — относительная правка (позиция uint8
+					 * 1..254), один клик = g_cfg.encStepMa мА,
+					 * уставка 1..999 (3-значный дисплей; лимит
+					 * maxLdI по-прежнему до 1023 мА). */
 					if (encValue != encValueApplied) {
 						const int16_t d =
 							(int16_t)encValue -
@@ -509,7 +631,7 @@ int main(void) {
 					encValueApplied = encValue;
 				}
 				ramp_setpoint(); // софт-старт: rampedSetLdI -> setLdI
-				/* Interlocks in mA / mV (LD_MA / LD_MV).
+				/* Защиты в мА / мВ (LD_MA / LD_MV).
 				 * Фиксированный порядок приоритетов:
 				 * OC -> OPEN -> OV -> EOT -> ETN. */
 				if (deviceCb.currentLdI >= deviceCb.maxLdI) {
@@ -624,16 +746,16 @@ int main(void) {
 		ramp_tec_setpoint();
 		tec_control(ntcOk);
 		fan_control(ntcOk);
-		/* 1 kHz control tick: sample the knob/button once per tick at the
-		 * same ~1 ms cadence as the old superloop (see the loop comment).
-		 * At the end of the body the sample instant is not locked to the
-		 * Timer0 ISR; the switch above uses the values from the previous
-		 * tick (a 1 ms latency no input path can notice). */
+		/* Control-тик 1 кГц: ручка и кнопка опрашиваются раз в тик с тем
+		 * же периодом ~1 мс, что и старый суперцикл (см. комментарий к
+		 * циклу). Выборка в конце тела не привязана к ISR Timer0; switch
+		 * выше использует значения с прошлого тика (задержка 1 мс, которую
+		 * не заметит ни один входной тракт). */
 		{
 			const uint8_t btn = encoder_button();
 			if (btn != BUTTON_NO_PRESS) btnEvent = btn;
 			encValue = encoder_scan();
 		}
-		wdt_reset(); //переодически сбрасываем собаку чтобы не улетететь в ресет
+		wdt_reset(); //периодически сбрасываем собаку, чтобы не уйти в сброс
 	}
 }

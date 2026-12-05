@@ -1,3 +1,12 @@
+/**
+ * @file  pid.c
+ * @brief Дискретный ПИД-регулятор AVR221 (Atmel) для трёх петель
+ *
+ * Целочисленная реализация AppNote AVR221: P/I/D с защитой от переполнения
+ * и ограничением интегратора. Коэффициенты приходят из EEPROM (g_cfg), один
+ * экземпляр PID_DATA обслуживает одну петлю. Оригинальная лицензионная
+ * шапка Atmel сохранена ниже без изменений.
+ */
 /*This file has been prepared for Doxygen automatic documentation generation.*/
 /*! \file *********************************************************************
  *
@@ -23,41 +32,37 @@
 #include "pid.h"
 #include "stdint.h"
 
-/*! \brief Initialisation of PID controller parameters.
+/* Инициализация параметров ПИД-регулятора.
  *
- *  Initialise the variables used by the PID algorithm.
+ *  Обнуляет состояние алгоритма и считает пределы под заданные
+ *  коэффициенты.
  *
- *  \param p_factor  Proportional term.
- *  \param i_factor  Integral term.
- *  \param d_factor  Derivate term.
- *  \param pid  Struct with PID status.
+ *  p_factor/i_factor/d_factor — коэффициенты P/I/D, pid — состояние петли.
  */
 void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_DATA *pid)
-// Set up PID controller parameters
+// Настройка параметров ПИД-регулятора
 {
-	// Start values for PID controller
+	// Стартовые значения ПИД-регулятора
 	pid->sumError = 0;
 	pid->lastProcessValue = 0;
-	// Tuning constants for PID loop
+	// Коэффициенты настройки петли
 	pid->P_Factor = p_factor;
 	pid->I_Factor = i_factor;
 	pid->D_Factor = d_factor;
-	// Limits to avoid overflow. The 32-bit division is deliberate: P_Factor is
-	// now a runtime value (EEPROM v3), and the ATmega already links
-	// __divmodsi4 for the TEC_C() division; keeping this in 32 bits avoids
-	// pulling in the separate 16-bit signed divide helper (~40 B of flash).
+	// Пределы от переполнения. 32-битное деление выбрано осознанно:
+	// P_Factor теперь runtime-значение (EEPROM), а __divmodsi4 уже слинкован
+	// для деления в TEC_C(); 32 бита не тянут отдельный 16-битный знаковый
+	// делитель (~40 Б flash).
 	pid->maxError = (int16_t)(MAX_INT / ((int32_t)pid->P_Factor + 1));
 	pid->maxSumError = MAX_I_TERM / ((int32_t)pid->I_Factor + 1);
 }
 
 
-/*! \brief PID control algorithm.
+/* Алгоритм ПИД-регулирования.
  *
- *  Calculates output from setpoint, process value and PID status.
+ *  Считает выход по уставке, измеренному значению и состоянию петли.
  *
- *  \param setPoint  Desired value.
- *  \param processValue  Measured value.
- *  \param pid_st  PID status struct.
+ *  setPoint — желаемое, processValue — измеренное, pid_st — состояние петли.
  */
 int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *pid_st) {
 	int16_t error, p_term, d_term;
@@ -65,7 +70,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
 
 	error = setPoint - processValue;
 
-	// Calculate Pterm and limit error overflow
+	// P-член с защитой от переполнения ошибки
 	if (error > pid_st->maxError) {
 		p_term = MAX_INT;
 	} else if (error < -pid_st->maxError) {
@@ -74,7 +79,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
 		p_term = pid_st->P_Factor * error;
 	}
 
-	// Calculate Iterm and limit integral runaway
+	// I-член с защитой от runaway интегратора
 	temp = pid_st->sumError + error;
 	if (temp > pid_st->maxSumError) {
 		i_term = MAX_I_TERM;
@@ -87,7 +92,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
 		i_term = pid_st->I_Factor * pid_st->sumError;
 	}
 
-	// Calculate Dterm
+	// D-член (по изменению процесса)
 	d_term = pid_st->D_Factor * (pid_st->lastProcessValue - processValue);
 
 	pid_st->lastProcessValue = processValue;
@@ -102,9 +107,9 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
 	return ((int16_t)ret);
 }
 
-/*! \brief Resets the integrator.
+/* Сброс интегратора.
  *
- *  Calling this function will reset the integrator in the PID regulator.
+ *  Обнуляет накопленную сумму ошибок ПИД-регулятора.
  */
 void pid_Reset_Integrator(pidData_t *pid_st) {
 	pid_st->sumError = 0;

@@ -221,3 +221,6 @@ Debug/
 Other/
 test/sim/harness
 test/sim/.dbg*
+
+# Doxygen output
+doc/

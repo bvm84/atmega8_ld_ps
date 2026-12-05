@@ -1,22 +1,38 @@
+/**
+ * @file  adc.h
+ * @brief Интерфейс фоновой цепочки АЦП (усреднение за 32 прохода)
+ */
 #ifndef __ADC_H__
 #define __ADC_H__
 #include "board.h"
-//ADC definitions
-#define N_CHANNELS 4
-#define ADC_MAX 1024
+//Определения АЦП
+#define N_CHANNELS 4 /**< Число опрашиваемых каналов АЦП. */
+#define ADC_MAX 1024 /**< Полная шкала 10-битного АЦП. */
 
+/** Снимок усреднённых значений по каналам в «сырых» counts. */
 typedef struct adc_cb {
-	uint16_t adcLdI;
-	uint16_t adcLdV;
-	uint16_t adcTecTemp;
-	uint16_t adcTecI;
+	uint16_t adcLdI; /**< Канал 0: ток ЛД. */
+	uint16_t adcLdV; /**< Канал 1: напряжение ЛД. */
+	uint16_t adcTecTemp; /**< Канал 2: NTC1 (температура). */
+	uint16_t adcTecI; /**< Канал 3: бывший NTC2/выход ШИМ вентилятора, мусор. */
 } adc_cb;
 
-/* Start the free-running 4-channel chain (ADC ISR re-arms ADSC). */
+/**
+ * @brief Запустить непрерывную цепочку по 4 каналам
+ *
+ * ADC-ISR сам перезапускает ADSC.
+ */
 void adc_init(void);
-/* Non-blocking: returns 1 when a new 32-pass average batch is published. */
+/**
+ * @brief Забрать готовый пакет усреднения (неблокирующе)
+ * @param out приёмник снимка
+ * @return 1, если опубликован новый пакет за 32 прохода
+ */
 uint8_t adc_poll(adc_cb *out);
-/* Task 46: batch published and not yet consumed (sleep work_pending peek). */
+/**
+ * @brief Проверить готовность пакета без потребления (гейт сна)
+ * @return 1, если пакет опубликован и ещё не забран
+ */
 uint8_t adc_pending(void);
 
 #endif

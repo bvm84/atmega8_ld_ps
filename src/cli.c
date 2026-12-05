@@ -1,29 +1,30 @@
-/*
- * cli.c — UART-команды поверх UartPollLine() (задача 24).
+/**
+ * @file  cli.c
+ * @brief UART-команды поверх UartPollLine(): разбор, ответы, CSV-отчёт
  *
- * Формат: одна буква + число без пробелов ("S100"), лишнее -> ER.
- *   ?        справка (одна строка A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:V:?)
+ * Формат: одна буква + число без пробелов ("S100"), лишнее — ER.
+ *   ?        справка (одна строка A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?)
  *   V        версия прошивки: "v" FW_VERSION "\n" (FW_VERSION из CFLAGS)
- *   R        CSV-статус: I<set> C<cur> V<mV> D<duty> S<state> L<maxI> <maxV>
- *            T<thr> X<tecSet> H<tecDuty> B<tecTemp>
- *   S<mA>    уставка ЛД 1..999 (в deviceCb.setLdI, смягчается рампой)
+ *   R        CSV-статус: I(set) C(cur) V(mV) D(duty) S(state) L(maxI) (maxV)
+ *            T(thr) X(tecSet) H(tecDuty) B(tecTemp)
+ *   S<mA>    уставка ЛД 1..999 (deviceCb.setLdI, смягчается рампой)
  *   M<mA>    лимит тока 1..1023 + CfgSave
  *   N<mV>    лимит напряжения 1..3000 + CfgSave
  *   T<mA>    пороговый ток 0..254 в конфиг + CfgSave
  *   G<C>     уставка TEC 5..60 + CfgSave (режим правки не трогает; энкодер
  *            в TEC правит ту же цель live, без сохранения)
- *   O        toggle editMode LD/TEC (эквивалент LONG-нажатия)
- *   K<duty>  кламп TEC PWM 1..255 + CfgSave
+ *   O        переключить editMode ЛД/TEC (эквивалент длинного нажатия)
+ *   K<duty>  кламп ШИМ TEC 1..255 + CfgSave
  *   J<C>     порог перегрева ЛД 30..80 + CfgSave
- *   F<C>     уставка вентилятора 20..60 + CfgSave (задача 41)
+ *   F<C>     уставка вентилятора 20..60 + CfgSave
  *   H<%>     полка старта вентилятора 20..80 % + CfgSave
  *   E<mA>    шаг тока энкодера в режиме ЛД, 1..10 мА/клик + CfgSave
- *   A/B/C    PID ЛД: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
- *   U/W/Y    PID TEC: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
+ *   A/B/C    ПИД ЛД: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
+ *   U/W/Y    ПИД TEC: P/I/D 0..99 + CfgSave, применяется сразу (PidApply)
  *            (0 допустим для всех: pid_Init делит на factor+1)
  *
- * Числа: свой AsciiToU16 / десятичный вывод (без printf и без strtol —
- * flash дорог). Деление на 10 — константа, GCC сворачивает его в
+ * Числа: свой AsciiToU16 и десятичный вывод (без printf и strtol — flash
+ * дорог). Деление на 10 — константа, GCC сворачивает его в
  * умножение/сдвиг (~30 тактов), libgcc не тянется.
  */
 #include <avr/pgmspace.h>
@@ -33,44 +34,61 @@
 #include "uart.h"
 #include "cli.h"
 
-/* deviceCb живёт в main.c (не static, чтобы CLI видел уставку/лимиты). */
+/** deviceCb живёт в main.c (не static, чтобы CLI видел уставку/лимиты). */
 extern device_cb deviceCb;
-/* Экспорт из main.c для задачи 30: текущая температура NTC1 (°C, может быть
- * отрицательной) и toggle режима правки (общая реализация с LONG-кнопкой). */
+/** Температура NTC1 из main.c (°C, может быть отрицательной) для поля B отчёта. */
 extern int16_t tecTempC;
+/** Переключение режима правки из main.c (общая реализация с длинным нажатием). */
 extern void EditModeToggle(void);
-/* main.c: re-run pid_Init() for both loops from g_cfg (task 36). */
+/** Пересчёт ПИД обеих петель из g_cfg (main.c), вызывается после правки коэффициентов. */
 extern void PidApply(void);
 
-/* Единственные "настоящие" строки — в PROGMEM (UartSendP читает байты
+/* Единственные «настоящие» строки — в PROGMEM (UartSendP читает байты
  * через pgm_read_byte). CSV-отчёт собирается из одиночных символов-констант
  * и чисел, поэтому отдельных строк там нет. */
+/** @cond CLI_PROGMEM_STRINGS */
+/* Строка справки (команда ?), ответ на V, OK и ER — данные, не API. */
 static const char cli_help[] PROGMEM = "A:B:C:U:W:Y:R:S:M:N:T:G:O:K:J:F:H:E:V:?\n";
 static const char cli_ver[] PROGMEM = "v" FW_VERSION "\n";
 static const char cli_ok[] PROGMEM = "OK\n";
 static const char cli_err[] PROGMEM = "ER\n";
+/** @endcond */
 
 /* За границы железа: S 999, M 1023, N 3000 — всё максимум 4 цифры,
  * поэтому 5+ цифр отвергаем без риска переполнения uint16_t. */
-#define CLI_DIGITS_MAX 4u
+#define CLI_DIGITS_MAX 4u /**< Максимум цифр в аргументе команды. */
 
-/* 64 B: longest R-report is ~55 chars, headroom for future fields.
- * cli_putc() clamps at sizeof(cliOut), so overlong builds truncate safely. */
-static char cliOut[64];
-static uint8_t cliLen;
+/* 64 B: самый длинный отчёт R ~55 символов, есть запас под будущие поля.
+ * cli_putc() ограничивает запись sizeof(cliOut), поэтому переполнение
+ * безопасно усекается. */
+static char cliOut[64]; /**< Буфер сборки CSV-отчёта. */
+static uint8_t cliLen; /**< Текущая длина cliOut. */
 
+/**
+ * @brief Добавить символ в буфер отчёта
+ * @param p_c символ; при переполнении тихо отбрасывается
+ */
 static void cli_putc(char p_c) {
 	if (cliLen < sizeof(cliOut)) cliOut[cliLen++] = p_c;
 }
 
+/**
+ * @brief Вывести uint16 в десятичном виде
+ *
+ * Деление на 10 — умножением на обратную величину (52429/2^19): не тянет
+ * общий __udivmodhi4 (~40 Б) только ради ASCII-форматтера. Помощник
+ * 16x16->32 уже слинкован кодом ПИД.
+ *
+ * @param p_value число
+ */
 static void cli_putu16(uint16_t p_value) {
 	char digits[5];
 	uint8_t n = 0;
 
 	do {
-		/* /10 by reciprocal (52429/2^19): avoids pulling in the generic
-		 * __udivmodhi4 helper (~40 B) just for the ASCII formatter. The
-		 * 16x16->32 multiply helper is already linked by the PID code. */
+		/* /10 через обратную величину (52429/2^19): не тянет общий
+		 * помощник __udivmodhi4 (~40 Б) только ради ASCII-форматтера.
+		 * Помощник умножения 16x16->32 уже слинкован кодом ПИД. */
 		const uint16_t q = (uint16_t)(((uint32_t)p_value * 52429u) >> 19);
 		digits[n++] = (char)('0' + (p_value - q * 10u));
 		p_value = q;
@@ -78,7 +96,13 @@ static void cli_putu16(uint16_t p_value) {
 	while (n != 0u) cli_putc(digits[--n]);
 }
 
-/* Температура NTC1 знаковая (TEC_C ниже 0 °C даёт минус): B-поле отчёта. */
+/**
+ * @brief Вывести int16 в десятичном виде со знаком
+ *
+ * Температура NTC1 знаковая (TEC_C ниже 0 °C даёт минус) — поле B отчёта.
+ *
+ * @param p_value число
+ */
 static void cli_puti16(int16_t p_value) {
 	if (p_value < 0) {
 		cli_putc('-');
@@ -88,8 +112,16 @@ static void cli_puti16(int16_t p_value) {
 	}
 }
 
-/* "123" -> 123. Только цифры, минимум одна, максимум CLI_DIGITS_MAX;
- * иначе 0 (ER). Компактный цикл, без strtol. */
+/**
+ * @brief Разобрать десятичное число из строки
+ *
+ * "123" -> 123. Только цифры, минимум одна, максимум CLI_DIGITS_MAX;
+ * иначе 0 (CLI ответит ER). Компактный цикл, без strtol.
+ *
+ * @param p_str строка после буквы команды
+ * @param p_out приёмник значения (меняется только при успехе)
+ * @return 1 при успехе, 0 при ошибке формата
+ */
 static uint8_t AsciiToU16(const char *p_str, uint16_t *p_out) {
 	uint16_t value = 0;
 	uint8_t digits = 0;
@@ -106,6 +138,12 @@ static uint8_t AsciiToU16(const char *p_str, uint16_t *p_out) {
 	return 1;
 }
 
+/**
+ * @brief Собрать и отправить CSV-отчёт по команде R
+ *
+ * Отчёт собирается из одиночных символов и чисел в cliOut, затем уходит
+ * одним UartSendBuf.
+ */
 static void CliReport(void) {
 	cliLen = 0;
 	cli_putc('I');
@@ -143,10 +181,23 @@ static void CliReport(void) {
 	UartSendBuf((const uint8_t *)cliOut, cliLen);
 }
 
+/**
+ * @brief Проверить попадание значения в границы включительно
+ * @param p_value проверяемое значение
+ * @param p_min нижняя граница
+ * @param p_max верхняя граница
+ * @return 1, если p_min <= p_value <= p_max
+ */
 static uint8_t cli_in_range(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
 	return (uint8_t)(p_value >= p_min && p_value <= p_max);
 }
 
+/**
+ * @brief Разобрать готовую строку и выполнить команду
+ *
+ * Вызывать из главного цикла сразу после UartPollLine() == 1. Ответы:
+ * OK / ER / справка / CSV-отчёт; пустая строка — молчание.
+ */
 void CliPoll(void) {
 	const char *line = UartLine();
 	const char cmd = line[0];
@@ -253,7 +304,7 @@ void CliPoll(void) {
 			break;
 		case 'F':
 		case 'H': {
-			/* Вентилятор (задача 41): F = уставка (C), H = полка старта (%).
+			/* Вентилятор: F = уставка (°C), H = полка старта (%).
 		 * Общий приём с CfgSave, границы выбираются по букве. */
 			const uint16_t lo = (cmd == 'F') ? FAN_SETPOINT_LIMIT_MIN_C
 							 : FAN_DUTY_LIMIT_MIN;
@@ -271,8 +322,8 @@ void CliPoll(void) {
 			break;
 		}
 		case 'E':
-			/* Encoder step (task 44): mA per LD detent, persisted + applied
-		 * on the next click (no live-state reset needed). */
+			/* Шаг энкодера: мА на детент в режиме ЛД, сохраняется и
+		 * применяется на следующем щелчке (сброс live-состояния не нужен). */
 			if (AsciiToU16(arg, &value) &&
 			    cli_in_range(value, LD_ENC_STEP_MA_MIN, LD_ENC_STEP_MA_MAX)) {
 				g_cfg.encStepMa = (uint8_t)value;
@@ -287,11 +338,11 @@ void CliPoll(void) {
 		case 'U':
 		case 'W':
 		case 'Y': {
-			/* PID gains (task 36), 0..PID_LIMIT: persisted and applied to both
-		 * live loops immediately (pid_Init also resets the integrator).
-		 * The fields are contiguous int8 in g_cfg and in EEPROM (static
-		 * asserts below), so A/B/C -> 0/1/2 and U/W/Y -> 3/4/5: the ASCII
-		 * distance maps straight onto the field index. */
+			/* Коэффициенты ПИД, 0..PID_LIMIT: сохраняются и сразу
+		 * применяются к обеим живым петлям (pid_Init заодно сбрасывает
+		 * интегратор). Поля идут подряд int8 в g_cfg и в EEPROM
+		 * (static_assert ниже), поэтому A/B/C -> 0/1/2 и U/W/Y -> 3/4/5:
+		 * расстояние по ASCII прямо даёт индекс поля. */
 			uint8_t idx;
 
 			if (cmd <= 'C')

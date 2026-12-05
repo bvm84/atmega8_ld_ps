@@ -1,3 +1,12 @@
+/**
+ * @file  board.h
+ * @brief Карта платы и все настройки прошивки: порты, тайминги, пределы, ПИД
+ *
+ * Единая точка правки под конкретное железо: назначение пинов, тактирование,
+ * таймауты, физические шкалы АЦП, пределы защит и заводские коэффициенты
+ * ПИД. Активная конфигурация части полей живёт в EEPROM (eeprom_cfg.h),
+ * значения здесь — только дефолты и границы.
+ */
 #ifndef __BOARD_H__
 #define __BOARD_H__
 #include <avr/io.h>
@@ -12,196 +21,208 @@
 #include "encpoll.h"
 #include "pid.h"
 #include "adc.h"
-//Timers definitions
-/* Timer0 is a plain 8-bit overflow timer on ATmega8 (no CTC/OCR0).
- * clk/8 -> 250 kHz, overflow every 256 ticks; preloading TCNT0 with 6 gives
- * 250 ticks per interrupt ~= 1 kHz. One digit is multiplexed per tick (full
- * frame ~3 ms); the same tick drives st_millis() and the control tick. */
-#define ST_CTC_HANDMADE ((uint8_t)6) // TImer0 preload: 256-6 = 250 ticks @ clk/8
-/* SET_MAX_* edit timeouts (non-blocking). */
-#define SET_MAX_TIMEOUT_MS 10000u
-//PID parameters
-/* Board defaults only (EEPROM v3 / task 36): the active gains live in g_cfg
- * and are passed to pid_Init() after CfgLoad(). The practical tuning range is
- * 0..PID_LIMIT; 0 is legal for every term (pid_Init divides by factor + 1). */
-#define P_FACTOR 2
-#define I_FACTOR 0
-#define D_FACTOR 0
-#define PID_LIMIT 99
-/* TEC (Peltier) loop, separate from the LD loop (task 28). Slow thermal
- * plant, integer degrees from TEC_C(): P = 8 duty counts per 1 C of error,
- * I trims the steady-state offset (PID update is slowed down to 10 Hz by
- * TEC_PID_TICK_DIV). SCALING_FACTOR in pid.h stays 1, so the gains below are
- * duty counts directly. Tuning TBD on hardware. */
-#define TEC_P_FACTOR 8
-#define TEC_I_FACTOR 2
-#define TEC_D_FACTOR 0
-/* TEC configuration defaults (EEPROM v2, task 29). The active values live in
- * g_cfg; these are used only when the record is missing/corrupt. */
-/* Driver protection: the Peltier current is not measured, so the duty is
- * capped well below full scale. */
-#define TEC_DEFAULT_MAX_DUTY 200
-#define TEC_DEFAULT_SETPOINT_C 25
-/* Load-time clamps for the TEC fields (garbage EEPROM must stay safe). */
-#define TEC_SETPOINT_LIMIT_MIN_C 5
-#define TEC_SETPOINT_LIMIT_MAX_C 60
-#define TEC_DUTY_LIMIT_MIN 1
-#define TEC_DUTY_LIMIT_MAX 255
-/* A 1 kHz PID on a 1 C-quantised, seconds-scale plant integrates far too
- * fast; the TEC loop is updated every 100th control tick (10 Hz). */
-#define TEC_PID_TICK_DIV 100u
-/* Integral separation band: outside +-1 C only the P term acts, so a cold or
- * hot start cannot wind the integrator up. The band matches the TEC_C
- * quantum (whole degrees). */
-#define TEC_INTEGRAL_BAND_C 1
-/* Setpoint soft-start ramp. The control branch runs on the Timer0 1 kHz tick
- * (src/timers.c: the tick flag is raised every 1 ms), so the ramp is applied
- * on every LD_SETPOINT_RAMP_TICK_DIV-th control tick:
- * 1 mA / 4 ms = 250 mA/s, i.e. the full 254 mA travel takes ~1.02 s. */
-#define LD_SETPOINT_RAMP_MA_PER_TICK 1u
-#define LD_SETPOINT_RAMP_TICK_DIV 4u
-/* TEC setpoint soft-start (task 29): 1 C every 500 control ticks = 2 C/s, so a
- * full 5..60 C excursion takes ~27 s. Applied to rampedTecSetpoint; the encoder
- * writes the target g_cfg.tecSetpoint directly. */
-#define TEC_SETPOINT_RAMP_C_PER_TICK 1
-#define TEC_SETPOINT_RAMP_TICK_DIV 500u
-/* Fan (task 41): PC3 (former NTC2 input) is now a software-PWM output.
- * The Timer0 ISR runs 32 phases at 1 kHz -> ~31 Hz, so fanDuty/32 is the high
- * fraction. PORTC is read-modify-written with FAN_PWM_MASK only: PC4/PC5
- * (segments d,e) and PC0..PC2 (ADC inputs) survive. ADC channel 3 stays in the
- * background chain on purpose; it now converts the driven pin, so adcTecI is
- * garbage - the field has no consumers (deliberate, see adc.c). */
-#define FAN_PWM_STEPS 32
-#define FAN_PWM_BIT 3
-#define FAN_PWM_MASK ((uint8_t)(1u << FAN_PWM_BIT))
-#define FAN_MAX_DUTY FAN_PWM_STEPS
-/* Third PID on NTC1 (task 41): P=8 duty counts per 1 C, I trims the floor,
- * D off (tuning TBD). Same 10 Hz cadence as the TEC loop. Independent setpoint:
- * recommended above tecSetpoint (the Peltier must win below it), but not
- * enforced - the operator decides. */
-#define FAN_P_FACTOR 8
-#define FAN_I_FACTOR 1
-#define FAN_D_FACTOR 0
-#define FAN_PID_TICK_DIV 100u
-#define FAN_DEFAULT_SETPOINT_C 30
-#define FAN_SETPOINT_LIMIT_MIN_C 20
-#define FAN_SETPOINT_LIMIT_MAX_C 60
-#define FAN_DEFAULT_MIN_DUTY 35 /* percent -> 11/32 in the 32-step scale */
-#define FAN_DUTY_LIMIT_MIN 20
-#define FAN_DUTY_LIMIT_MAX 80
-/* Fan turn-off band: 1.5 C below the setpoint. The NTC1 path is whole-degree,
- * so on the sensor quantum this is exactly "off while T < setpoint - 1"
- * (setpoint 30 C -> fan off at 28 C and below, on from 29 C). */
-#define FAN_HYSTERESIS_C 1
-/* Encoder contact persistence filter (task 42), consumed by src/EncPoll.c.
- * encoder_scan is called once per Timer0 control tick (task 46: the core
- * sleeps between events, but the knob is still sampled at ~1 kHz, the same
- * cadence as the old superloop), i.e. one sample ~1 ms. A per-pin level is
- * accepted only after ENC_FILTER_SAMPLES identical scans, so 2 samples =
- * ~1.1 ms of persistence (the low end of the 1-2 ms target). 8-16 samples
- * would mean 9-18 ms and would break a 2 ms phase. */
-#define ENC_FILTER_MS 1u
-#define ENC_FILTER_SAMPLES 2u
-//Macros definitions
-#define B(bit_no) (1 << (bit_no))
-#define CB(reg, bit_no) (reg) &= ~B(bit_no)
-#define SB(reg, bit_no) (reg) |= B(bit_no)
-#define VB(reg, bit_no) ((reg) & B(bit_no))
-#define TB(reg, bit_no) (reg) ^= B(bit_no)
+//Определения таймеров
+/* Timer0 на ATmega8 — простой 8-битный счётчик переполнения (без CTC/OCR0).
+ * clk/8 -> 250 кГц, переполнение каждые 256 тиков; предзагрузка TCNT0 = 6
+ * даёт 250 тиков до прерывания ~1 кГц. За тик выводится один разряд
+ * индикатора (полный кадр ~3 мс); тот же тик двигает st_millis() и
+ * control-такт. */
+#define ST_CTC_HANDMADE ((uint8_t)6) /**< Предзагрузка Timer0: 256-6 = 250 тиков @ clk/8. */
+/* Таймауты неблокирующей правки лимитов SET_MAX_*. */
+#define SET_MAX_TIMEOUT_MS 10000u /**< Через сколько мс редактор лимита закрывается сам. */
+//Параметры ПИД
+/* Только дефолты платы: активные коэффициенты живут в g_cfg и передаются в
+ * pid_Init() после CfgLoad(). Практический диапазон настройки 0..PID_LIMIT;
+ * 0 допустим для любого члена (pid_Init делит на factor + 1). */
+#define P_FACTOR 2 /**< P петли ЛД (по умолчанию). */
+#define I_FACTOR 0 /**< I петли ЛД (по умолчанию). */
+#define D_FACTOR 0 /**< D петли ЛД (по умолчанию). */
+#define PID_LIMIT 99 /**< Верхняя граница коэффициента ПИД в EEPROM/CLI. */
+/* Петля TEC (Пельтье), отдельная от ЛД. Медленный тепловой объект, целые
+ * градусы из TEC_C(): P = 8 единиц duty на 1 °C ошибки, I убирает
+ * статическое смещение (обновление ПИД замедлено до 10 Гц через
+ * TEC_PID_TICK_DIV). SCALING_FACTOR в pid.h равен 1, поэтому
+ * коэффициенты ниже — сразу единицы duty. Настройка уточняется на стенде. */
+#define TEC_P_FACTOR 8 /**< P петли TEC. */
+#define TEC_I_FACTOR 2 /**< I петли TEC. */
+#define TEC_D_FACTOR 0 /**< D петли TEC. */
+/* Дефолты конфигурации TEC. Активные значения в g_cfg; эти используются,
+ * только если запись EEPROM отсутствует или испорчена. */
+/* Защита драйвера: ток Пельтье не измеряется, поэтому duty ограничен
+ * заметно ниже полной шкалы. */
+#define TEC_DEFAULT_MAX_DUTY 200 /**< Кламп ШИМ TEC по умолчанию (из 255). */
+#define TEC_DEFAULT_SETPOINT_C 25 /**< Уставка TEC по умолчанию, °C. */
+/* Границы полей TEC при загрузке (мусор в EEPROM не должен быть опасен). */
+#define TEC_SETPOINT_LIMIT_MIN_C 5 /**< Минимальная уставка TEC, °C. */
+#define TEC_SETPOINT_LIMIT_MAX_C 60 /**< Максимальная уставка TEC, °C. */
+#define TEC_DUTY_LIMIT_MIN 1 /**< Минимальный кламп ШИМ TEC. */
+#define TEC_DUTY_LIMIT_MAX 255 /**< Максимальный кламп ШИМ TEC. */
+/* ПИД 1 кГц на объекте с квантом 1 °C и временем в секундах интегрирует
+ * слишком быстро; петля TEC обновляется каждый 100-й control-такт (10 Гц). */
+#define TEC_PID_TICK_DIV 100u /**< Прореживание ПИД TEC (1 кГц / 100). */
+/* Полоса интегрального разделения: вне ±1 °C работает только P, поэтому
+ * холодный или горячий старт не накручивает интегратор. Полоса совпадает с
+ * квантом TEC_C (целые градусы). */
+#define TEC_INTEGRAL_BAND_C 1 /**< Полоса ±°C, внутри которой работает I. */
+/* Рампа софт-старта уставки. Ветка управления идёт по тику Timer0 1 кГц
+ * (src/timers.c: флаг взводится каждую 1 мс), поэтому рампа применяется
+ * каждый LD_SETPOINT_RAMP_TICK_DIV-й control-такт:
+ * 1 мА / 4 мс = 250 мА/с, полный ход 254 мА — ~1.02 с. */
+#define LD_SETPOINT_RAMP_MA_PER_TICK 1u /**< Шаг рампы уставки ЛД, мА. */
+#define LD_SETPOINT_RAMP_TICK_DIV 4u /**< Тиков на один шаг рампы ЛД. */
+/* Софт-старт уставки TEC: 1 °C каждые 500 control-тиков = 2 °C/с, полный
+ * проход 5..60 °C — ~27 с. Применяется к rampedTecSetpoint; энкодер пишет
+ * цель g_cfg.tecSetpoint напрямую. */
+#define TEC_SETPOINT_RAMP_C_PER_TICK 1 /**< Шаг рампы уставки TEC, °C. */
+#define TEC_SETPOINT_RAMP_TICK_DIV 500u /**< Тиков на один шаг рампы TEC. */
+/* Вентилятор: PC3 (бывший вход NTC2) — выход программного ШИМ.
+ * ISR Timer0 прогоняет 32 фазы на 1 кГц -> ~31 Гц, поэтому fanDuty/32 —
+ * доля включения. PORTC меняется read-modify-write только с FAN_PWM_MASK:
+ * PC4/PC5 (сегменты d,e) и PC0..PC2 (входы АЦП) сохраняются. Канал АЦП 3
+ * намеренно остаётся в фоновой цепочке; теперь он оцифровывает выходной
+ * пин, поэтому adcTecI — мусор, но у поля нет потребителей (см. adc.c). */
+#define FAN_PWM_STEPS 32 /**< Число фаз ШИМ вентилятора (шагов скважности). */
+#define FAN_PWM_BIT 3 /**< Бит PORTC, на котором висит ШИМ вентилятора (PC3). */
+#define FAN_PWM_MASK ((uint8_t)(1u << FAN_PWM_BIT)) /**< Маска пина вентилятора в PORTC. */
+#define FAN_MAX_DUTY FAN_PWM_STEPS /**< Максимальная скважность, шагов. */
+/* Третий ПИД на NTC1: P = 8 единиц duty на 1 °C, I убирает полку, D выкл
+ * (настройка уточняется). Та же частота 10 Гц, что у петли TEC. Уставка
+ * независима: рекомендуется выше tecSetpoint (ниже Пельтье должен
+ * побеждать), но не навязывается — решает оператор. */
+#define FAN_P_FACTOR 8 /**< P петли вентилятора. */
+#define FAN_I_FACTOR 1 /**< I петли вентилятора. */
+#define FAN_D_FACTOR 0 /**< D петли вентилятора. */
+#define FAN_PID_TICK_DIV 100u /**< Прореживание ПИД вентилятора (1 кГц / 100). */
+#define FAN_DEFAULT_SETPOINT_C 30 /**< Уставка вентилятора по умолчанию, °C. */
+#define FAN_SETPOINT_LIMIT_MIN_C 20 /**< Минимальная уставка вентилятора, °C. */
+#define FAN_SETPOINT_LIMIT_MAX_C 60 /**< Максимальная уставка вентилятора, °C. */
+#define FAN_DEFAULT_MIN_DUTY 35 /**< Полка старта по умолчанию, % (35 % -> 11/32). */
+#define FAN_DUTY_LIMIT_MIN 20 /**< Минимальная полка старта, %. */
+#define FAN_DUTY_LIMIT_MAX 80 /**< Максимальная полка старта, %. */
+/* Полоса выключения вентилятора: 1.5 °C ниже уставки. Тракт NTC1 —
+ * целые градусы, поэтому на кванте датчика это ровно «выкл при
+ * T < setpoint - 1» (уставка 30 °C -> выкл при 28 и ниже, вкл с 29). */
+#define FAN_HYSTERESIS_C 1 /**< Гистерезис выключения вентилятора, °C. */
+/* Фильтр устойчивости контактов энкодера, используется src/EncPoll.c.
+ * encoder_scan вызывается раз за control-такт Timer0 (ядро спит между
+ * событиями, но ручка опрашивается ~1 кГц, как в прежнем суперцикле), т.е.
+ * одна выборка ~1 мс. Уровень пина принимается только после
+ * ENC_FILTER_SAMPLES одинаковых опросов: 2 выборки = ~1.1 мс устойчивости
+ * (низ целевых 1-2 мс). 8-16 выборок дали бы 9-18 мс и сломали бы фазу
+ * 2 мс. */
+#define ENC_FILTER_MS 1u /**< Целевое время фильтра энкодера, мс. */
+#define ENC_FILTER_SAMPLES 2u /**< Идентичных выборок до принятия уровня пина. */
+//Определения макросов
+#define B(bit_no) (1 << (bit_no)) /**< Маска бита bit_no. */
+#define CB(reg, bit_no) (reg) &= ~B(bit_no) /**< Сбросить бит reg. */
+#define SB(reg, bit_no) (reg) |= B(bit_no) /**< Установить бит reg. */
+#define VB(reg, bit_no) ((reg) & B(bit_no)) /**< Прочитать бит reg. */
+#define TB(reg, bit_no) (reg) ^= B(bit_no) /**< Инвертировать бит reg. */
 
-//LD definitions
-/* LD_CURRENT_MAX/MIN, LD_VOLTAGE_MAX/MIN removed in the flash task 35: they
- * were leftovers from the pre-EEPROM limits and had no users (grep: only the
- * definitions themselves). The live limits are the config defaults/clamps
- * below (LD_MAX_CURRENT_MA, LD_MAX_VOLTAGE_MV, LD_MAX_*_LIMIT_*) plus g_cfg. */
-/* TB() (toggle bit) has no users either but stays: it is part of the generic
- * B/CB/SB/VB bit helper set, not a refactor orphan. */
+//Определения ЛД
+/* Живые пределы — дефолты/клампы конфигурации ниже (LD_MAX_CURRENT_MA,
+ * LD_MAX_VOLTAGE_MV, LD_MAX_*_LIMIT_*) плюс g_cfg. TB() (инверсия бита)
+ * тоже без вызовов, но остаётся частью общего набора B/CB/SB/VB. */
 
-/* ADC -> physical units (integer only, calibration to be refined on hardware).
- * Internal 2.56 V reference: 1 count = 2.5 mV.
- * Current sense (shunt + amplifier): 1 count = 1 mA, i.e. 2.5 mV per mA.
- * Voltage sense: 1 count = 2.5 mV.
- * Both macros saturate at 1023 counts -> 1023 mA / 2557 mV.
+/* АЦП -> физические единицы (только целочисленно, калибровка уточняется на
+ * стенде). Внутренний ИОН 2,56 В: 1 отсчёт = 2.5 мВ.
+ * Датчик тока (шунт + усилитель): 1 отсчёт = 1 мА, т.е. 2.5 мВ на 1 мА.
+ * Датчик напряжения: 1 отсчёт = 2.5 мВ.
+ * Оба макроса насыщаются на 1023 отсчётах -> 1023 мА / 2557 мВ.
  *
- * NOTE on the scale: a coarser 0.4 counts/mA (= 2.5 mA per count) would make
- * the P-only loop (P_FACTOR=2) run at unity gain between 2.5 mA steps and
- * 12 duty units per step, which limit-cycles instead of settling. With
- * 1 counts/mA the loop gain is 2*0.4 = 0.8 and the 1 mA quantum maps to 2.5
- * duty units, so the controller converges. */
-#define CUR_CNT_PER_MA 1u
-#define VOLT_MV_X2_PER_CNT 5u /* 2.5 mV per count, stored doubled */
-#define LD_MA(cnt) ((uint16_t)((uint16_t)(cnt) / CUR_CNT_PER_MA))
+ * О шкале: более грубая 0.4 отсчёта/мА (= 2.5 мА на отсчёт) заставила бы
+ * P-петлю (P_FACTOR=2) работать с единичным усилением между шагами 2.5 мА и
+ * 12 единицами duty за шаг — это автоколебания вместо сходимости. При
+ * 1 отсчёт/мА усиление петли 2*0.4 = 0.8, а квант 1 мА даёт 2.5 единицы
+ * duty, и регулятор сходится. */
+#define CUR_CNT_PER_MA 1u /**< Отсчётов АЦП на 1 мА датчика тока. */
+#define VOLT_MV_X2_PER_CNT 5u /**< 2.5 мВ на отсчёт, хранится удвоенным. */
+#define LD_MA(cnt) ((uint16_t)((uint16_t)(cnt) / CUR_CNT_PER_MA)) /**< Отсчёты -> мА. */
+/** Отсчёты -> мВ (удвоенная константа делится на 2). */
 #define LD_MV(cnt) ((uint16_t)(((uint16_t)(cnt) * VOLT_MV_X2_PER_CNT) / 2u))
-/* Interlock defaults, physical units (reachable by an ADC full-scale fault). */
-#define LD_MAX_CURRENT_MA 300u
-#define LD_MAX_VOLTAGE_MV 2500u
-/* Editor clamps per unit: current in mA, voltage in mV (ADC full scale ~2557 mV,
- * so the voltage limit must not be clamped by the current range). */
-#define LD_MAX_CURRENT_LIMIT_MA 1023u
-#define LD_MAX_VOLTAGE_LIMIT_MV 3000u
-/* Encoder current step (task 44): one LD-mode detent moves the setpoint by
- * encStepMa mA, persisted in EEPROM v5. The step itself is clamped 1..10 at
- * load and by the CLI; the setpoint range stays 1..999 mA (the 3-digit
- * display), while the maxLdI interlock still accepts up to 1023 mA. */
-#define LD_ENC_STEP_MA_MIN 1
-#define LD_ENC_STEP_MA_MAX 10
-#define LD_ENC_STEP_DEFAULT_MA 1
-#define LD_ENC_MAX_MA 999u
-/* Open-load interlock (LD_OPEN_ERROR): a laser diode that is disconnected (or
- * has an open bond wire) sits at the driver's compliance voltage while no
- * current can flow. The voltage threshold is just below LD_MAX_VOLTAGE_MV so a
- * plain full-scale overvoltage still trips the voltage interlock, while the
- * 2400..maxLdV band at ~0 mA identifies an open load. */
-#define LD_OPEN_VOLTAGE_MV 2400u
-#define LD_OPEN_CURRENT_MA 20u
+/* Дефолты защит в физических единицах (достижимы при отказе АЦП на полной
+ * шкале). */
+#define LD_MAX_CURRENT_MA 300u /**< Лимит тока ЛД по умолчанию, мА. */
+#define LD_MAX_VOLTAGE_MV 2500u /**< Лимит напряжения ЛД по умолчанию, мВ. */
+/* Клампы редактора по единицам: ток в мА, напряжение в мВ (полная шкала АЦП
+ * ~2557 мВ, поэтому лимит напряжения нельзя клемпить диапазоном тока). */
+#define LD_MAX_CURRENT_LIMIT_MA 1023u /**< Максимум лимита тока, мА. */
+#define LD_MAX_VOLTAGE_LIMIT_MV 3000u /**< Максимум лимита напряжения, мВ. */
+/* Шаг тока энкодера: один детент в режиме ЛД двигает уставку на encStepMa
+ * мА, хранится в EEPROM v5. Сам шаг клемпится 1..10 при загрузке и в CLI;
+ * диапазон уставки остаётся 1..999 мА (3-значный индикатор), а защита по
+ * maxLdI по-прежнему принимает до 1023 мА. */
+#define LD_ENC_STEP_MA_MIN 1 /**< Минимальный шаг энкодера, мА. */
+#define LD_ENC_STEP_MA_MAX 10 /**< Максимальный шаг энкодера, мА. */
+#define LD_ENC_STEP_DEFAULT_MA 1 /**< Шаг энкодера по умолчанию, мА. */
+#define LD_ENC_MAX_MA 999u /**< Максимум уставки ЛД с индикатора, мА. */
+/* Защита от обрыва нагрузки (LD_OPEN_ERROR): отключённый лазерный диод (или
+ * оборванная перемычка) стоит на напряжении полки драйвера, пока ток не
+ * течёт. Порог напряжения чуть ниже LD_MAX_VOLTAGE_MV, чтобы обычное
+ * перенапряжение на полной шкале всё равно ловилось защитой напряжения, а
+ * полоса 2400..maxLdV при ~0 мА означала обрыв. */
+#define LD_OPEN_VOLTAGE_MV 2400u /**< Порог напряжения обрыва, мВ. */
+#define LD_OPEN_CURRENT_MA 20u /**< Порог тока обрыва, мА. */
 
-/* NTC1 (PA2) -> TEC/LD temperature, integer linear model (calibration to be
- * refined on hardware: replace the two constants with the measured curve).
- * counts 262 -> 0 C, 10 counts per degree, so 512 counts -> 25 C.
- * TEC_C() is signed: below 262 counts the result is negative (e.g. 102 ->
- * -16 C), which the over-temperature interlock simply treats as "cold".
- * The linear map is only trusted inside NTC_CNT_MIN..NTC_CNT_MAX; anything
- * outside means an open/shorted probe (Etn). */
-#define NTC_CNT_MIN 100u
-#define NTC_CNT_MAX 900u
-#define NTC_CNT_AT_0C 262
-#define NTC_CNT_PER_DEG 10
+/* NTC1 (PA2) -> температура TEC/ЛД, целочисленная линейная модель
+ * (калибровка уточняется на стенде: заменить две константы измеренной
+ * кривой). 262 отсчёта -> 0 °C, 10 отсчётов на градус, т.е. 512 -> 25 °C.
+ * TEC_C() знаковый: ниже 262 отсчётов результат отрицательный (например,
+ * 102 -> -16 °C), защита от перегрева трактует это просто как «холодно».
+ * Линейная карта достоверна только внутри NTC_CNT_MIN..NTC_CNT_MAX; вне
+ * диапазона — обрыв/КЗ датчика (Etn). */
+#define NTC_CNT_MIN 100u /**< Нижняя граница исправного датчика, отсчёты. */
+#define NTC_CNT_MAX 900u /**< Верхняя граница исправного датчика, отсчёты. */
+#define NTC_CNT_AT_0C 262 /**< Отсчёты NTC1 при 0 °C. */
+#define NTC_CNT_PER_DEG 10 /**< Отсчётов NTC1 на 1 °C. */
+/** Отсчёты NTC1 -> °C (знаковая линейная шкала). */
 #define TEC_C(cnt) ((int16_t)(((int32_t)(int16_t)(cnt) - (int32_t)NTC_CNT_AT_0C) / \
 			      (int32_t)NTC_CNT_PER_DEG))
-/* Over-temperature trip for the laser diode (NTC1 >= g_cfg.tecMaxTemp, default
- * 45 C; EEPROM v2 / task 29). Clamped at load to 30..80 C. */
-#define TEC_DEFAULT_MAX_TEMP_C 45
-#define TEC_TEMP_LIMIT_MIN_C 30
-#define TEC_TEMP_LIMIT_MAX_C 80
+/* Порог перегрева лазерного диода (NTC1 >= g_cfg.tecMaxTemp, по умолчанию
+ * 45 °C). При загрузке клемпится 30..80 °C. */
+#define TEC_DEFAULT_MAX_TEMP_C 45 /**< Порог перегрева ЛД по умолчанию, °C. */
+#define TEC_TEMP_LIMIT_MIN_C 30 /**< Минимальный порог перегрева, °C. */
+#define TEC_TEMP_LIMIT_MAX_C 80 /**< Максимальный порог перегрева, °C. */
 
-#define CONTROL_LD_CURRENT 10
-#define SET_MAX_CURENT 11
-#define SET_MAX_VOLTAGE 12
-#define LD_OVERCURRENT_ERROR 13
-#define LD_OVERVOLTAGE_ERROR 14
-#define LD_OPEN_ERROR 15
-#define TEC_SENSOR_ERROR 16
-#define TEC_OVERTEMP_ERROR 17
-/* Boot after an abnormal reset (MCUCSR.WDRF or BORF): LD current stays off
- * until the operator acknowledges with a button press (then re-ramp from 0). */
-#define ABNORMAL_BOOT_ERROR 18
+#define CONTROL_LD_CURRENT 10 /**< Рабочий режим: регулирование тока ЛД. */
+#define SET_MAX_CURENT 11 /**< Редактор лимита тока (после Eoc). */
+#define SET_MAX_VOLTAGE 12 /**< Редактор лимита напряжения (после Evo). */
+#define LD_OVERCURRENT_ERROR 13 /**< Eoc: ток достиг maxLdI. */
+#define LD_OVERVOLTAGE_ERROR 14 /**< Evo: напряжение достигло maxLdV. */
+#define LD_OPEN_ERROR 15 /**< Eop: обрыв нагрузки. */
+#define TEC_SENSOR_ERROR 16 /**< Etn: NTC1 вне исправного диапазона. */
+#define TEC_OVERTEMP_ERROR 17 /**< Eot: перегрев ЛД. */
+/* Загрузка после аномального сброса (MCUCSR.WDRF или BORF): ток ЛД остаётся
+ * выключенным, пока оператор не подтвердит кнопкой (далее re-ramp от 0). */
+#define ABNORMAL_BOOT_ERROR 18 /**< E--: аномальный сброс, ждём подтверждения. */
 
+/** Управляющее состояние устройства и измеренные величины (общее с CLI). */
 typedef struct device_cb {
-	uint8_t deviceState;
-	uint16_t setLdI;
-	uint16_t currentLdI;
-	uint16_t currentLdV;
-	uint16_t maxLdI;
-	uint16_t maxLdV;
+	uint8_t deviceState; /**< Текущее состояние автомата (CONTROL или *_ERROR). */
+	uint16_t setLdI; /**< Уставка тока ЛД, мА (цель рампы). */
+	uint16_t currentLdI; /**< Измеренный ток ЛД, мА. */
+	uint16_t currentLdV; /**< Измеренное напряжение ЛД, мВ. */
+	uint16_t maxLdI; /**< Действующий лимит тока, мА. */
+	uint16_t maxLdV; /**< Действующий лимит напряжения, мВ. */
 } device_cb;
 
+/**
+ * @brief Миллисекунды с запуска
+ * @return значение счётчика 1 кГц (сравнивать только разностью)
+ */
 uint32_t st_millis(void);
-/* Test-and-clear of the 1 kHz control tick (raised only in TIMER0_COMP ISR). */
+/**
+ * @brief Забрать control-тик (test-and-clear)
+ * @return 1, если тик ожидал обработки
+ */
 uint8_t st_tick(void);
-/* Task 46: peek the tick flag without clearing it (sleep work_pending). */
+/**
+ * @brief Проверить control-тик без сброса (гейт сна)
+ * @return 1, если тик ожидает обработки
+ */
 uint8_t st_tick_pending(void);
-/* Fan PWM duty (0..FAN_PWM_STEPS), consumed by the Timer0 ISR (task 41).
- * Single byte: the main loop writes it directly (atomic on AVR). */
+/* Скважность ШИМ вентилятора (0..FAN_PWM_STEPS), читает ISR Timer0.
+ * Один байт: главный цикл пишет напрямую (на AVR атомарно). */
 extern volatile uint8_t fanDuty;
 ISR(TIMER0_OVF_vect);
 

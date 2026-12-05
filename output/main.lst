@@ -15,21 +15,21 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, READONLY, OCTETS
   5 .debug_aranges 00000360  00000000  00000000  00001b50  2**3
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  6 .debug_info   00003e32  00000000  00000000  00001eb0  2**0
+  6 .debug_info   00003e40  00000000  00000000  00001eb0  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  7 .debug_abbrev 00001966  00000000  00000000  00005ce2  2**0
+  7 .debug_abbrev 0000198c  00000000  00000000  00005cf0  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  8 .debug_line   00004ba1  00000000  00000000  00007648  2**0
+  8 .debug_line   00004bc3  00000000  00000000  0000767c  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
-  9 .debug_frame  000005a0  00000000  00000000  0000c1ec  2**2
+  9 .debug_frame  000005a0  00000000  00000000  0000c240  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 10 .debug_str    00000c05  00000000  00000000  0000c78c  2**0
+ 10 .debug_str    00000c05  00000000  00000000  0000c7e0  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 11 .debug_line_str 000001dd  00000000  00000000  0000d391  2**0
+ 11 .debug_line_str 000001dd  00000000  00000000  0000d3e5  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 12 .debug_loclists 00001c4f  00000000  00000000  0000d56e  2**0
+ 12 .debug_loclists 00001c4f  00000000  00000000  0000d5c2  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 13 .debug_rnglists 00000395  00000000  00000000  0000f1bd  2**0
+ 13 .debug_rnglists 00000395  00000000  00000000  0000f211  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
 
 Disassembly of section .text:
@@ -151,10 +151,10 @@ Disassembly of section .text:
       b6:	a4 cf       	rjmp	.-184    	; 0x0 <__vectors>
 
 000000b8 <adc_init>:
-static volatile uint8_t AdcCounter; /* channel being converted now */
-static volatile uint8_t AdcPass; /* completed 4-channel passes, 0..31 */
-static volatile uint8_t adcReady; /* 32-pass average batch published */
-
+ * Reduction (SM=01 + SE); MCUCR.SE здесь не взводится — его ставит и
+ * снимает sleep_enable()/sleep_disable() вокруг sleep_cpu(), иначе SE
+ * оставался бы взведён в активном режиме.
+ */
 void adc_init(void) {
 	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), ADC0
       b8:	80 ec       	ldi	r24, 0xC0	; 192
@@ -166,10 +166,6 @@ void adc_init(void) {
       be:	86 b9       	out	0x06, r24	; 6
 
 000000c0 <.Loc.5>:
-	/* Задача 46: ADC Noise Canceler включается самим входом в ADC Noise
-	 * Reduction sleep (SM=01 + SE). MCUCR.SE здесь не взводится: его
-	 * ставит/снимает sleep_enable()/sleep_disable() вокруг sleep_cpu(),
-	 * иначе SE оставался бы взведён в активном режиме. */
 	AdcCounter = 0;
       c0:	10 92 70 00 	sts	0x0070, r1	; 0x800070 <AdcCounter>
 
@@ -190,7 +186,11 @@ void adc_init(void) {
       ce:	08 95       	ret
 
 000000d0 <__vector_14>:
-
+ * @brief Прерывание ADC: накопление отсчёта и перезапуск цепочки
+ *
+ * Читает ADCW текущего канала, переключает мультиплексор на следующий и
+ * снова взводит ADSC. Раз в 32 прохода публикует пакет.
+ */
 ISR(ADC_vect) {
       d0:	0f 92       	push	r0
       d2:	0f b6       	in	r0, 0x3f	; 63
@@ -266,7 +266,7 @@ ISR(ADC_vect) {
      134:	80 93 6f 00 	sts	0x006F, r24	; 0x80006f <AdcPass>
 
 00000138 <.Loc.30>:
-		if (AdcPass >= 32) { //32 полных прохода -> усреднение
+		if (AdcPass >= 32) { //32 полных прохода: публикуем усреднение
      138:	80 91 6f 00 	lds	r24, 0x006F	; 0x80006f <AdcPass>
 
 0000013c <.Loc.32>:
@@ -370,9 +370,9 @@ ISR(ADC_vect) {
      1b4:	18 95       	reti
 
 000001b6 <adc_pending>:
-
-/* Task 46: sleep gate peek. Set only in the ADC ISR, single byte -> atomic;
- * no clear, adc_poll() stays the only consumer. */
+ *
+ * @return 1, если пакет опубликован и ещё не забран
+ */
 uint8_t adc_pending(void) {
 	return adcReady;
 }
@@ -380,7 +380,11 @@ uint8_t adc_pending(void) {
      1ba:	08 95       	ret
 
 000001bc <adc_poll>:
-
+ * контексте главного цикла.
+ *
+ * out — приёмник снимка АЦП в «сырых» counts; возврат 1, если пакет был
+ * готов и скопирован, иначе 0.
+ */
 uint8_t adc_poll(adc_cb *out) {
      1bc:	cf 92       	push	r12
      1be:	df 92       	push	r13
@@ -540,7 +544,7 @@ static __ATTR_ALWAYS_INLINE__ void __iRestore(const  uint8_t *__s)
      272:	95 83       	std	Z+5, r25	; 0x05
 
 00000274 <.Loc.100>:
-	/* Канал 3 (PC3) с задачи 41 — выход ШИМ вентилятора: АЦП по-прежнему его
+	/* Канал 3 (PC3) — выход ШИМ вентилятора: АЦП по-прежнему его
 	 * оцифровывает, но значение бессмысленно. Поле никем не потребляется
 	 * (grep: adcTecI только здесь и в adc.h), цепочку намеренно не меняем. */
 	out->adcTecI = (uint16_t)(sums[3] >> 5);
@@ -583,11 +587,11 @@ static __ATTR_ALWAYS_INLINE__ void __iRestore(const  uint8_t *__s)
      2a8:	08 95       	ret
 
 000002aa <__vector_9>:
-
-/* Timer0 overflow at ~1 kHz (clk/8, TCNT0 preload 6). One call per tick:
- * the 7-segment multiplexer advances one digit, st_millis() advances 1 ms and
- * the control tick flag is raised for the main loop. ISR work is kept short
- * (no delays, no loops over channels). */
+ *
+ * За тик: перезагрузка TCNT0 (держит период), шаг мультиплексора, фаза
+ * ШИМ вентилятора, инкремент st_millis() и взвод control-тика. Работа ISR
+ * держится короткой — без задержек и циклов по каналам.
+ */
 ISR(TIMER0_OVF_vect) {
      2aa:	1f 92       	push	r1
      2ac:	0f 92       	push	r0
@@ -608,7 +612,7 @@ ISR(TIMER0_OVF_vect) {
      2ca:	ff 93       	push	r31
 
 000002cc <.Loc.1>:
-	TCNT0 = ST_CTC_HANDMADE; /* first: keep the ~1 kHz period tight */
+	TCNT0 = ST_CTC_HANDMADE; /* первым делом: держим период ~1 кГц */
      2cc:	86 e0       	ldi	r24, 0x06	; 6
      2ce:	82 bf       	out	0x32, r24	; 50
 
@@ -617,9 +621,9 @@ ISR(TIMER0_OVF_vect) {
      2d0:	70 da       	rcall	.-2848   	; 0xfffff7b2 <__eeprom_end+0xff7ef7b2>
 
 000002d2 <.LVL0>:
-	/* Fan PWM after seg_isr(): PORTC is read-modify-written with FAN_PWM_MASK,
-	 * so the segment bits PC4/PC5 written above and the ADC inputs PC0..PC2
-	 * are preserved. */
+	/* ШИМ вентилятора после seg_isr(): PORTC меняется read-modify-write с
+	 * FAN_PWM_MASK, поэтому записанные выше сегменты PC4/PC5 и входы АЦП
+	 * PC0..PC2 сохраняются. */
 	st_fanPwmPhase = (uint8_t)((st_fanPwmPhase + 1) & (FAN_PWM_STEPS - 1));
      2d2:	80 91 91 00 	lds	r24, 0x0091	; 0x800091 <st_fanPwmPhase>
      2d6:	8f 5f       	subi	r24, 0xFF	; 255
@@ -631,9 +635,10 @@ ISR(TIMER0_OVF_vect) {
      2da:	80 93 91 00 	sts	0x0091, r24	; 0x800091 <st_fanPwmPhase>
 
 000002de <.Loc.8>:
-	/* Branchless phase<duty: (phase-duty) is negative exactly for phase<duty;
-	 * its bit 7 then reaches FAN_PWM_MASK through >>4 (values stay <=31 or
-	 * wrap to 224..255, so bit 3 of >>4 is the sign). */
+	/* Без ветвления phase<duty: (phase-duty) отрицательно ровно при
+	 * phase<duty; его бит 7 через >>4 попадает в FAN_PWM_MASK (значения
+	 * остаются <=31 либо заворачиваются в 224..255, поэтому бит 3 после
+	 * >>4 — знак). */
 	PORTC = (uint8_t)((PORTC & (uint8_t)~FAN_PWM_MASK) |
      2de:	95 b3       	in	r25, 0x15	; 21
 
@@ -691,7 +696,9 @@ ISR(TIMER0_OVF_vect) {
      33c:	18 95       	reti
 
 0000033e <st_millis>:
-/* Wrap-safe: callers must use only unsigned differences (now - before). */
+ *
+ * @return миллисекунды с момента запуска
+ */
 uint32_t st_millis(void) {
 	uint32_t m;
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
@@ -719,7 +726,9 @@ uint32_t st_millis(void) {
      354:	08 95       	ret
 
 00000356 <st_tick>:
-/* Raised in the Timer0 ISR only, cleared here only: no lost tick. */
+ *
+ * @return 1, если с последнего вызова прошёл хотя бы один тик
+ */
 uint8_t st_tick(void) {
 	uint8_t tick;
 	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) {
@@ -748,8 +757,9 @@ uint8_t st_tick(void) {
      364:	08 95       	ret
 
 00000366 <st_tick_pending>:
-/* Task 46: peek without clearing, called with interrupts already disabled by
- * the sleep anti-race block (src/main.c). */
+ *
+ * @return 1, если тик ожидает обработки
+ */
 uint8_t st_tick_pending(void) {
 	return st_controlTick;
 }
@@ -757,7 +767,7 @@ uint8_t st_tick_pending(void) {
      36a:	08 95       	ret
 
 0000036c <encoder_scan>:
-	 * the superloop polls far faster than a hand turns. */
+uint8_t encoder_scan(void) {
 	static uint8_t prevLevel;
 	static int8_t quarter;
 	static uint8_t stableLevel;
@@ -777,10 +787,10 @@ uint8_t st_tick_pending(void) {
 
 00000376 <.LVL0>:
 
-	/* N=2 per-pin persistence: a bit is accepted only when the last two raw
-	 * samples agree; a bit that just changed keeps its old stable value.
-	 * Identical to two per-pin "consecutive equal samples" counters, but
-	 * two bytes instead of four. */
+	/* Устойчивость N=2 на пин: бит принимается, только когда две последние
+	 * сырые выборки совпали; только что изменившийся бит держит старое
+	 * стабильное значение. Эквивалентно двум счётчикам «подряд равных
+	 * выборок», но два байта вместо четырёх. */
 	const uint8_t agree = (uint8_t)(~(raw ^ rawPrev) & 3u);
      376:	20 91 a5 00 	lds	r18, 0x00A5	; 0x8000a5 <rawPrev.7>
 
@@ -905,9 +915,10 @@ uint8_t st_tick_pending(void) {
      3e8:	ef cf       	rjmp	.-34     	; 0x3c8 <.L8>
 
 000003ea <encoder_set>:
-/* Called by main.c on the mode toggle: force the absolute position back to the
- * LD setpoint so the knob resumes from the current current (the TEC branch
- * edited the temperature, not the encoder counter). */
+ * (ветка TEC правила температуру, а не счётчик энкодера).
+ *
+ * p_value — желаемое положение, клемпится в 1..254.
+ */
 void encoder_set(uint8_t p_value) {
 	if (p_value < 1) p_value = 1;
      3ea:	80 30       	cpi	r24, 0x00	; 0
@@ -935,10 +946,10 @@ void encoder_set(uint8_t p_value) {
      3fc:	fb cf       	rjmp	.-10     	; 0x3f4 <.L10>
 
 000003fe <encoder_button>:
- * A pressed level (0) is only accepted after it has been stable for
- * BUTTON_DEBOUNCE_MS; the press is reported once, on release, and classified by
- * the held duration (SHORT >= DEBOUNCE_MS, LONG >= BUTTON_LONG_MS). The main
- * loop never busy-waits on the button, so WDT and the 1 kHz tick keep running.
+ * LONG >= BUTTON_LONG_MS). Главный цикл не ждёт кнопку, поэтому WDT и тик
+ * 1 кГц продолжают работать.
+ *
+ * @return BUTTON_NO_PRESS / BUTTON_SHORT_PRESS / BUTTON_LONG_PRESS
  */
 uint8_t encoder_button(void) {
      3fe:	cf 93       	push	r28
@@ -1006,7 +1017,7 @@ uint8_t encoder_button(void) {
      450:	88 f0       	brcs	.+34     	; 0x474 <.L19>
 
 00000452 <.Loc.84>:
-		return BUTTON_NO_PRESS; /* debounce window still open */
+		return BUTTON_NO_PRESS; /* окно антидребезга ещё открыто */
 
 	if (raw && !stableDown) {
      452:	90 91 9c 00 	lds	r25, 0x009C	; 0x80009c <stableDown.1>
@@ -1025,14 +1036,14 @@ uint8_t encoder_button(void) {
      460:	80 93 9c 00 	sts	0x009C, r24	; 0x80009c <stableDown.1>
 
 00000464 <.Loc.90>:
-		pressStartMs = rawChangeMs; /* duration starts at the first low level */
+		pressStartMs = rawChangeMs; /* отсчёт с первого низкого уровня */
      464:	40 93 98 00 	sts	0x0098, r20	; 0x800098 <pressStartMs.0>
      468:	50 93 99 00 	sts	0x0099, r21	; 0x800099 <pressStartMs.0+0x1>
      46c:	60 93 9a 00 	sts	0x009A, r22	; 0x80009a <pressStartMs.0+0x2>
      470:	70 93 9b 00 	sts	0x009B, r23	; 0x80009b <pressStartMs.0+0x3>
 
 00000474 <.L19>:
-		return BUTTON_NO_PRESS; /* debounce window still open */
+		return BUTTON_NO_PRESS; /* окно антидребезга ещё открыто */
      474:	80 e0       	ldi	r24, 0x00	; 0
      476:	1c c0       	rjmp	.+56     	; 0x4b0 <.L13>
 
@@ -1091,10 +1102,10 @@ uint8_t encoder_button(void) {
      4b8:	fb cf       	rjmp	.-10     	; 0x4b0 <.L13>
 
 000004ba <enter_state>:
-	}
-	if (out < (int16_t)minDuty) out = (int16_t)minDuty;
-	fanDuty = (uint8_t)out;
-}
+/**
+ * @brief Перейти в новое состояние автомата
+ * @param state новое состояние (CONTROL_* / SET_MAX_* / *_ERROR)
+ */
 static void enter_state(uint8_t state) {
 	deviceCb.deviceState = state;
      4ba:	80 93 62 00 	sts	0x0062, r24	; 0x800062 <deviceCb>
@@ -1118,10 +1129,10 @@ static void enter_state(uint8_t state) {
      4d4:	08 95       	ret
 
 000004d6 <enter_control_from_fault>:
-}
-/* Выход из любой ошибки — только плавный старт: рампа начинается с 0, чтобы
- * P-контроллер не вбросил полную ступень ШИМ в лазерный диод. Это осознанно
- * меняет поведение всех ошибок и закрывает BACKLOG «re-ramp on enable». */
+ * Выход из любой ошибки — только через рамку с 0, чтобы P-контроллер не
+ * вбросил полную ступень ШИМ в лазерный диод. Это осознанно общее
+ * поведение всех ошибок.
+ */
 static void enter_control_from_fault(void) {
 	rampedSetLdI = 0;
      4d6:	10 92 bb 00 	sts	0x00BB, r1	; 0x8000bb <rampedSetLdI>
@@ -1132,8 +1143,8 @@ static void enter_control_from_fault(void) {
      4de:	10 92 ba 00 	sts	0x00BA, r1	; 0x8000ba <rampTickCount>
 
 000004e2 <.Loc.14>:
-	/* An abnormal boot leaves OC1A detached (safe boot); a deliberate
-	 * acknowledgement re-attaches it while OCR1A is still 0. */
+	/* Аномальная загрузка оставляет OC1A отключённым (безопасный старт);
+	 * осознанное подтверждение подключает его снова, пока OCR1A ещё 0. */
 	SB(TCCR1A, COM1A1);
      4e2:	8f b5       	in	r24, 0x2f	; 47
      4e4:	80 68       	ori	r24, 0x80	; 128
@@ -1476,11 +1487,11 @@ void display_out(uint16_t value) {
      654:	75 cf       	rjmp	.-278    	; 0x540 <toggle_edit_mode>
 
 00000656 <main>:
-		if (value > (int32_t)LD_MAX_VOLTAGE_LIMIT_MV) value = (int32_t)LD_MAX_VOLTAGE_LIMIT_MV;
-		deviceCb.maxLdV = (uint16_t)value;
-	}
-	display_out((uint16_t)value);
-}
+ * до включения ШИМ; EEPROM — до первого использования лимитов; WDT — после
+ * всех блокирующих инициализаций.
+ *
+ * @return не возвращает управление
+ */
 int main(void) {
      656:	cd b7       	in	r28, 0x3d	; 61
      658:	de b7       	in	r29, 0x3e	; 62
@@ -1506,7 +1517,7 @@ int main(void) {
      672:	e9 f7       	brne	.-6      	; 0x66e <.L0^B1>
 
 00000674 <.Loc.180>:
-	//initiate ports
+	//Инициализация портов
 	DDRD = 0xFC; //PD2..PD6 сегменты + PD7 CA1; PD0/PD1 = UART (входы, без pull-up)
      674:	8c ef       	ldi	r24, 0xFC	; 252
      676:	81 bb       	out	0x11, r24	; 17
@@ -1517,23 +1528,23 @@ int main(void) {
      67a:	87 bb       	out	0x17, r24	; 23
 
 0000067c <.Loc.184>:
-	SB(DDRB, PB2); /* PB2 = OC1B (TEC PWM): выход, как и было в DDRB=0b11000111 */
+	SB(DDRB, PB2); /* PB2 = OC1B (ШИМ TEC): выход, как и было в DDRB=0b11000111 */
      67c:	ba 9a       	sbi	0x17, 2	; 23
 
 0000067e <.Loc.185>:
-	//PB0 - dp (7-seg ), PB1 - PWM LD (OC1A), PB2 - TEC PWM (OC1B), PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
-	DDRC = 0b11111000; //PC4/PC5 = сегменты d,e; PC3 = Fan PWM (бывш. NTC2); PC0-PC2 - ADC входы
+	//PB0 - dp (7-seg), PB1 - ШИМ ЛД (OC1A), PB2 - ШИМ TEC (OC1B), PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
+	DDRC = 0b11111000; //PC4/PC5 = сегменты d,e; PC3 = ШИМ вентилятора (бывш. NTC2); PC0-PC2 - входы АЦП
      67e:	88 ef       	ldi	r24, 0xF8	; 248
      680:	84 bb       	out	0x14, r24	; 20
 
 00000682 <.Loc.187>:
 	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2 (свободен), PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
-	//AREF - 5v, or internal 2.56V
-	PORTD = 0; // Ставим нули на семисегментнике; PD0/PD1 без pull-up
+	//AREF - 5 В или внутренний ИОН 2,56 В
+	PORTD = 0; // Нули на семисегментнике; PD0/PD1 без pull-up
      682:	12 ba       	out	0x12, r1	; 18
 
 00000684 <.Loc.189>:
-	PORTB = 0b00111000; // Ставим нули на семисегментнике
+	PORTB = 0b00111000; // Нули на семисегментнике
      684:	88 e3       	ldi	r24, 0x38	; 56
      686:	88 bb       	out	0x18, r24	; 24
 
@@ -1555,8 +1566,9 @@ int main(void) {
      68c:	14 be       	out	0x34, r1	; 52
 
 0000068e <.Loc.198>:
-		/* WDRF = bit 3 (watchdog), BORF = bit 2 (brown-out). PORF/EXTRF
-		 * (power-on / external) are normal boots and keep the old path. */
+		/* WDRF = бит 3 (сторожевой таймер), BORF = бит 2 (просадка
+		 * питания). PORF/EXTRF (включение/внешний сброс) — нормальная
+		 * загрузка, старый путь сохраняется. */
 		if (mcusr & (B(3) | B(2))) abnormalBoot = 1;
      68e:	1c 70       	andi	r17, 0x0C	; 12
 
@@ -1579,7 +1591,7 @@ int main(void) {
 0000069c <.LBE177>:
 	}
 	if (abnormalBoot) {
-		pwm_output(0); /* ЛД-ток запрещён немедленно */
+		pwm_output(0); /* ток ЛД запрещён немедленно */
 		deviceCb.deviceState = ABNORMAL_BOOT_ERROR;
      69c:	82 e1       	ldi	r24, 0x12	; 18
      69e:	80 93 62 00 	sts	0x0062, r24	; 0x800062 <deviceCb>
@@ -1589,11 +1601,11 @@ int main(void) {
      6a2:	11 e0       	ldi	r17, 0x01	; 1
 
 000006a4 <.L28>:
-	}
 
-	/* Restore persisted limits; a bad magic/CRC (erased/first boot) falls
-	 * back to the board.h defaults. Clamp even a valid record, so garbage
-	 * that happens to pass the CRC cannot switch the interlocks off. */
+	/* Восстановить сохранённые лимиты; неверные magic/CRC (стёртая EEPROM
+	 * или первый запуск) откатывают на дефолты board.h. Клемпится даже
+	 * валидная запись: мусор, случайно прошедший CRC, не должен отключать
+	 * защиты. */
 	CfgLoad();
      6a4:	77 d3       	rcall	.+1774   	; 0xd94 <CfgLoad>
 
@@ -1677,14 +1689,14 @@ int main(void) {
      6fc:	82 bf       	out	0x32, r24	; 50
 
 000006fe <.Loc.242>:
-	SB(TIMSK, TOIE0); // Enable timer0 overflow interrupt
+	SB(TIMSK, TOIE0); // разрешить прерывание переполнения Timer0
      6fe:	89 b7       	in	r24, 0x39	; 57
      700:	81 60       	ori	r24, 0x01	; 1
      702:	89 bf       	out	0x39, r24	; 57
 
 00000704 <.Loc.243>:
 
-	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A LD PWM (COM1A1) only on a normal boot; WGM10=1, 8 бит. COM1B1 включается только внутри tec_pwm при duty>0 */
+	TCCR1A = abnormalBoot ? 0b00000001 : 0b10000001; /* OC1A ШИМ ЛД (COM1A1) только при нормальной загрузке; WGM10=1, 8 бит. COM1B1 включается только внутри tec_pwm при duty>0 */
      704:	81 2f       	mov	r24, r17
 
 00000706 <.Loc.245>:
@@ -1698,7 +1710,7 @@ int main(void) {
      70c:	8f bd       	out	0x2f, r24	; 47
 
 0000070e <.Loc.248>:
-	TCCR1B = 0b00001001; //clocked from CLK=8MHZ WGM12=1
+	TCCR1B = 0b00001001; //такт от CLK=8 МГц, WGM12=1
      70e:	89 e0       	ldi	r24, 0x09	; 9
      710:	8e bd       	out	0x2e, r24	; 46
 
@@ -1707,7 +1719,7 @@ int main(void) {
      712:	1b bc       	out	0x2b, r1	; 43
 
 00000714 <.Loc.252>:
-	OCR1AL = abnormalBoot ? 0 : 127; /* abnormal: ЛД выключен до кнопки */
+	OCR1AL = abnormalBoot ? 0 : 127; /* авария: ЛД выключен до кнопки */
      714:	80 e0       	ldi	r24, 0x00	; 0
 
 00000716 <.Loc.254>:
@@ -1725,7 +1737,7 @@ int main(void) {
      71e:	19 bc       	out	0x29, r1	; 41
 
 00000720 <.Loc.259>:
-	OCR1BL = 0; /* TEC off: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
+	OCR1BL = 0; /* TEC выкл: COM1B снят, PB2 держится PORTB-latch=0 (без спайков) */
      720:	18 bc       	out	0x28, r1	; 40
 
 00000722 <.Loc.261>:
@@ -1748,11 +1760,11 @@ int main(void) {
      72c:	c5 dc       	rcall	.-1654   	; 0xb8 <adc_init>
 
 0000072e <.LVL57>:
-	/* Task 46: SM = 01 (ADC Noise Reduction) on ATmega8. The ADC chain is
-	 * continuous (the ADC ISR re-arms ADSC), so a conversion is always in
-	 * flight: sleep_cpu() is guaranteed to end on the next conversion
-	 * complete (plus Timer0 1 kHz and RX, whichever comes first). The ADC
-	 * noise canceler is active exactly while the core sleeps. */
+	/* SM = 01 (ADC Noise Reduction) на ATmega8. Цепочка АЦП непрерывна
+	 * (ISR снова взводит ADSC), поэтому преобразование всегда в полёте:
+	 * sleep_cpu() гарантированно завершится на следующем окончании
+	 * преобразования (или по Timer0 1 кГц, или по RX — что раньше).
+	 * ADC Noise Canceler активен ровно пока ядро спит. */
 	set_sleep_mode(SLEEP_MODE_ADC);
      72e:	85 b7       	in	r24, 0x35	; 53
      730:	8f 78       	andi	r24, 0x8F	; 143
@@ -1760,12 +1772,12 @@ int main(void) {
      734:	85 bf       	out	0x35, r24	; 53
 
 00000736 <.Loc.268>:
-	PidApply(); //коэффициенты из g_cfg (EEPROM v3), board.h — только дефолты
+	PidApply(); //коэффициенты из g_cfg (EEPROM), board.h — только дефолты
      736:	27 df       	rcall	.-434    	; 0x586 <PidApply>
 
 00000738 <.LVL58>:
-	/* Вентилятор: коэффициенты фиксированы (board.h, tuning TBD), в EEPROM
-	 * только уставка и полка. */
+	/* Вентилятор: коэффициенты фиксированы (board.h, настройка уточняется),
+	 * в EEPROM только уставка и полка. */
 	pid_Init(FAN_P_FACTOR, FAN_I_FACTOR, FAN_D_FACTOR, &pidFan);
      738:	20 ec       	ldi	r18, 0xC0	; 192
      73a:	30 e0       	ldi	r19, 0x00	; 0
@@ -1782,7 +1794,7 @@ int main(void) {
      74a:	dc d6       	rcall	.+3512   	; 0x1504 <UartInit>
 
 0000074c <.LVL60>:
-	wdt_reset(); //сбрасываем собаку на всякий пожарный
+	wdt_reset(); //сбрасываем собаку на всякий случай
      74c:	a8 95       	wdr
 
 0000074e <.LBB186>:
@@ -1802,7 +1814,7 @@ void wdt_enable(const uint8_t value)
      75c:	91 bd       	out	0x21, r25	; 33
 
 0000075e <.LBE186>:
-	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с
+	wdt_enable(WDTO_2S); //запускаем собаку с периодом 2 с
 	sei();
      75e:	78 94       	sei
 
@@ -1943,9 +1955,9 @@ void wdt_enable(const uint8_t value)
      7f8:	1c c0       	rjmp	.+56     	; 0x832 <.L39>
 
 000007fa <.Loc.316>:
-			/* Anti-race (avr-libc pattern): decision and sleep are atomic.
-			 * An event that arrives after the pass above re-checks under
-			 * cli() and aborts the sleep instead of waiting 1 ms for it. */
+			/* Анти-гонка (паттерн avr-libc): решение и сон атомарны.
+			 * Событие, пришедшее после прохода выше, перепроверяется под
+			 * cli() и отменяет сон, не ожидая его 1 мс. */
 			cli();
      7fa:	f8 94       	cli
 
@@ -1998,7 +2010,7 @@ void wdt_enable(const uint8_t value)
 			if (btn != BUTTON_NO_PRESS) btnEvent = btn;
 			encValue = encoder_scan();
 		}
-		wdt_reset(); //переодически сбрасываем собаку чтобы не улетететь в ресет
+		wdt_reset(); //периодически сбрасываем собаку, чтобы не уйти в сброс
      81e:	a8 95       	wdr
      820:	ae cf       	rjmp	.-164    	; 0x77e <.L35>
 
@@ -3181,11 +3193,11 @@ void wdt_enable(const uint8_t value)
      d60:	b0 cf       	rjmp	.-160    	; 0xcc2 <.L105>
 
 00000d62 <cfg_crc8.constprop.0>:
-#include "board.h"
-#include "eeprom_cfg.h"
-
-EepromCfgData g_cfg;
-
+ * @brief CRC-8/MAXIM по массиву байт
+ * @param p_data начало данных
+ * @param p_len длина
+ * @return контрольная сумма
+ */
 static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len) {
      d62:	9c 01       	movw	r18, r24
 
@@ -3255,11 +3267,11 @@ static uint8_t cfg_crc8(const uint8_t *p_data, uint8_t p_len) {
      d92:	08 95       	ret
 
 00000d94 <CfgLoad>:
-	g_cfg.fanMinDuty = FAN_DEFAULT_MIN_DUTY;
-	g_cfg.encStepMa = LD_ENC_STEP_DEFAULT_MA;
-	g_cfg.valid = 0;
-}
-
+ *
+ * При неверной magic/CRC заполняет g_cfg дефолтами. Корректную запись всё
+ * равно клемпит по пределам board.h: мусор, случайно прошедший CRC, не
+ * должен отключать защиты.
+ */
 void CfgLoad(void) {
      d94:	af 92       	push	r10
      d96:	bf 92       	push	r11
@@ -3733,7 +3745,11 @@ void CfgLoad(void) {
      fba:	d8 cf       	rjmp	.-80     	; 0xf6c <.L47>
 
 00000fbc <CfgSave>:
-
+ * — из g_cfg. Используется eeprom_update_byte, поэтому неизменившиеся
+ * байты не изнашиваются.
+ *
+ * maxLdI — лимит тока ЛД (мА), maxLdV — лимит напряжения ЛД (мВ).
+ */
 void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
      fbc:	af 92       	push	r10
      fbe:	bf 92       	push	r11
@@ -3940,10 +3956,10 @@ void CfgSave(uint16_t maxLdI, uint16_t maxLdV) {
     10b6:	08 95       	ret
 
 000010b8 <cli_putc>:
- * cli_putc() clamps at sizeof(cliOut), so overlong builds truncate safely. */
-static char cliOut[64];
-static uint8_t cliLen;
-
+/**
+ * @brief Добавить символ в буфер отчёта
+ * @param p_c символ; при переполнении тихо отбрасывается
+ */
 static void cli_putc(char p_c) {
 	if (cliLen < sizeof(cliOut)) cliOut[cliLen++] = p_c;
     10b8:	e0 91 0d 01 	lds	r30, 0x010D	; 0x80010d <cliLen>
@@ -3968,7 +3984,11 @@ static void cli_putc(char p_c) {
     10d0:	08 95       	ret
 
 000010d2 <cli_putu16>:
-
+ * общий __udivmodhi4 (~40 Б) только ради ASCII-форматтера. Помощник
+ * 16x16->32 уже слинкован кодом ПИД.
+ *
+ * @param p_value число
+ */
 static void cli_putu16(uint16_t p_value) {
     10d2:	ef 92       	push	r14
     10d4:	ff 92       	push	r15
@@ -3993,9 +4013,9 @@ static void cli_putu16(uint16_t p_value) {
 
 000010ea <.LBB23>:
 	do {
-		/* /10 by reciprocal (52429/2^19): avoids pulling in the generic
-		 * __udivmodhi4 helper (~40 B) just for the ASCII formatter. The
-		 * 16x16->32 multiply helper is already linked by the PID code. */
+		/* /10 через обратную величину (52429/2^19): не тянет общий
+		 * помощник __udivmodhi4 (~40 Б) только ради ASCII-форматтера.
+		 * Помощник умножения 16x16->32 уже слинкован кодом ПИД. */
 		const uint16_t q = (uint16_t)(((uint32_t)p_value * 52429u) >> 19);
 		digits[n++] = (char)('0' + (p_value - q * 10u));
     10ea:	7e 01       	movw	r14, r28
@@ -4082,7 +4102,7 @@ static void cli_putu16(uint16_t p_value) {
     114a:	ec cf       	rjmp	.-40     	; 0x1124 <.L5>
 
 0000114c <AsciiToU16>:
- * иначе 0 (ER). Компактный цикл, без strtol. */
+ */
 static uint8_t AsciiToU16(const char *p_str, uint16_t *p_out) {
 	uint16_t value = 0;
 	uint8_t digits = 0;
@@ -4173,11 +4193,11 @@ static uint8_t AsciiToU16(const char *p_str, uint16_t *p_out) {
     1192:	e8 cf       	rjmp	.-48     	; 0x1164 <.L12>
 
 00001194 <CliPoll>:
-
-static uint8_t cli_in_range(uint16_t p_value, uint16_t p_min, uint16_t p_max) {
-	return (uint8_t)(p_value >= p_min && p_value <= p_max);
-}
-
+ * @brief Разобрать готовую строку и выполнить команду
+ *
+ * Вызывать из главного цикла сразу после UartPollLine() == 1. Ответы:
+ * OK / ER / справка / CSV-отчёт; пустая строка — молчание.
+ */
 void CliPoll(void) {
     1194:	ef 92       	push	r14
     1196:	ff 92       	push	r15
@@ -5023,10 +5043,10 @@ void CliPoll(void) {
     14fa:	10 cf       	rjmp	.-480    	; 0x131c <.L89>
 
 000014fc <uart_put>:
-}
-
-/* TX — поллинг UDRE, без прерываний (строки короткие, вызов из main;
- * ~1 мс на байт при 9600 — приемлемая блокировка). */
+ * main, ~1 мс на байт при 9600 — приемлемая блокировка.
+ *
+ * @param p_byte байт для передачи
+ */
 static void uart_put(uint8_t p_byte) {
 	while (!(UCSRA & _BV(UDRE))) {
     14fc:	5d 9b       	sbis	0x0b, 5	; 11
@@ -5255,11 +5275,11 @@ ISR(USART_RXC_vect) {
     15d8:	08 95       	ret
 
 000015da <UartSendP>:
-void UartSend(const char *p_str) {
-	while (*p_str) uart_put((uint8_t)*p_str++);
-}
-
-/* PROGMEM-вариант: строки CLI (справка/OK/ER) не копируются в SRAM. */
+ *
+ * Строки CLI (справка/OK/ER) не копируются в SRAM.
+ *
+ * p_str — адрес строки в PROGMEM.
+ */
 void UartSendP(const char *p_str) {
     15da:	cf 93       	push	r28
     15dc:	df 93       	push	r29
@@ -5296,6 +5316,9 @@ void UartSendP(const char *p_str) {
 
 000015f4 <UartSendBuf>:
 
+/*
+ * Отправить буфер заданной длины: p_buf — байты, p_len — их число.
+ */
 void UartSendBuf(const uint8_t *p_buf, uint8_t p_len) {
     15f4:	1f 93       	push	r17
     15f6:	cf 93       	push	r28
@@ -5334,11 +5357,11 @@ void UartSendBuf(const uint8_t *p_buf, uint8_t p_len) {
     1612:	f4 cf       	rjmp	.-24     	; 0x15fc <.L31>
 
 00001614 <pid_Init>:
- *  \param d_factor  Derivate term.
- *  \param pid  Struct with PID status.
+ *
+ *  p_factor/i_factor/d_factor — коэффициенты P/I/D, pid — состояние петли.
  */
 void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_DATA *pid)
-// Set up PID controller parameters
+// Настройка параметров ПИД-регулятора
 {
     1614:	0f 93       	push	r16
     1616:	1f 93       	push	r17
@@ -5348,7 +5371,7 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
     161e:	e9 01       	movw	r28, r18
 
 00001620 <.Loc.2>:
-	// Start values for PID controller
+	// Стартовые значения ПИД-регулятора
 	pid->sumError = 0;
     1620:	1a 82       	std	Y+2, r1	; 0x02
     1622:	1b 82       	std	Y+3, r1	; 0x03
@@ -5361,7 +5384,7 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
     162a:	19 82       	std	Y+1, r1	; 0x01
 
 0000162c <.Loc.6>:
-	// Tuning constants for PID loop
+	// Коэффициенты настройки петли
 	pid->P_Factor = p_factor;
     162c:	8e 83       	std	Y+6, r24	; 0x06
     162e:	9f 83       	std	Y+7, r25	; 0x07
@@ -5377,10 +5400,10 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
     1636:	5b 87       	std	Y+11, r21	; 0x0b
 
 00001638 <.Loc.12>:
-	// Limits to avoid overflow. The 32-bit division is deliberate: P_Factor is
-	// now a runtime value (EEPROM v3), and the ATmega already links
-	// __divmodsi4 for the TEC_C() division; keeping this in 32 bits avoids
-	// pulling in the separate 16-bit signed divide helper (~40 B of flash).
+	// Пределы от переполнения. 32-битное деление выбрано осознанно:
+	// P_Factor теперь runtime-значение (EEPROM), а __divmodsi4 уже слинкован
+	// для деления в TEC_C(); 32 бита не тянут отдельный 16-битный знаковый
+	// делитель (~40 Б flash).
 	pid->maxError = (int16_t)(MAX_INT / ((int32_t)pid->P_Factor + 1));
     1638:	a9 2f       	mov	r26, r25
     163a:	aa 0f       	add	r26, r26
@@ -5455,9 +5478,9 @@ void pid_Init(int16_t p_factor, int16_t i_factor, int16_t d_factor, struct PID_D
 
 00001688 <pid_Controller>:
  *
- *  \param setPoint  Desired value.
- *  \param processValue  Measured value.
- *  \param pid_st  PID status struct.
+ *  Считает выход по уставке, измеренному значению и состоянию петли.
+ *
+ *  setPoint — желаемое, processValue — измеренное, pid_st — состояние петли.
  */
 int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *pid_st) {
     1688:	0f 93       	push	r16
@@ -5477,7 +5500,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
 
 00001698 <.LVL9>:
 
-	// Calculate Pterm and limit error overflow
+	// P-член с защитой от переполнения ошибки
 	if (error > pid_st->maxError) {
     1698:	24 85       	ldd	r18, Z+12	; 0x0c
     169a:	35 85       	ldd	r19, Z+13	; 0x0d
@@ -5526,7 +5549,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
 000016c8 <.L3>:
 	}
 
-	// Calculate Iterm and limit integral runaway
+	// I-член с защитой от runaway интегратора
 	temp = pid_st->sumError + error;
     16c8:	42 81       	ldd	r20, Z+2	; 0x02
 
@@ -5580,7 +5603,7 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
 		i_term = pid_st->I_Factor * pid_st->sumError;
 	}
 
-	// Calculate Dterm
+	// D-член (по изменению процесса)
 	d_term = pid_st->D_Factor * (pid_st->lastProcessValue - processValue);
     1700:	20 81       	ld	r18, Z
     1702:	31 81       	ldd	r19, Z+1	; 0x01
@@ -5719,9 +5742,9 @@ int16_t pid_Controller(int16_t setPoint, int16_t processValue, struct PID_DATA *
     17a4:	d3 cf       	rjmp	.-90     	; 0x174c <.L8>
 
 000017a6 <pid_Reset_Integrator>:
-/*! \brief Resets the integrator.
+/* Сброс интегратора.
  *
- *  Calling this function will reset the integrator in the PID regulator.
+ *  Обнуляет накопленную сумму ошибок ПИД-регулятора.
  */
 void pid_Reset_Integrator(pidData_t *pid_st) {
 	pid_st->sumError = 0;
@@ -5736,10 +5759,10 @@ void pid_Reset_Integrator(pidData_t *pid_st) {
     17b0:	08 95       	ret
 
 000017b2 <seg_isr>:
- *    UART pins now and stay inputs), 3) its cathode on, 4) advance.
- * PORTB is only ever masked with ~CC2_CC3_MASK: PB1 (PWM) and the PB3..PB5
- * pull-ups must survive every multiplex step (ghosting fix). PORTC is masked
- * with ~SEG_LOW_MASK so the ADC inputs PC0..PC3 are never touched. */
+ * PORTB маскируется только ~CC2_CC3_MASK: PB1 (ШИМ ЛД) и подтяжки
+ * PB3..PB5 должны пережить каждый шаг (иначе паразитная подсветка).
+ * PORTC маскируется ~SEG_LOW_MASK, чтобы не трогать входы АЦП PC0..PC3.
+ */
 void seg_isr(void) {
 	uint8_t d = segDigit;
     17b2:	80 91 8c 01 	lds	r24, 0x018C	; 0x80018c <segDigit>
@@ -5876,11 +5899,11 @@ void seg_isr(void) {
     1814:	f3 cf       	rjmp	.-26     	; 0x17fc <.L4>
 
 00001816 <utoa_fast_div>:
-		res.rem -= 10;
-		res.quot++;
-	}
-	return res;
-}
+ * display_out). Завершающий '\0' не пишется — это не строка, а кадр.
+ *
+ * value — число, buffer — буфер минимум на SCR_SIZE байт (пишется с
+ * конца); возврат — указатель на первый записанный глиф.
+ */
 char *utoa_fast_div(uint32_t value, char *buffer) {
     1816:	8f 92       	push	r8
     1818:	9f 92       	push	r9
@@ -6030,8 +6053,6 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
     18c2:	f8 0a       	sbc	r15, r24
 
 000018c4 <.L12>:
-	// 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
-	//*--buffer = 0; //Завершающий нуль не нужен
 	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
 	while (i < SCR_SIZE) {
 		struct divmod10_t res = divmodu10(value);
@@ -6472,7 +6493,7 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
     1a16:	ff cf       	rjmp	.-2      	; 0x1a16 <__stop_program>
 
 00001a18 <.L45>:
-    1a18:	18 c7       	rjmp	.+3632   	; 0x284a <.Ldebug_info0+0xbb>
+    1a18:	18 c7       	rjmp	.+3632   	; 0x284a <.Ldebug_info0+0xa6>
     1a1a:	20 c8       	rjmp	.-4032   	; 0xa5c <.L52>
     1a1c:	67 c8       	rjmp	.-3890   	; 0xaec <.L51>
     1a1e:	8e c8       	rjmp	.-3812   	; 0xb3c <.L50>

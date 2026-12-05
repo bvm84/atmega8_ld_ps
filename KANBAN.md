@@ -29,8 +29,8 @@
 
 ## TODO — спринт 9 «единообразие кода» (2026-12-06)
 - [x] 48. [TOOLING] cppcheck + clang-format (WSL): .clang-format под фактический стиль; Makefile таргеты lint/format; чистый базлайн (suppression с обоснованием). coder→reviewer.
-- [ ] 49. [STYLE] clang-format -i по src/include; .text байт-идентичен; .git-blame-ignore-revs. coder→reviewer.
-- [ ] 50. [DOXYGEN] Единые Doxygen-комментарии (рус., @file/@brief/@param/@return); шум убрать, недостающее добавить; Doxyfile + make doc. coder→reviewer.
+- [x] 49. [STYLE] clang-format -i по src/include; .text байт-идентичен; .git-blame-ignore-revs. coder→reviewer.
+- [x] 50. [DOXYGEN] Единые Doxygen-комментарии (рус., @file/@brief/@param/@return); шум убрать, недостающее добавить; Doxyfile + make doc. coder→reviewer.
 - [ ] 51. [NAMING] Имена к TODO-стилю; синхрон ELF-символов харнесса. coder→reviewer.
 - [ ] 52. [ФИНАЛ] Валидация 29/29, доки, коммит. coder→reviewer.
 

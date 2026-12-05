@@ -1,14 +1,26 @@
+/**
+ * @file  display.c
+ * @brief Динамическая индикация 7-сегментного индикатора (ISR-мультиплекс)
+ *
+ * Кадр из трёх глифов лежит в SCR_D[] как ИНДЕКСЫ таблицы digits[] из
+ * PROGMEM; ISR Timer0 раз в ~1 мс выводит один разряд и переключает катод.
+ * Сегменты разведены по PORTD (PD2..PD6), PORTC (PC4/PC5) и PD7/PB6/PB7
+ * (катоды CA1..CA3). Модуль не знает физических единиц: главный цикл
+ * заранее переводит число в глифы, ошибки — в мнемонику.
+ */
 #include <avr/io.h>
 #include <avr/interrupt.h>
 #include <avr/pgmspace.h>
 #include "display.h"
+
+/** Кадр индикатора: индексы глифов в digits[], обновляется под ATOMIC. */
 uint8_t SCR_D[SCR_SIZE];
 
 inline static struct divmod10_t divmodu10(uint32_t n);
-/* 0..9 digits + error glyphs (indices DISP_GLYPH_* in display.h). Masks come
- * from leds7.h, so they follow the indicator polarity (common_anode) and the
- * harness decodes the very same values. */
-const uint8_t digits[] PROGMEM = {
+/* 0..9 и глифы ошибок (индексы DISP_GLYPH_* в display.h). Маски берутся из
+ * leds7.h, поэтому полярность индикатора (common_anode) учитывается здесь
+ * же, а тест-обвязка декодирует ровно эти значения. */
+const uint8_t digits[] PROGMEM = { /**< Таблица глифов: 0..9, затем буквы ошибок. */
 	d_0,
 	d_1,
 	d_2,
@@ -29,18 +41,29 @@ const uint8_t digits[] PROGMEM = {
 	d_blank,
 	c_dash,
 };
+/**
+ * @brief Прочитать маску сегментов по индексу глифа
+ * @param d индекс в digits[] (0..9 — цифры, далее — буквы ошибок)
+ * @return маска сегментов с учётом полярности индикатора
+ */
 static uint8_t digit(uint8_t d) {
 	return pgm_read_byte(&digits[d]);
 }
+/** Текущий разряд мультиплексора (0..SCR_SIZE-1), сдвигается каждым тиком. */
 static uint8_t segDigit;
 
-/* One multiplex step, called from the Timer0 overflow ISR every ~1 ms:
- * 1) both spare cathodes off (PORTB6/7) and the PORTD segments/CA1 off,
- * 2) segments for the current digit split PD2..PD6 | PC4/PC5 (PD0/PD1 are
- *    UART pins now and stay inputs), 3) its cathode on, 4) advance.
- * PORTB is only ever masked with ~CC2_CC3_MASK: PB1 (PWM) and the PB3..PB5
- * pull-ups must survive every multiplex step (ghosting fix). PORTC is masked
- * with ~SEG_LOW_MASK so the ADC inputs PC0..PC3 are never touched. */
+/**
+ * @brief Один шаг динамической индикации
+ *
+ * Вызывается из прерывания переполнения Timer0 примерно раз в 1 мс:
+ * 1) гасит оба свободных катода (PB6/PB7) и сегменты PORTD/CA1,
+ * 2) выставляет сегменты текущего разряда (PD2..PD6 и PC4/PC5; PD0/PD1 —
+ *    линии UART и остаются входами), 3) включает его катод, 4) переходит к
+ *    следующему разряду.
+ * PORTB маскируется только ~CC2_CC3_MASK: PB1 (ШИМ ЛД) и подтяжки
+ * PB3..PB5 должны пережить каждый шаг (иначе паразитная подсветка).
+ * PORTC маскируется ~SEG_LOW_MASK, чтобы не трогать входы АЦП PC0..PC3.
+ */
 void seg_isr(void) {
 	uint8_t d = segDigit;
 	uint8_t pb = (uint8_t)(LCD_PORT_2 & (uint8_t)~CC2_CC3_MASK); /* cathodes off */
@@ -62,14 +85,26 @@ void seg_isr(void) {
 	if (d >= SCR_SIZE) d = 0;
 	segDigit = d;
 }
-/* DELIBERATE DUPLICATE (flash task 35): two "to decimal" paths exist and both
- * stay. This one (divmodu10 + utoa_fast_div) produces GLYPH INDICES 0..9 for
- * the multiplexer, exactly SCR_SIZE digits, no ASCII, no terminator — the
- * blanking of leading digits lives in main.c (display_out). cli.c has its own
- * cli_putu16 (uint16, `% 10` -> ASCII, no fixed width). Sharing one routine
- * would need a mode flag/ASCII offset and would cost more than the ~40 B it
- * saves; the two are semantically different outputs, not copies of one
- * algorithm. divmodu10 has no other callers (grep: display.c only). */
+/*
+ * Два пути «в десятичное» существуют осознанно и оба остаются. Этот
+ * (divmodu10 + utoa_fast_div) выдаёт ИНДЕКСЫ глифов 0..9 для
+ * мультиплексора, ровно SCR_SIZE разрядов, без ASCII и без завершителя;
+ * гашение ведущих нулей — в main.c (display_out). В cli.c свой cli_putu16
+ * (uint16, `% 10` -> ASCII, без фиксированной ширины). Общий код потребовал
+ * бы режима/смещения ASCII и стоил бы дороже сэкономленных ~40 Б: выходы
+ * семантически разные. Других вызовов divmodu10 нет (grep: только
+ * display.c).
+ */
+/**
+ * @brief Деление uint32 на 10 без библиотечной подпрограммы
+ *
+ * Частное считается умножением на 0.8 (серия сдвигов), остаток —
+ * вычитанием; больше 9 — коррекция на единицу. Частное и остаток за один
+ * проход, что и нужно форматтеру индикатора.
+ *
+ * @param n делимое
+ * @return частное и остаток (0..9)
+ */
 inline static struct divmod10_t divmodu10(uint32_t n) {
 	struct divmod10_t res;
 	// умножаем на 0.8
@@ -88,11 +123,18 @@ inline static struct divmod10_t divmodu10(uint32_t n) {
 	}
 	return res;
 }
+/*
+ * Перевести число в глифы индикатора.
+ *
+ * Ровно SCR_SIZE разрядов, старшие дополняются нулём-глифом (гасит их
+ * display_out). Завершающий '\0' не пишется — это не строка, а кадр.
+ *
+ * value — число, buffer — буфер минимум на SCR_SIZE байт (пишется с
+ * конца); возврат — указатель на первый записанный глиф.
+ */
 char *utoa_fast_div(uint32_t value, char *buffer) {
 	uint8_t i = 0;
 	buffer += SCR_SIZE;
-	// 3 байт достаточно, т.к. у нас индиатор с тремя цифрами
-	//*--buffer = 0; //Завершающий нуль не нужен
 	// Ровно SCR_SIZE цифр: старшие разряды дополняются нулями
 	while (i < SCR_SIZE) {
 		struct divmod10_t res = divmodu10(value);
@@ -102,10 +144,16 @@ char *utoa_fast_div(uint32_t value, char *buffer) {
 	}
 	return buffer;
 }
-/* Error mnemonics: Eoc (overcurrent), Evo (overvoltage), Eop (open load),
- * Etn (NTC1 out of range), Eot (LD over-temperature), E-- (abnormal boot).
- * Writes glyph indices straight into SCR_D: the Timer0 multiplexer renders
- * them, no utoa involved. ATOMIC: the ISR may scan the frame mid-update. */
+/*
+ * Показать мнемонику ошибки.
+ *
+ * Eoc (переток), Evo (перенапряжение), Eop (обрыв нагрузки), Etn (NTC1 вне
+ * диапазона), Eot (перегрев ЛД), E-- (аномальный рестарт). Глифы пишутся
+ * прямо в SCR_D, минуя utoa: мультиплексор выводит кадр как есть.
+ * Кадр меняется целиком под ATOMIC — ISR может читать его в этот момент.
+ *
+ * deviceState — состояние автомата (LD_* / TEC_* / ABNORMAL_BOOT_ERROR).
+ */
 void display_error_code(uint8_t deviceState) {
 	uint8_t glyph[SCR_SIZE];
 

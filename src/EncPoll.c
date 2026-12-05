@@ -1,64 +1,58 @@
-﻿/*
- * CFile1.c
+﻿/**
+ * @file  EncPoll.c
+ * @brief Квадратурный энкодер и кнопка: опрос без блокировок
  *
- * Created: 03.12.2013 12:03:47
- *  15.12.2015
- Внес изменения в EncoderScan:
- static	uint8_t	EncVal=1; вместо EncVal=0;
- EncVal -= pgm_read_byte, а не EncVal += pgm_read_byte
- Иначе при вращении вправо значения уменьшались, а надо чтобы увеличивались.
- Также  EncoderButton теперь переключает режим отображения
-
+ * Энкодер читается по уровню линий A/B с фильтром устойчивости
+ * (ENC_FILTER_SAMPLES идентичных выборок на пин), декодируется
+ * классической таблицей четверть-шагов в счётчик 1..254. Кнопка
+ * обрабатывается через st_millis(): дребезг, короткое и длинное нажатие.
+ * Модуль не блокирует главный цикл и не теряет фронты.
  */
 #include "board.h"
-/* The agree-mask implementation below is the N=2 case only; keep the board.h
- * knob and the code in sync (add per-pin counters if this ever needs >2). */
+/* Реализация agree-mask ниже — только случай N=2; ручка в board.h и код
+ * должны совпадать (для N>2 нужны отдельные счётчики на пин). */
 #if ENC_FILTER_SAMPLES != 2u
 #error "encoder_scan implements the 2-sample persistence filter only"
 #endif
+/** Текущее положение ручки, 1..254; сдвигается на подтверждённый детент. */
 static uint8_t EncoderValue = 1;
-//extern struct pt_sem button_sem;
-//extern uint8_t EncoderValue;
-// uint8_t ButtonState=BUTTON_ADC;
 
-//void inline button_change_state(void);
-
-const int8_t EncState[] PROGMEM = {
+/* Таблица переходов квадратурного декодера: индекс =
+ * (предыдущий уровень A/B << 2) | текущий уровень, bit0 = B (PB3),
+ * bit1 = A (PB4). Значение — четверть-шаг: +1/-1 или 0. */
+const int8_t EncState[] PROGMEM = { /**< Таблица четверть-шагов квадратурного декодера. */
 	0, 1, -1, 0,
 	-1, 0, 0, 1,
 	1, 0, 0, -1,
 	0, -1, 1, 0
 };
 
-/*void inline button_change_state(void)
-{
-	if ((ButtonState==BUTTON_ON)||(ButtonState==BUTTON_LONG_ON)) ButtonState=BUTTON_OFF;
-	else ButtonState=BUTTON_ON;
-}
-*/
+/**
+ * @brief Опросить энкодер и вернуть новое положение
+ *
+ * Фильтр устойчивости на пин: encoder_scan вызывается из суперцикла ~1 кГц
+ * (такт управления доминирует в проходе), поэтому одна выборка ~1.1 мс, а
+ * целевые 1-2 мс фильтра — это 2 выборки, не 8-16. Бит уровня принимается
+ * только после ENC_FILTER_SAMPLES одинаковых выборок подряд, поэтому глитч
+ * контакта 0.1-1 мс не доходит до prevLevel. Цена — ~1.1 мс задержки
+ * фронта и подтверждённый потолок ~100 детентов/с (при фазе 2 мс всё ещё
+ * есть хотя бы одна подтверждённая выборка).
+ *
+ * Декодер — классическая таблица четверть-шагов с 4-битной историей
+ * (индекс = (предыдущий A/B << 2) | текущий, bit0 = B (PB3), bit1 = A
+ * (PB4); см. EncPoll.h). Таблица «только по уровню» считала удержанный
+ * уровень и на 100 Гц суммировала +1/-1/0 за реальный 4-фазный детент в
+ * ноль: исправный щелчок вперёд не двигал уставку. Теперь каждый валидный
+ * фронт добавляет +/-1 четверть, полный цикл (0->1->3->2->0) публикует
+ * ровно один счётчик, а разворот в следующей фазе снимает свою четверть.
+ * Двойные переходы (например, 00->11) и неизменный уровень дают 0, поэтому
+ * дребезг отбрасывается, пока не пересекает один и тот же фронт повторно.
+ * Ограничения по времени нет: детектор фронтов не должен их терять, а
+ * суперцикл опрашивает гораздо чаще, чем рука поворачивает.
+ *
+ * @return положение 1..254 (растёт при вращении вправо)
+ */
 uint8_t encoder_scan(void) {
-	/* Per-pin persistence filter (task 42). encoder_scan runs from the
-	 * superloop, measured ~0.9 kHz on the 2 MHz ATmega8 (the 1 kHz control
-	 * tick dominates a pass), so one sample is ~1.1 ms: the requested
-	 * 1-2 ms filter is 2 samples, not 8-16. Each pin needs the same raw
-	 * level on ENC_FILTER_SAMPLES consecutive scans before the bit is
-	 * handed to the Gray decoder. A 0.1-1 ms contact glitch therefore
-	 * never reaches prevLevel; the cost is ~1.1 ms of extra edge latency,
-	 * which lowers the verified ceiling from 125 to ~100 detents/s (a
-	 * 2 ms phase still yields at least one confirmed sample - see the
-	 * scenario_encoder_direction fast case).
-	 * 4-bit history quadrature decoder (classic quarter-step table).
-	 * Index = (previous A/B level << 2) | current level, bit0 = B (PB3),
-	 * bit1 = A (PB4); see EncPoll.h. The old level-only table counted a
-	 * held level and, sampled at 100 Hz, summed +1/-1/0 over a real
-	 * 4-phase detent -> net zero: a valid forward click moved nothing.
-	 * Now every valid edge adds +/-1 quarter step and a full cycle
-	 * (0->1->3->2->0) publishes exactly one count, while a second phase
-	 * later reversed removes its quarter again. Double transitions
-	 * (e.g. 00->11) and unchanged levels map to 0, so contact bounce is
-	 * rejected as long as it does not cross the same edge repeatedly.
-	 * No millisecond rate limit: an edge detector must not miss edges;
-	 * the superloop polls far faster than a hand turns. */
 	static uint8_t prevLevel;
 	static int8_t quarter;
 	static uint8_t stableLevel;
@@ -67,10 +61,10 @@ uint8_t encoder_scan(void) {
 				       ((1 << ENCPOLL_A_PIN) | (1 << ENCPOLL_B_PIN))) >>
 				      3);
 
-	/* N=2 per-pin persistence: a bit is accepted only when the last two raw
-	 * samples agree; a bit that just changed keeps its old stable value.
-	 * Identical to two per-pin "consecutive equal samples" counters, but
-	 * two bytes instead of four. */
+	/* Устойчивость N=2 на пин: бит принимается, только когда две последние
+	 * сырые выборки совпали; только что изменившийся бит держит старое
+	 * стабильное значение. Эквивалентно двум счётчикам «подряд равных
+	 * выборок», но два байта вместо четырёх. */
 	const uint8_t agree = (uint8_t)(~(raw ^ rawPrev) & 3u);
 	stableLevel = (uint8_t)((stableLevel & (uint8_t)~agree) | (raw & agree));
 	rawPrev = raw;
@@ -90,21 +84,30 @@ uint8_t encoder_scan(void) {
 	}
 	return EncoderValue;
 }
-/* Called by main.c on the mode toggle: force the absolute position back to the
- * LD setpoint so the knob resumes from the current current (the TEC branch
- * edited the temperature, not the encoder counter). */
+/*
+ * Принудительно задать положение энкодера.
+ *
+ * Вызывается main.c при переключении режима: абсолютная шкала снова
+ * привязывается к уставке ЛД, чтобы ручка продолжила от текущего тока
+ * (ветка TEC правила температуру, а не счётчик энкодера).
+ *
+ * p_value — желаемое положение, клемпится в 1..254.
+ */
 void encoder_set(uint8_t p_value) {
 	if (p_value < 1) p_value = 1;
 	if (p_value > 254) p_value = 254;
 	EncoderValue = p_value;
 }
-/*
- * Non-blocking button with st_millis()-based debounce.
+/**
+ * @brief Неблокирующая кнопка с антидребезгом на st_millis()
  *
- * A pressed level (0) is only accepted after it has been stable for
- * BUTTON_DEBOUNCE_MS; the press is reported once, on release, and classified by
- * the held duration (SHORT >= DEBOUNCE_MS, LONG >= BUTTON_LONG_MS). The main
- * loop never busy-waits on the button, so WDT and the 1 kHz tick keep running.
+ * Нажатый уровень (0) принимается, только когда продержался
+ * BUTTON_DEBOUNCE_MS; событие выдаётся один раз, на отпускании, и
+ * классифицируется по длительности удержания (SHORT >= DEBOUNCE_MS,
+ * LONG >= BUTTON_LONG_MS). Главный цикл не ждёт кнопку, поэтому WDT и тик
+ * 1 кГц продолжают работать.
+ *
+ * @return BUTTON_NO_PRESS / BUTTON_SHORT_PRESS / BUTTON_LONG_PRESS
  */
 uint8_t encoder_button(void) {
 	static uint8_t rawPrev = 0;
@@ -120,11 +123,11 @@ uint8_t encoder_button(void) {
 		rawChangeMs = now;
 	}
 	if ((now - rawChangeMs) < BUTTON_DEBOUNCE_MS)
-		return BUTTON_NO_PRESS; /* debounce window still open */
+		return BUTTON_NO_PRESS; /* окно антидребезга ещё открыто */
 
 	if (raw && !stableDown) {
 		stableDown = 1;
-		pressStartMs = rawChangeMs; /* duration starts at the first low level */
+		pressStartMs = rawChangeMs; /* отсчёт с первого низкого уровня */
 		return BUTTON_NO_PRESS;
 	}
 	if (!raw && stableDown) {
@@ -136,23 +139,3 @@ uint8_t encoder_button(void) {
 	}
 	return BUTTON_NO_PRESS;
 }
-
-/* проверить состояние кнопки
-если нажата, увеличиваем счетчик и ждем 100мсек
-если через 100мсек все еще нажата, увеличиваем счетчик еще
-и так до 5 раз
-
-Запускаем цикл с уловием есть 
-
- меняем состояние переменой кнопки
- 
- */
-/*int8_t	EncPollDelta( void )
-{
-	static	uint8_t	Enc=0;
-	Enc <<= 2;
-	Enc &= 0b00001111;
-	Enc += PIN(ENCPOLL_PORT) & ((1<<ENCPOLL_A_PIN)|(1<<ENCPOLL_B_PIN));
-	return pgm_read_byte(&(EncState[Enc]));
-}
-*/

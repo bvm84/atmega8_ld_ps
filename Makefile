@@ -117,6 +117,13 @@ lint:
 format:
 	wsl -d Ubuntu -e bash -lc "cd $$(wslpath '$(CURDIR)') && clang-format -i src/*.c include/*.h"
 
+# doc — Doxygen (WSL Ubuntu), HTML в doc/ (артефакт, в .gitignore).
+# Doxyfile проверяет и static-функции (EXTRACT_PRIVATE/STATIC = YES) и
+# требует @param у каждого параметра (WARN_NO_PARAMDOC = YES). Сборка
+# чистая, только если doxygen не выдал ни одного предупреждения.
+doc:
+	wsl -d Ubuntu -e bash -lc "cd $$(wslpath '$(CURDIR)') && doxygen Doxyfile"
+
 flash: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 #	$(DUDE) -c $(PROG) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe1:m -U hfuse:w:0xd9:m
 # lfuse = 0x82 = 1000 0010 (ATmega8, fuse запрограммирован = 0):
@@ -131,4 +138,4 @@ flash: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 #	$(DUDE) -c $(PROG) -P $(PORT) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 #avrdude -c ft232r -B0.666 -p atmega8 - -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 
-.PHONY: all test clean flash sim-test size gccversion lint format
+.PHONY: all test clean flash sim-test size gccversion lint format doc
