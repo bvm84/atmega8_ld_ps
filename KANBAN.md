@@ -1,8 +1,8 @@
 # KANBAN
 Тулчейн: ZakKemble/avr-gcc-build v16.1.0-1 → `C:\code\avr-gcc-16.1.0-x64-windows` (см. Readme.md «Toolchain»).
-Симулятор: simavr (WSL2 Ubuntu), таргет `make sim-test` — 24/24 сценариев.
-Спринты 1–6 закрыты (7/7, 8/8, 5/5, 6/6, 5/5, 9/9) — см. ARCHIVE_KANBAN.md.
-Флэш 6166/8192 (75.3%), RAM 267 Б (26%). Версия FW 1.6 (Makefile FW_VERSION).
+Симулятор: simavr (WSL2 Ubuntu), таргет `make sim-test` — 28/28 сценариев.
+Спринты 1–7 закрыты (7/7, 8/8, 5/5, 6/6, 5/5, 9/9, 5/5) — см. ARCHIVE_KANBAN.md.
+Флэш 6686/8192 (81.6%), RAM 303 Б (29.6%). Версия FW 1.6 (Makefile FW_VERSION).
 
 ## TODO — спринт 6 «безопасность, экономия, настройка на стенде» (2026-12-06)
 - [x] 32. [SAFETY] BOD 2.7В (lfuse 0xC2→0xE2 в Makefile flash + HARDWARE.md декод); сверка фьюза в CI-прогоне невозможна — зафиксировать комментарием и докой. coder→reviewer.
