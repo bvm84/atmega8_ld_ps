@@ -132,6 +132,14 @@ static double g_tecTempC = 25.0;
 static double g_tecAmbientC = 25.0;
 static uint64_t g_tecLastCycle;
 static uint32_t g_tecTicks;
+/* Task 38: exact (time-weighted) accounting of the plant, taken at every
+ * model step. A 40 ms polling window cannot resolve a limit cycle that runs
+ * at the 1 C sensor quantum, so the mean duty and the temperature extremes
+ * are integrated here instead of being sampled from the scenario loop. */
+static double g_tecDutySeconds; /* integral of tecDuty dt, duty*s */
+static double g_tecSeconds;     /* integral of dt, s */
+static double g_tecPeakC = -1e9;
+static double g_tecMinC = 1e9;
 
 /* Mirror of device_cb from include/board.h (host-side layout check only). */
 typedef struct {
@@ -819,6 +827,10 @@ static void tecModelUpdate(void)
 		       TEC_MODEL_COOL_PER_DUTY * tecDuty) * dt;
 	if (g_tecTempC > 90.0) g_tecTempC = 90.0;
 	if (g_tecTempC < -20.0) g_tecTempC = -20.0;
+	g_tecDutySeconds += tecDuty * dt;
+	g_tecSeconds += dt;
+	if (g_tecTempC > g_tecPeakC) g_tecPeakC = g_tecTempC;
+	if (g_tecTempC < g_tecMinC) g_tecMinC = g_tecTempC;
 	g_tecTicks++;
 }
 
@@ -841,6 +853,10 @@ static void tecModelStart(double p_tempC, double p_ambientC)
 	g_tecAmbientC = p_ambientC;
 	g_tecLastCycle = gp_avr->cycle;
 	g_tecTicks = 0;
+	g_tecDutySeconds = 0.0;
+	g_tecSeconds = 0.0;
+	g_tecPeakC = -1e9;
+	g_tecMinC = 1e9;
 }
 
 static void tecModelStop(void)
@@ -4046,6 +4062,295 @@ fail:
 	return false;
 }
 
+/* Task 38: exact window accounting hooks. A window is bounded by two marks
+ * into the plant integrals: mean duty and the temperature extremes are then
+ * taken from the model itself (see tecModelUpdate()). */
+typedef struct {
+	double dutySeconds;
+	double seconds;
+} TecMark;
+
+static TecMark tecMark(void)
+{
+	TecMark mark;
+
+	mark.dutySeconds = g_tecDutySeconds;
+	mark.seconds = g_tecSeconds;
+	return mark;
+}
+
+static double tecMeanDutySince(TecMark p_mark)
+{
+	const double elapsed = g_tecSeconds - p_mark.seconds;
+
+	return elapsed > 0.0 ? (g_tecDutySeconds - p_mark.dutySeconds) / elapsed
+			     : 0.0;
+}
+
+static void tecExtremesReset(void)
+{
+	g_tecPeakC = g_tecTempC;
+	g_tecMinC = g_tecTempC;
+}
+
+/* Advance the plant in fixed steps. 80000 cycles @ 2 MHz = 40 ms per step,
+ * which is the granularity of the scenario's own time bookkeeping. */
+#define TEC_SAMPLE_STEP 80000u
+
+static bool tecRunFor(uint32_t p_cycles, const char **p_pp_why)
+{
+	for (uint32_t done = 0; done < p_cycles; done += TEC_SAMPLE_STEP)
+		if (!advanceCycles(TEC_SAMPLE_STEP, p_pp_why))
+			return false;
+	return true;
+}
+
+/*
+ * Task 38: TEC disturbance rejection.
+ * Steady state: setpoint 25 C, LD current 60 mA. The LD current is then
+ * stepped to 150 mA through the CLI (S150: the firmware ramp, so the heat load
+ * rises smoothly). The plant warms up, and the Peltier loop must bring it back
+ * into 25 +-1.5 C with a higher holding duty. Going back to 60 mA (S60) the
+ * loop must shed the extra cooling. Judged on facts from the plant, not on
+ * internals: peak/dip, mean duty before/after and a long stability window with
+ * no growing limit cycle. The LD loop must sit on its own equilibrium
+ * throughout and the MCU must not reset.
+ */
+static bool scenarioTecDisturbance(void)
+{
+	const int ldBase = 60;
+	const int ldHot = 150;
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	char text[UART_TX_CAPTURE_MAX + 1];
+	TecMark baseMark, hotMark, backMark;
+	TecMark ring[25]; /* 25 x 40 ms = 1 s of plant time, recovery detector */
+	int ringIdx = 0;
+	int ringCount = 0;
+	double peakT, dipT;
+	double baseMin, baseMax, hotMin, hotMax, backMin, backMax;
+	double tailHeadP2p = 0.0;
+	int recoverMs = -1;
+	int inBandMs = 0;
+	double dutyBase, dutyHot, dutyBack;
+
+	baseMin = baseMax = hotMin = hotMax = backMin = backMax = 0.0;
+	peakT = dipT = 0.0;
+	baseMark = tecMark();
+	hotMark = baseMark;
+	backMark = baseMark;
+	for (int i = 0; i < 25; i++)
+		ring[i] = baseMark;
+
+	tecModelStart(35.0, 35.0);
+	if (!encoderMoveTo(ldBase, &why))
+		goto fail;
+
+	/* 1. Steady state at 60 mA: converge and hold 25 +-1 C for 1 s, then
+	 * let the integrator finish trimming (4 s). */
+	for (int ms = 0; ms < 12000; ms += 20) {
+		if (!advanceCycles(40000u, &why)) /* 20 ms @ 2 MHz */
+			goto fail;
+		if (g_tecTempC >= 24.0 && g_tecTempC <= 26.0)
+			inBandMs += 20;
+		else
+			inBandMs = 0;
+		if (inBandMs >= 1000)
+			break;
+	}
+	if (inBandMs < 1000) {
+		printf("  (last T=%.2f C, tecDuty=%u)\n", g_tecTempC,
+		       readOcr1b());
+		why = "TEC loop did not reach steady state at 60 mA";
+		goto fail;
+	}
+	if (!advanceCycles(8000000u, &why)) /* 4 s */
+		goto fail;
+
+	/* 2. Baseline window: the holding duty at 60 mA is the reference.
+	 * The window must span the whole thermal limit cycle of the 1 C NTC
+	 * quantum (heat ~0.07 C/s, one Peltier step ~0.32 C/s -> a cycle of a
+	 * few tens of seconds), otherwise the mean is just its phase. 24 s
+	 * covers several cycles and repeats within ~0.05 duty. */
+	baseMark = tecMark();
+	tecExtremesReset();
+	if (!tecRunFor(48000000u, &why)) /* 24 s */
+		goto fail;
+	dutyBase = tecMeanDutySince(baseMark);
+	baseMin = g_tecMinC;
+	baseMax = g_tecPeakC;
+	printf("  base: T=%.2f..%.2f C, mean tecDuty=%.2f, ldDuty=%u\n",
+	       baseMin, baseMax, dutyBase, readOcr1a());
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT ||
+	    abs((int)readOcr1a() - expectedDuty(ldBase)) > 5) {
+		why = "LD loop is not on its 60 mA equilibrium before the step";
+		goto fail;
+	}
+
+	/* 3. Disturbance 1: LD 60 -> 150 mA through the firmware ramp. */
+	tecExtremesReset();
+	if (!uartCliCommand("S150", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "OK\n") != 0) {
+		printf("  (answer=\"%s\")\n", text);
+		why = "S150 was not acknowledged";
+		goto fail;
+	}
+	for (int ms = 0; ms < 16000; ms += 40) {
+		if (!advanceCycles(TEC_SAMPLE_STEP, &why))
+			goto fail;
+		{
+			const TecMark now = tecMark();
+
+			ring[ringIdx] = now;
+			ringIdx = (ringIdx + 1) % 25;
+		}
+		if (ringCount < 25) {
+			ringCount++;
+			continue;
+		}
+		/* Recovered = inside 25 +-1.5 C *and* the loop has delivered
+		 * the higher holding duty for a full second (exact mean from
+		 * the plant integrals, not from polling). */
+		if (recoverMs < 0 && g_tecTempC >= 23.5 && g_tecTempC <= 26.5 &&
+		    tecMeanDutySince(ring[ringIdx]) >= dutyBase + 0.5)
+			recoverMs = ms + 40;
+		if ((ms % 2000) == 0)
+			printf("  hot t=%5d ms T=%5.2f C tecDuty=%3u ldDuty=%u\n",
+			       ms, g_tecTempC, readOcr1b(), readOcr1a());
+	}
+	hotMark = tecMark();
+	if (!tecRunFor(48000000u, &why)) /* 24 s at the new equilibrium */
+		goto fail;
+	dutyHot = tecMeanDutySince(hotMark);
+	peakT = g_tecPeakC;
+	hotMin = g_tecMinC;
+	hotMax = peakT;
+	printf("  hot: peak T=%.2f C, t_recover=%d ms, T=%.2f..%.2f C, "
+	       "mean tecDuty=%.2f, ldDuty=%u\n",
+	       peakT, recoverMs, hotMin, hotMax, dutyHot, readOcr1a());
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT ||
+	    abs((int)readOcr1a() - expectedDuty(ldHot)) > 5) {
+		printf("  (state=%u ldDuty=%u expected ~%d)\n",
+		       (unsigned)firmwareState(), readOcr1a(),
+		       expectedDuty(ldHot));
+		why = "LD loop did not follow 60 -> 150 mA";
+		goto fail;
+	}
+	if (peakT > 26.5) {
+		printf("  (peak T=%.2f C)\n", peakT);
+		why = "temperature overshoot is not bounded at 150 mA";
+		goto fail;
+	}
+	if (recoverMs < 0 || recoverMs > 6000) {
+		printf("  (t_recover=%d ms)\n", recoverMs);
+		why = "TEC loop did not settle on the higher duty in 6 s";
+		goto fail;
+	}
+	if (hotMin < 23.5 || hotMax > 26.5) {
+		printf("  (T=%.2f..%.2f C at 150 mA)\n", hotMin, hotMax);
+		why = "temperature is outside 25 +-1.5 C at 150 mA";
+		goto fail;
+	}
+	if (dutyHot < dutyBase + 1.0) {
+		printf("  (tecDuty %.2f -> %.2f)\n", dutyBase, dutyHot);
+		why = "cooling did not increase with the higher heat load";
+		goto fail;
+	}
+
+	/* 4. Disturbance 2: LD 150 -> 60 mA, the load drops back. */
+	tecExtremesReset();
+	if (!uartCliCommand("S60", text, sizeof(text), &why))
+		goto fail;
+	if (strcmp(text, "OK\n") != 0) {
+		printf("  (answer=\"%s\")\n", text);
+		why = "S60 was not acknowledged";
+		goto fail;
+	}
+	for (int ms = 0; ms < 16000; ms += 40) {
+		if (!advanceCycles(TEC_SAMPLE_STEP, &why))
+			goto fail;
+		if ((ms % 2000) == 0)
+			printf("  back t=%5d ms T=%.2f C tecDuty=%3u ldDuty=%u\n",
+			       ms, g_tecTempC, readOcr1b(), readOcr1a());
+	}
+	backMark = tecMark();
+	if (!tecRunFor(48000000u, &why)) /* 24 s */
+		goto fail;
+	dutyBack = tecMeanDutySince(backMark);
+	dipT = g_tecMinC;
+	backMin = g_tecMinC;
+	backMax = g_tecPeakC;
+	printf("  back: dip T=%.2f C, T=%.2f..%.2f C, mean tecDuty=%.2f, "
+	       "ldDuty=%u\n",
+	       dipT, backMin, backMax, dutyBack, readOcr1a());
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT ||
+	    abs((int)readOcr1a() - expectedDuty(ldBase)) > 5) {
+		why = "LD loop did not return to the 60 mA equilibrium";
+		goto fail;
+	}
+	if (backMin < 23.5 || backMax > 26.5) {
+		printf("  (T=%.2f..%.2f C after the load drop)\n", backMin,
+		       backMax);
+		why = "temperature is outside 25 +-1.5 C after the load drop";
+		goto fail;
+	}
+	if (dutyBack > dutyHot - 1.0) {
+		printf("  (tecDuty %.2f -> %.2f)\n", dutyHot, dutyBack);
+		why = "cooling did not fall back after the load drop";
+		goto fail;
+	}
+	if (dutyBack - dutyBase > 0.6 || dutyBase - dutyBack > 0.6) {
+		printf("  (tecDuty base %.2f, back %.2f)\n", dutyBase, dutyBack);
+		why = "holding duty after the load drop differs from the baseline";
+		goto fail;
+	}
+
+	/* 5. Anti-oscillation: 10 s in band, 100+ control ticks; the second
+	 * half must not be wider than the first, and the amplitude must stay
+	 * under +-0.25 C around the setpoint (the 1 C NTC quantum only pins
+	 * the reading, the plant itself must sit still). */
+	tecExtremesReset();
+	for (int ms = 0; ms < 10000; ms += 40) {
+		if (!advanceCycles(TEC_SAMPLE_STEP, &why))
+			goto fail;
+		if (g_tecTempC < 23.5 || g_tecTempC > 26.5) {
+			printf("  (T=%.2f C at t=%d ms)\n", g_tecTempC, ms);
+			why = "T left 25 +-1.5 C during the stability window";
+			goto fail;
+		}
+		if (ms == 5000)
+			tailHeadP2p = g_tecPeakC - g_tecMinC;
+	}
+	printf("  tail: p2p %.2f C -> %.2f C\n", tailHeadP2p,
+	       g_tecPeakC - g_tecMinC);
+	if (g_tecPeakC - g_tecMinC > 0.5) {
+		why = "T oscillates by more than +-0.25 C in the stability window";
+		goto fail;
+	}
+	if (g_tecPeakC - g_tecMinC > tailHeadP2p + 0.2) {
+		why = "T oscillation grows instead of settling";
+		goto fail;
+	}
+
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the TEC disturbance";
+		goto fail;
+	}
+
+	printf("PASS: scenario_tec_disturbance (peak %.2f C, t_recover %d ms, "
+	       "tecDuty %.2f -> %.2f -> %.2f, tail p2p %.2f C)\n",
+	       peakT, recoverMs, dutyBase, dutyHot, dutyBack,
+	       g_tecPeakC - g_tecMinC);
+	tecModelStop();
+	return true;
+
+fail:
+	tecModelStop();
+	printf("FAIL: scenario_tec_disturbance - %s\n", why ? why : "unknown");
+	return false;
+}
+
 /*
  * Task 28: Etn must stop the TEC loop and the recovery must reset the
  * integrator (anti-windup).
@@ -4215,6 +4520,7 @@ int main(int argc, char **argv)
 		scenarioEepromDefaults,
 		scenarioEepromV3,
 		scenarioTecConverges,
+		scenarioTecDisturbance,
 		scenarioTecAntiReset,
 		scenarioModeToggle,
 		scenarioMillisWrap,
