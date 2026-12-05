@@ -121,8 +121,9 @@ int main(void)
 	adc_cb adcCurrentValues = {0, 0, 0, 0};
 	//initiate ports
 	DDRD=0xFC; //PD2..PD6 сегменты + PD7 CA1; PD0/PD1 = UART (входы, без pull-up)
-	DDRB=0b11000111; 
-	//PB0 - dp (7-seg ), PB1 - PWM, PB2 - Error, PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
+	DDRB=0b11000111;
+	SB(DDRB, PB2); /* PB2 = OC1B (TEC PWM): выход, как и было в DDRB=0b11000111 */
+	//PB0 - dp (7-seg ), PB1 - PWM LD (OC1A), PB2 - TEC PWM (OC1B), PB3 - MOSI(Enc_left), PB4 - MISO (Enc_rigth), PB5 - SCK(Enc_but), PB6 - CA2, PB7 - CA3
 	DDRC=0b11110000;//PC4/PC5 = сегменты d,e; PC0-PC3 - ADC входы
 	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2, PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
 	//AREF - 5v, or internal 2.56V
@@ -154,12 +155,15 @@ int main(void)
 	TCNT0 = ST_CTC_HANDMADE;
 	SB(TIMSK, TOIE0); // Enable timer0 overflow interrupt
 
-	TCCR1A=0b10000001; //set timer 1 for PWM переключение oc1A по событие на таймере, oc1b льключен, WGM10=1, 8 бит таймер
+	TCCR1A=0b10100001; /* OC1A LD PWM (COM1A1) + OC1B TEC PWM (COM1B1, non-inverting), WGM10=1, 8 бит */
 	TCCR1B=0b00001001; //clocked from CLK=8MHZ WGM12=1
 	OCR1AH=0;
 	OCR1AL=127;//50% ШИМ 
+	OCR1BH=0;
+	OCR1BL=0; /* TEC PWM output, control loop TBD (sprint 5) */
 	TCNT1=0;
-	TIMSK |= _BV(TOIE0) | _BV(OCIE1A);
+	/* OCIE1A не нужен: ШИМ OC1A идёт от COM1A без ISR (иначе пустой ISR жёг ~25% CPU). */
+	TIMSK |= _BV(TOIE0);
 
 	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
 	pid_Init(P_FACTOR, I_FACTOR, D_FACTOR, &pidData);

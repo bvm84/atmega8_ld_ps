@@ -6,7 +6,7 @@
 ## TODO — спринт 4 «UART CLI + пин-ремап» (2026-12-05)
 Контекст: PD0/PD1 конфликтуют с сегментами. Решение (пользователь): ERROR_IN не нужен → PB2/OC1B под ШИМ пелтье; PC4/PC5 свободны → туда перебрасываются 2 сегмента; PD0/PD1 → UART. Дисплей+энкодер+UART одновременно.
 - [x] 21. [FEAT][remap+backlog] seg_isr: маску цифры резать bits0-1→PC4/PC5, bits2-7→PORTD (DDRD=0xFC, DDRC|=PC4/PC5); ghosting-маска катодов (гасить CA биты корректно) + сохранение pull-up PB3-5; гашение ведущих нулей; харнесс-декодер под двухпортовые цифры (PORTD-колбэк + чтение PORTC). coder→reviewer.
-- [ ] 22. [FIX+TEC] Убрать пустой ISR TIMER1_COMPA + OCIE1A (~25% CPU); OCR1B/COM1B — закрепить PB2 за ШИМ пелтье (duty 0, комментарий-платформа под будущий TEC-ПИД); Makefile — честная файл-цель без перелинковки. coder→reviewer.
+- [x] 22. [FIX+TEC] Убрать пустой ISR TIMER1_COMPA + OCIE1A (~25% CPU); OCR1B/COM1B — закрепить PB2 за ШИМ пелтье (duty 0, комментарий-платформа под будущий TEC-ПИД); Makefile — честная файл-цель без перелинковки. coder→reviewer.
 - [ ] 23. [FEAT][UART] src/uart.c: 9600 8N1 (UBRR=12 @2 МГц, +0.2%), RX-ISR + кольцевой буфер 32Б, сборщик строк (\r/\n), TX-поллинг UDRE; API uart_init/uart_getline/uart_send. coder→reviewer.
 - [ ] 24. [FEAT][CLI] src/cli.c: команды ?/R/S/M/N/T → OK/ER; формат чисел через divmodu10 (без printf); R = CSV «I set, C ток, V мВ, D duty, S состояние, L maxI, maxV, T порог»; S — уставка (рампа!), M/N — лимиты через apply-клампы + CfgSave, T — порог в конфиг; строки PROGMEM. coder→reviewer.
 - [ ] 25. [TEST][harness] Сценарии через simavr UART IRQ (AVR_IOCTL_UART_GETIRQ): CLI set/report/limits/порог/мусор-устойчивость/переполнение строки; индикация после ремапа проверена. coder→reviewer.
@@ -31,7 +31,7 @@
 - display.c: `LCD_PORT_2 &= CC2_CC3_MASK` (0xC0) не гасит катоды CA2/CA3 (маска инвертирована) → ghosting; и затирает биты PORTB3-5 (pull-up кнопки/энкодера).
 - Гашение ведущих нулей индикатора («025» → «25») — косметика после задачи 13.
 - Makefile: файл-цель main не существует → линк выполняется на каждый запуск make all/sim-test (~1 с, детерминированно; quirk, не регресс).
-- Пустой ISR TIMER1_COMPA стреляет каждые ~duty+1 такков (~25% CPU впустую) — отключить OCIE1A.
+- Пустой ISR TIMER1_COMPA стреляет каждые ~duty+1 такков (~25% CPU впустую) — отключить OCIE1A. — ЗАКРЫТО задачей 22. (Новая заметка к спринту 5: «TEC выкл» реализовать снятием COM1B-битов (пин от PORTB-latch), а не OCR1B=0 — datasheet-спайки ~0.4% duty.)
 - TODO-файл репо: пороговый ток — UI (значение в конфиге есть), температурные каналы (пелтье, кристалл), настройка ПИД, диапазоны тока.
 
 ## IN PROGRESS

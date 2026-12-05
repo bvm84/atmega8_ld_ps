@@ -41,14 +41,23 @@ CPPFLAGS := $(patsubst %,-I%,$(EXTRAINCDIRS)) -MMD -MP
 test:
 	@echo $(OBJS)
 
-all: gccversion $(TARG) size
- 
-$(TARG): $(OBJS)
-	$(CC) $(CFLAGS) $(CPPFLAGS) -o $(OBJ_DIR)/$@.elf $(OBJS) -lm
-	$(OBJCOPY) -O binary -R .eeprom -R .nwram  $(OBJ_DIR)/$@.elf $(OBJ_DIR)/$@.bin
-	$(OBJCOPY) -O ihex -R .eeprom -R .nwram  $(OBJ_DIR)/$@.elf $(OBJ_DIR)/$@.hex
-	$(OBJCOPY) -O ihex -j .eeprom --set-section-flags=.eeprom="alloc,load" --change-section-lma .eeprom=0 $(OBJ_DIR)/$@.elf $(OBJ_DIR)/$@.eep
-	$(OBJDUMP) -h -S $(OBJ_DIR)/$@.elf > $(OBJ_DIR)/$@.lst
+all: gccversion $(OBJ_DIR)/$(TARG).bin $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep $(OBJ_DIR)/$(TARG).lst size
+
+# Файл-цель: повторный make без изменений не перелинковывает.
+$(OBJ_DIR)/$(TARG).elf: $(OBJS)
+	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ $(OBJS) -lm
+
+$(OBJ_DIR)/$(TARG).bin: $(OBJ_DIR)/$(TARG).elf
+	$(OBJCOPY) -O binary -R .eeprom -R .nwram $< $@
+
+$(OBJ_DIR)/$(TARG).hex: $(OBJ_DIR)/$(TARG).elf
+	$(OBJCOPY) -O ihex -R .eeprom -R .nwram $< $@
+
+$(OBJ_DIR)/$(TARG).eep: $(OBJ_DIR)/$(TARG).elf
+	$(OBJCOPY) -O ihex -j .eeprom --set-section-flags=.eeprom="alloc,load" --change-section-lma .eeprom=0 $< $@
+
+$(OBJ_DIR)/$(TARG).lst: $(OBJ_DIR)/$(TARG).elf
+	$(OBJDUMP) -h -S $< > $@
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -c $< -o $@
@@ -64,7 +73,7 @@ gccversion:
 
 HEXSIZE = $(SIZE) $(OBJ_DIR)/$(TARG).hex
 EEPSIZE = $(SIZE) $(OBJ_DIR)/$(TARG).eep
-size:
+size: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 	@$(HEXSIZE)
 	@$(EEPSIZE)
 
@@ -74,14 +83,14 @@ size:
 # (/usr/local/lib/libsimavr — stub без libelf). Exit-код харнесса (6/6 PASS = 0,
 # FAIL = 1) пробрасывается через wsl, так что make падает при провале.
 # Запуск: make sim-test (из Windows cmd/PowerShell).
-sim-test: $(TARG)
+sim-test: $(OBJ_DIR)/$(TARG).elf
 	wsl -d Ubuntu -e bash -lc "cd /mnt/c/code/atmega8_ld_ps && gcc -O2 -Wall -Wextra test/sim/harness.c -I/usr/local/include/simavr -o test/sim/harness $$HOME/simavr/simavr/obj-x86_64-linux-gnu/libsimavr.a -lelf -lm -lpthread && ./test/sim/harness output/main.elf"
 
-flash:
+flash: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 #	$(DUDE) -c $(PROG) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe1:m -U hfuse:w:0xd9:m
 	$(DUDE) -c $(PROG) -P $(PORT) -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xc2:m -U hfuse:w:0xd9:m
 #   $(DUDE) -c $(PROG) -P $(PORT) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 #	$(DUDE) -c $(PROG) -P $(PORT) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 #avrdude -c ft232r -B0.666 -p atmega8 - -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 
-.PHONY: all test clean flash sim-test
+.PHONY: all test clean flash sim-test size gccversion
