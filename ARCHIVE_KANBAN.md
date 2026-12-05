@@ -1,5 +1,16 @@
 # ARCHIVE_KANBAN
 
+## Спринт 4 «UART CLI + пин-ремап» (2026-12-05 — закрыт)
+Решение по пинам (пользователь): ERROR_IN не нужен → PB2/OC1B под ШИМ пелтье; PC4/PC5 свободны → туда переброшены 2 сегмента (e/d), PD0/PD1 → UART. Дисплей+энкодер+UART одновременно.
+Пайплайн: coder→reviewer, 6/6 PASSED (задача 26 — после REJECTED: 3 фактические ошибки доков, исправлены).
+- [x] 21. [remap+backlog] seg_isr: bits0-1→PC4/PC5, bits2-7→PORTD (DDRD=0xFC); ghosting-маска катодов c сохранением pull-up PB3-5; гашение ведущих нулей (BLANK); харнесс-декодер двухпортовый.
+- [x] 22. [FIX+TEC] Пустой ISR TIMER1_COMPA удалён (~25% CPU); PB2/OC1B закреплён за ШИМ пелтье (duty 0); Makefile честные файл-цели (no relink).
+- [x] 23. [UART] Транспорт: 9600 8N1 (UBRR=12), RXC-ISR + кольцо 32Б, сборщик строк с latch переполнения, TX-поллинг; сценарий transport; .text +188.
+- [x] 24. [CLI] Команды ?/R/S/M/N/T (PROGMEM, свой форматтер mul/shift, без printf): S→рампа, M/N/T→клампы+CfgSave; encValueApplied (encoder/CLI last-writer-wins); scenario_cli_commands (roundtrip EEPROM, мусор-устойчивость); .text 4694 (57%).
+- [x] 25. [TEST] — покрыто задачей 24 (CLI-сценарии + пробы ревьюера: спам 12×, CRLF, S-в-ошибке).
+- [x] 26. [DOC] HARDWARE.md: полная карта сигналов (PD0/PD1=UART, PC4/PC5=сегменты e/d, PB2=OC1B TEC, PB0=dp/резерв направления TEC), единицы, фьюзы, TEC-дизайн спринта 5, переделка 2 проводов; Readme: раздел UART CLI (9600, команды, пример сессии, NOTE). Ревью-2: Timer1 clk/1, WDTON-декод, модельно-точный пример сессии, noise-canceller.
+- Итог: `make sim-test` = 12/12; UART CLI полностью управляет устройством; флэш 4706/8192 (57%), запас под TEC-спринт.
+
 ## Спринт 3 «надёжность и функционал» (2026-12-05 — закрыт)
 Пайплайн: coder_agent → reviewer_agent, по одной задаче. 5/5 PASSED (задача 17 — после одного REJECTED: кламп apply_set_max по единицам + декодер харнесса под ISR-мультиплексор).
 - [x] 16. [FEAT][units] Физические единицы: 1 отсчёт=1 мА (калибровка в board.h), мВ=cnt·5/2; дефолты maxLdI=300 мА / maxLdV=2500 мВ (реальные интерлоки); фикстур харнесса удалён, трипы честные. Закрыл BACKLOG: maxLdV=0, maxLdI=1024, SET_MAX_CURENT.
