@@ -1,4 +1,5 @@
 #include "board.h"
+#include "eeprom_cfg.h"
 extern uint8_t SCR_D[SCR_SIZE];
 static struct PID_DATA pidData; //структура ПИД
 static device_cb deviceCb = {
@@ -17,6 +18,15 @@ static uint8_t shownValid;
 static uint32_t stateEnteredMs;
 static uint8_t maxEditBaseEnc;
 static uint16_t maxEditBaseVal;
+
+/* Editor/EEPROM clamp: never 0 (a 0 limit would trip forever) and never
+ * above the physical range (a stale huge value must not disable the
+ * interlock). */
+static uint16_t clamp_limit(uint16_t p_value, uint16_t p_max) {
+	if (p_value < 1u) return 1u;
+	if (p_value > p_max) return p_max;
+	return p_value;
+}
 
 void display_out(uint16_t value) {
 	uint8_t tmp[SCR_SIZE];
@@ -79,6 +89,13 @@ int main(void)
 	PORTD=0; // Ставим нули на семисегментнике
 	PORTB=0b00111000;// Ставим нули на семисегментнике
 	PORTC=0;
+
+	/* Restore persisted limits; a bad magic/CRC (erased/first boot) falls
+	 * back to the board.h defaults. Clamp even a valid record, so garbage
+	 * that happens to pass the CRC cannot switch the interlocks off. */
+	CfgLoad();
+	deviceCb.maxLdI = clamp_limit(g_cfg.maxLdI, LD_MAX_CURRENT_LIMIT_MA);
+	deviceCb.maxLdV = clamp_limit(g_cfg.maxLdV, LD_MAX_VOLTAGE_LIMIT_MV);
 
 	/* Timer0: overflow, clk/8, TCNT0 preload 6 -> ~1 kHz. Один разряд
 	 * индикатора за тик (полный кадр ~3 мс), st_millis и control-тик — с
@@ -149,6 +166,7 @@ int main(void)
 				apply_set_max(SET_MAX_CURENT, encValue);
 				if ((event != BUTTON_NO_PRESS) ||
 				    ((uint32_t)(st_millis() - stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
+					CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
 					enter_state(CONTROL_LD_CURRENT); //значение уже сохранено в deviceCb
 				}
 				break;
@@ -157,6 +175,7 @@ int main(void)
 				apply_set_max(SET_MAX_VOLTAGE, encValue);
 				if ((event != BUTTON_NO_PRESS) ||
 				    ((uint32_t)(st_millis() - stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
+					CfgSave(deviceCb.maxLdI, deviceCb.maxLdV);
 					enter_state(CONTROL_LD_CURRENT);
 				}
 				break;

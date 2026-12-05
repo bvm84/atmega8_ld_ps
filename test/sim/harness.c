@@ -36,6 +36,7 @@
 #include "sim_io.h"
 #include "sim_irq.h"
 #include "avr_adc.h"
+#include "avr_eeprom.h"
 #include "avr_ioport.h"
 
 /* Segment masks are taken from the firmware header (single source of truth). */
@@ -94,6 +95,31 @@ _Static_assert(offsetof(DeviceCbMirror, deviceState) == 0, "device_cb layout cha
 _Static_assert(offsetof(DeviceCbMirror, maxLdI) == 7, "device_cb layout changed");
 _Static_assert(offsetof(DeviceCbMirror, maxLdV) == 9, "device_cb layout changed");
 
+/* Mirror of the packed EEPROM record from include/eeprom_cfg.h (8 bytes at
+ * EEPROM_CFG_ADDR = 0). simavr has no avr->eeprom[] member in this version;
+ * the block is accessed through AVR_IOCTL_EEPROM_GET/SET (avr_eeprom.h). */
+typedef struct {
+	uint8_t magic;
+	uint16_t maxLdI;
+	uint16_t maxLdV;
+	uint16_t ldThreshold;
+	uint8_t crc;
+} __attribute__((packed)) EepromCfgMirror;
+
+_Static_assert(sizeof(EepromCfgMirror) == 8, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, magic) == 0, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, maxLdI) == 1, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, maxLdV) == 3, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, ldThreshold) == 5, "EEPROM config layout changed");
+_Static_assert(offsetof(EepromCfgMirror, crc) == 7, "EEPROM config layout changed");
+
+#define EEPROM_CFG_ADDR 0u
+#define EEPROM_CFG_MAGIC 0xA5u
+#define FW_DEFAULT_MAX_LDI 300u
+#define FW_DEFAULT_MAX_LDV 2500u
+#define FW_LIMIT_MAX_LDI 1023u
+#define FW_LIMIT_MAX_LDV 3000u
+
 typedef enum {
 	ENC_IDLE = 0,
 	ENC_UP,
@@ -130,6 +156,66 @@ static uint32_t g_resetCount;
 static uint16_t readU16(uint16_t p_addr)
 {
 	return (uint16_t)(gp_avr->data[p_addr] | ((uint16_t)gp_avr->data[p_addr + 1] << 8));
+}
+
+/*
+ * Source of truth: src/eeprom_cfg.c. CRC-8/MAXIM (reflected poly 0x8C,
+ * init 0) over the bytes before the crc field.
+ */
+static uint8_t cfgCrc8(const uint8_t *p_data, size_t p_len)
+{
+	uint8_t crc = 0;
+
+	while (p_len--) {
+		crc ^= *p_data++;
+		for (int bit = 0; bit < 8; bit++)
+			crc = (crc & 0x01u) ? (uint8_t)((crc >> 1) ^ 0x8Cu)
+					    : (uint8_t)(crc >> 1);
+	}
+	return crc;
+}
+
+static bool eepromRead(uint16_t p_addr, uint8_t *p_data, uint16_t p_len)
+{
+	avr_eeprom_desc_t desc;
+
+	memset(&desc, 0, sizeof(desc));
+	desc.ee = p_data;
+	desc.offset = p_addr;
+	desc.size = p_len;
+	return avr_ioctl(gp_avr, AVR_IOCTL_EEPROM_GET, &desc) == 0;
+}
+
+static bool eepromWrite(uint16_t p_addr, const uint8_t *p_data, uint16_t p_len)
+{
+	avr_eeprom_desc_t desc;
+
+	memset(&desc, 0, sizeof(desc));
+	desc.ee = (uint8_t *)p_data;
+	desc.offset = p_addr;
+	desc.size = p_len;
+	return avr_ioctl(gp_avr, AVR_IOCTL_EEPROM_SET, &desc) == 0;
+}
+
+static bool cfgIsValid(const EepromCfgMirror *p_cfg)
+{
+	return p_cfg->magic == EEPROM_CFG_MAGIC &&
+	       p_cfg->crc == cfgCrc8((const uint8_t *)p_cfg,
+				     offsetof(EepromCfgMirror, crc));
+}
+
+static uint16_t firmwareMaxLdI(void)
+{
+	if (g_deviceCbAddr == 0)
+		return 0xFFFFu;
+	return readU16((uint16_t)(g_deviceCbAddr + offsetof(DeviceCbMirror, maxLdI)));
+}
+
+static uint16_t firmwareMaxLdV(void)
+{
+	if (g_deviceCbAddr == 0)
+		return 0xFFFFu;
+	return readU16((uint16_t)(g_deviceCbAddr + offsetof(DeviceCbMirror, maxLdV)));
 }
 
 static uint16_t readOcr1a(void)
@@ -678,6 +764,12 @@ static bool ocrZeroPredicate(const void *p_ctx)
 	return readOcr1a() == 0;
 }
 
+static bool leftControlPredicate(const void *p_ctx)
+{
+	(void)p_ctx;
+	return firmwareState() != FW_STATE_CONTROL_LD_CURRENT;
+}
+
 /*
  * Task 16: maxLdI defaults to 300 mA and currentLdI is in mA, so the
  * overcurrent interlock is now reachable. Normal operation (current < 110 mA)
@@ -971,6 +1063,140 @@ fail:
 	return false;
 }
 
+/*
+ * Task 18: EEPROM configuration persistence.
+ * Phase 1: zeroed EEPROM (unprogrammed .eep / garbage) must fail the magic
+ *          check and boot with the board defaults 300 mA / 2500 mV.
+ * Phase 2: a valid record (400 mA / 2600 mV) must be picked up on reset.
+ * Phase 3: the record is rewritten by the firmware itself when SET_MAX_CURENT
+ *          is left, proving CfgSave() (eeprom_update_byte + CRC).
+ * Phase 4: a CRC-valid but absurd record (60000) is clamped to the editor
+ *          limits, so stale EEPROM data cannot disable the interlocks.
+ */
+static bool scenarioEepromDefaults(void)
+{
+	const char *why = NULL;
+	uint8_t raw[sizeof(EepromCfgMirror)];
+	EepromCfgMirror cfg;
+	EepromCfgMirror saved;
+
+	/* 1. Garbage EEPROM -> defaults. */
+	memset(raw, 0x00, sizeof(raw));
+	if (!eepromWrite(EEPROM_CFG_ADDR, raw, sizeof(raw))) {
+		why = "cannot access simavr EEPROM";
+		goto fail;
+	}
+	avr_reset(gp_avr);
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareMaxLdI() != FW_DEFAULT_MAX_LDI ||
+	    firmwareMaxLdV() != FW_DEFAULT_MAX_LDV) {
+		printf("  zeroed EEPROM -> maxLdI=%u maxLdV=%u\n",
+		       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV());
+		why = "corrupt EEPROM did not fall back to the defaults";
+		goto fail;
+	}
+	printf("  zeroed EEPROM -> defaults %u mA / %u mV\n",
+	       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV());
+
+	/* 2. Valid record -> limits come from EEPROM. */
+	memset(&cfg, 0, sizeof(cfg));
+	cfg.magic = EEPROM_CFG_MAGIC;
+	cfg.maxLdI = 400;
+	cfg.maxLdV = 2600;
+	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
+	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
+		why = "cannot write a valid EEPROM record";
+		goto fail;
+	}
+	avr_reset(gp_avr);
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareMaxLdI() != 400 || firmwareMaxLdV() != 2600) {
+		printf("  valid EEPROM -> maxLdI=%u maxLdV=%u\n",
+		       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV());
+		why = "valid EEPROM record was not applied";
+		goto fail;
+	}
+	printf("  valid EEPROM -> %u mA / %u mV\n",
+	       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV());
+
+	/* 3. The firmware rewrites the record when it leaves SET_MAX_CURENT.
+	 * (The duty-cycle predicate is useless here: a 1 mA setpoint can
+	 * legitimately regulate at duty 0, so wait for the state change.) */
+	g_forceAdc0Mv = 3000; /* 1023 mA >= 400 mA from EEPROM */
+	if (!runUntil(leftControlPredicate, NULL, 3000000u, &why)) {
+		g_forceAdc0Mv = -1;
+		goto fail;
+	}
+	g_forceAdc0Mv = -1;
+	if (!advanceCycles(200000u, &why))
+		goto fail;
+	{
+		const uint8_t state = firmwareState();
+
+		if (state != FW_STATE_LD_OVERCURRENT_ERROR &&
+		    state != FW_STATE_SET_MAX_CURRENT) {
+			printf("  (post-injection state=%u OCR1A=%u)\n",
+			       (unsigned)state, (unsigned)readOcr1a());
+			why = "EEPROM-configured overcurrent limit did not trip";
+			goto fail;
+		}
+	}
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!runLoops(1, &why))
+		goto fail;
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!runLoops(2, &why))
+		goto fail;
+
+	memset(&saved, 0, sizeof(saved));
+	if (!eepromRead(EEPROM_CFG_ADDR, (uint8_t *)&saved, sizeof(saved))) {
+		why = "cannot read back the EEPROM record";
+		goto fail;
+	}
+	if (!cfgIsValid(&saved) || saved.maxLdI != 400 || saved.maxLdV != 2600) {
+		printf("  saved: magic=0x%02x maxLdI=%u maxLdV=%u crc=0x%02x\n",
+		       (unsigned)saved.magic, (unsigned)saved.maxLdI,
+		       (unsigned)saved.maxLdV, (unsigned)saved.crc);
+		why = "CfgSave did not persist a valid record";
+		goto fail;
+	}
+	printf("  CfgSave -> magic/CRC valid, %u mA / %u mV persisted\n",
+	       (unsigned)saved.maxLdI, (unsigned)saved.maxLdV);
+
+	/* 4. CRC-valid but huge limits are clamped on load. */
+	cfg.maxLdI = 60000u;
+	cfg.maxLdV = 60000u;
+	cfg.crc = cfgCrc8((const uint8_t *)&cfg, offsetof(EepromCfgMirror, crc));
+	if (!eepromWrite(EEPROM_CFG_ADDR, (const uint8_t *)&cfg, sizeof(cfg))) {
+		why = "cannot write an oversized EEPROM record";
+		goto fail;
+	}
+	avr_reset(gp_avr);
+	if (!runLoops(2, &why))
+		goto fail;
+	if (firmwareMaxLdI() != FW_LIMIT_MAX_LDI ||
+	    firmwareMaxLdV() != FW_LIMIT_MAX_LDV) {
+		printf("  oversized EEPROM -> maxLdI=%u maxLdV=%u\n",
+		       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV());
+		why = "oversized EEPROM limits were not clamped";
+		goto fail;
+	}
+	printf("  oversized EEPROM -> clamped to %u mA / %u mV\n",
+	       (unsigned)firmwareMaxLdI(), (unsigned)firmwareMaxLdV());
+
+	printf("PASS: scenario_eeprom_defaults\n");
+	return true;
+
+fail:
+	g_forceAdc0Mv = -1;
+	printf("FAIL: scenario_eeprom_defaults - %s\n", why ? why : "unknown");
+	return false;
+}
+
 int main(int argc, char **argv)
 {
 	const char *elfPath = argc > 1 ? argv[1] : DEFAULT_ELF;
@@ -986,6 +1212,7 @@ int main(int argc, char **argv)
 		scenarioWdtAlive,
 		scenarioButtonSetmax,
 		scenarioOvervoltage,
+		scenarioEepromDefaults,
 	};
 	const int scenarioCount = (int)(sizeof(scenarios) / sizeof(scenarios[0]));
 
