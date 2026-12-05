@@ -19,13 +19,10 @@
  * stream, and the load model feeds ADC0/ADC1 in millivolts, as required by
  * simavr's ADC module (avr_adc.h).
  *
- * NOTE / firmware BACKLOG: deviceCb.maxLdV is initialised to 0, so the very
- * first loop trips LD_OVERVOLTAGE_ERROR (currentLdV >= 0 is always true) and
- * the firmware never reaches CONTROL_LD_CURRENT. No physical input can change
- * maxLdV before that trip. As a test fixture (not a firmware change) this
- * harness locates deviceCb in SRAM and sets maxLdV=255 after reset, exactly as
- * a valid stored configuration would. Remove this workaround once deviceCb gets
- * a sane startup threshold / EEPROM configuration.
+ * NOTE (task 16): deviceCb now defaults to maxLdI = 300 mA and
+ * maxLdV = 2500 mV and the measurements are physical units (LD_MA / LD_MV),
+ * so the firmware boots straight into CONTROL_LD_CURRENT: no startup trip and
+ * no SRAM fixture is needed any more. The harness only reads deviceState.
  */
 #include <stdbool.h>
 #include <stddef.h>
@@ -61,24 +58,26 @@ enum {
 #define DEFAULT_ELF "output/main.elf"
 #define DEFAULT_FREQ_HZ 2000000u
 
-/* src/adc.c: 4 channels * 32 averages per get_adc_values() call. */
+/* src/adc.c: 4 channels * 32 passes = one averaged batch (ADC ISR free-runs). */
 #define ADC_TRIGGERS_PER_LOOP 128u
 
 /*
- * Load model. ADC0 = duty * 1 mV, so with the firmware's internal 2.56 V
- * reference simavr returns roughly duty * 1023 / 2560 ~= 0.4 counts per duty
- * unit. With P_FACTOR=2 this keeps the proportional loop gain (2 * 0.4 = 0.8)
- * below 1, so the PID can settle; a 4 counts/duty model would be unstable.
- * ADC1 is a weak function of duty (duty/4 mV) and stays far below maxLdV.
+ * Load model. ADC0 is the current-sense amplifier output: 1 mV per mA and the
+ * PWM duty drives 0.4 mA per duty unit, so ADC0 = 1.0 * duty mV and simavr
+ * returns counts ~= 0.4*duty. With the firmware calibration LD_MA(counts) = 1
+ * count/mA this reads current_mA = 0.4*duty, so the P-only loop gain is
+ * P * 0.4 = 0.8 < 1 and the PID settles at duty = 2*S/(1+0.8) = 1.11*S.
+ * (A 2.5 mA/count scale would keep the same current but quantise it into 12
+ * duty units per step, which limit-cycles; see include/board.h.)
+ * ADC1 is a weak function of duty (duty/4 mV) and stays far below the
+ * 2500 mV interlock; full-scale injection trips it honestly.
  */
 #define MODEL_K_I_MV_PER_DUTY 1.0
 #define MODEL_K_V_MV_PER_DUTY 0.25
 #define ADC_VREF_MV 2560.0
 #define ADC_FULL_SCALE 1023.0
 #define MODEL_COUNTS_PER_DUTY (MODEL_K_I_MV_PER_DUTY * ADC_FULL_SCALE / ADC_VREF_MV)
-
-/* Test-fixture configuration written into the firmware's deviceCb (BACKLOG). */
-#define TEST_MAX_LDV 255
+#define MODEL_MA_PER_DUTY (MODEL_COUNTS_PER_DUTY * 1.0)
 
 /* Mirror of device_cb from include/board.h (host-side layout check only). */
 typedef struct {
@@ -106,7 +105,6 @@ static elf_firmware_t g_firmware;
 static avr_irq_t *gp_adcIrq[ADC_IRQ_COUNT];
 static avr_irq_t *gp_pinBIrq[8];
 static avr_irq_t *gp_portBRegIrq;
-static avr_irq_t *gp_portDRegIrq;
 
 static uint8_t g_portBInputs = 0x38; /* PB3/PB4/PB5 released (internal pull-ups) */
 static uint32_t g_adcTriggers;
@@ -119,26 +117,19 @@ static int g_displayStep;
 static int g_moveTarget;
 static int g_forceAdc0Mv = -1;
 static int g_forceAdc1Mv = -1;
-static bool g_configPatched;
 static uint16_t g_deviceCbAddr;
 static uint32_t g_resetCount;
-static uint32_t g_repatchAdcMark;
-static bool g_repatchPending;
 
 /* device_cb.deviceState values (include/board.h; not includable from host). */
 #define FW_STATE_CONTROL_LD_CURRENT 10
+#define FW_STATE_SET_MAX_CURRENT 11
 #define FW_STATE_SET_MAX_VOLTAGE 12
+#define FW_STATE_LD_OVERCURRENT_ERROR 13
 #define FW_STATE_LD_OVERVOLTAGE_ERROR 14
 
 static uint16_t readU16(uint16_t p_addr)
 {
 	return (uint16_t)(gp_avr->data[p_addr] | ((uint16_t)gp_avr->data[p_addr + 1] << 8));
-}
-
-static void writeU16(uint16_t p_addr, uint16_t p_value)
-{
-	gp_avr->data[p_addr] = (uint8_t)(p_value & 0xFF);
-	gp_avr->data[p_addr + 1] = (uint8_t)(p_value >> 8);
 }
 
 static uint16_t readOcr1a(void)
@@ -158,15 +149,13 @@ static bool failReason(const char **p_pp_why, const char *p_msg)
 	return false;
 }
 
-static void serviceResetRepatch(void);
 static uint8_t firmwareState(void);
 
 /*
  * Single stepping point for every wait loop. simavr's avr_reset() zeroes
  * avr->cycle, so a cycle counter that runs backwards means the MCU restarted
- * (watchdog, brown-out, crash recovery). After such a restart the CRT copies
- * .data again, which overwrites the maxLdV fixture with the firmware's
- * maxLdV=0 default; replay the fixture once the firmware is running again.
+ * (watchdog, brown-out, crash recovery). Resets are counted as diagnostics
+ * and fail the scenarios that must not reset the MCU.
  */
 static int avrStep(void)
 {
@@ -175,14 +164,11 @@ static int avrStep(void)
 
 	if (gp_avr->cycle < cycleBefore) {
 		g_resetCount++;
-		g_repatchPending = true;
-		g_repatchAdcMark = g_adcTriggers;
 		g_displayValue = -1; /* the old display frame is gone */
 		printf("NOTE: MCU reset detected (cycle counter restarted, pc=0x%04x, "
-		       "mcusr=0x%02x); maxLdV fixture will be re-applied\n",
+		       "mcusr=0x%02x)\n",
 		       (unsigned)gp_avr->pc, (unsigned)gp_avr->data[REG_MCUSR]);
 	}
-	serviceResetRepatch();
 	return state;
 }
 
@@ -313,17 +299,18 @@ static void recordDisplayDigit(int p_pos, uint8_t p_mask)
 /*
  * Cathodes: PD7 = CA1, PB6 = CA2, PB7 = CA3. display.c keeps PB6/PB7 latched
  * (CC2_CC3_MASK == 0xC0 preserves them instead of clearing), so cathode levels
- * alone cannot attribute a digit after the first frame. seg_dyn() always scans
+ * alone cannot attribute a digit after the first frame. seg_isr() always scans
  * cathode 0, 1, 2 in order, therefore the PORTD write stream is decoded as:
- * PD7 set -> position 0, next two non-zero masks -> positions 1 and 2. The
- * PORTB hook is kept for cathode telemetry/validation.
+ * PD7 set -> position 0, next two writes -> positions 1 and 2. The PORTB hook
+ * is kept for cathode telemetry/validation.
+ *
+ * The firmware writes PORTD from the Timer0 ISR even when the byte does not
+ * change (identical adjacent digits), and simavr raises IOPORT_IRQ_REG_PORT
+ * only on value changes, which used to freeze g_displayValue. So every OUT/STS
+ * to PORTD is intercepted at the IO-write level instead of via the pin IRQ.
  */
-static void PortDNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
+static void decodePortDByte(uint8_t value)
 {
-	(void)p_irq;
-	(void)p_param;
-
-	const uint8_t value = (uint8_t)p_value;
 	if (value & 0x80u) {
 		g_cathodeSeen = 0;
 		recordDisplayDigit(0, (uint8_t)(value & 0x7Fu));
@@ -332,8 +319,14 @@ static void PortDNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 	}
 
 	const uint8_t segments = (uint8_t)(value & 0x7Fu);
-	if (segments == 0)
+	if (segments == 0) {
+		/* Still advance: a blank digit must not desync the frame. */
+		if (g_displayStep == 1)
+			g_displayStep = 2;
+		else if (g_displayStep == 2)
+			g_displayStep = 0;
 		return;
+	}
 
 	if (g_displayStep == 1) {
 		recordDisplayDigit(1, segments);
@@ -342,6 +335,23 @@ static void PortDNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 		recordDisplayDigit(2, segments);
 		g_displayStep = 0;
 	}
+}
+
+static avr_io_write_t gp_portDWritePrev;
+static void *gp_portDWritePrevParam;
+
+static void PortDWriteNotify(avr_t *p_avr, avr_io_addr_t p_addr, uint8_t p_value,
+			     void *p_param)
+{
+	(void)p_param;
+
+	/* Chain the ioport handler so pin/IRQ modelling stays intact. */
+	if (gp_portDWritePrev)
+		gp_portDWritePrev(p_avr, p_addr, p_value, gp_portDWritePrevParam);
+	else
+		p_avr->data[p_addr] = p_value;
+
+	decodePortDByte(p_value);
 }
 
 static void PortBNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
@@ -403,81 +413,6 @@ static uint16_t findDeviceCbSymbol(void)
 	return matches == 1 ? found : 0;
 }
 
-static bool looksUnconfigured(uint16_t p_addr)
-{
-	if (p_addr < RAM_START ||
-	    p_addr + sizeof(DeviceCbMirror) - 1 > gp_avr->ramend)
-		return false;
-
-	const uint8_t *p = gp_avr->data + p_addr;
-	return p[offsetof(DeviceCbMirror, deviceState)] == FW_STATE_CONTROL_LD_CURRENT &&
-	       readU16((uint16_t)(p_addr + offsetof(DeviceCbMirror, setLdI))) == 0 &&
-	       readU16((uint16_t)(p_addr + offsetof(DeviceCbMirror, currentLdI))) == 0 &&
-	       readU16((uint16_t)(p_addr + offsetof(DeviceCbMirror, currentLdV))) == 0 &&
-	       readU16((uint16_t)(p_addr + offsetof(DeviceCbMirror, maxLdI))) == 1024 &&
-	       readU16((uint16_t)(p_addr + offsetof(DeviceCbMirror, maxLdV))) == 0;
-}
-
-static uint16_t findDeviceCb(void)
-{
-	const uint16_t last = (uint16_t)(gp_avr->ramend - (sizeof(DeviceCbMirror) - 1));
-	uint16_t found = 0;
-	int matches = 0;
-
-	for (uint16_t addr = RAM_START; addr <= last; addr++) {
-		if (!looksUnconfigured(addr))
-			continue;
-		found = addr;
-		matches++;
-	}
-	return matches == 1 ? found : 0;
-}
-
-/*
- * Workaround for the firmware BACKLOG item "maxLdV=0 in the startup
- * configuration": provide the missing valid configuration at runtime, like a
- * programmed EEPROM would. Nothing in src/ or include/ is modified.
- * Called at startup and again after every detected MCU reset, because the CRT
- * re-copies .data (maxLdV=0) on each restart.
- */
-static bool applyInterlockFixture(const char *p_when)
-{
-	uint16_t addr = findDeviceCbSymbol();
-
-	if (!looksUnconfigured(addr))
-		addr = findDeviceCb();
-	if (addr == 0) {
-		printf("NOTE: deviceCb not found (or already configured); "
-		       "maxLdV patch not applied (%s)\n", p_when);
-		return false;
-	}
-
-	writeU16((uint16_t)(addr + offsetof(DeviceCbMirror, maxLdV)), TEST_MAX_LDV);
-	g_configPatched = true;
-	g_deviceCbAddr = addr;
-	printf("NOTE: firmware BACKLOG maxLdV=0 would latch LD_OVERVOLTAGE_ERROR; "
-	       "test fixture sets maxLdV=%u (deviceCb @0x%03x, %s)\n",
-	       (unsigned)TEST_MAX_LDV, (unsigned)addr, p_when);
-	return true;
-}
-
-static void serviceResetRepatch(void)
-{
-	if (!g_repatchPending)
-		return;
-	/* The CRT copies .data during the first ~1k cycles after reset, so an
-	 * immediate patch would be overwritten. The first ADC conversion start
-	 * proves the copy is complete and the first interlock evaluation has not
-	 * happened yet -- exactly the boot-time argument in initSim(). */
-	if (g_adcTriggers == g_repatchAdcMark)
-		return;
-
-	g_repatchPending = false;
-	if (!applyInterlockFixture("re-applied after MCU reset"))
-		printf("NOTE: fixture re-apply after reset failed; scenarios that "
-		       "require CONTROL_LD_CURRENT will fail\n");
-}
-
 /* device_cb.deviceState of the running firmware (CONTROL_LD_CURRENT etc.). */
 static uint8_t firmwareState(void)
 {
@@ -489,12 +424,6 @@ static uint8_t firmwareState(void)
 static bool firmwareStartupReady(const void *p_ctx)
 {
 	(void)p_ctx;
-	/* The first ADC conversion start means the C runtime has finished
-	 * copying .data into SRAM (the patch target included) and the first
-	 * control-loop pass has not yet reached its interlock checks. Waiting
-	 * for the raw SRAM signature alone is not enough: mid-copy it is
-	 * indistinguishable from the fully-initialised state, and the CRT then
-	 * overwrites the patch with the flash image. */
 	return g_adcTriggers >= 1;
 }
 
@@ -537,49 +466,53 @@ static bool initSim(const char *p_elfPath)
 		gp_pinBIrq[i] = avr_io_getirq(gp_avr, AVR_IOCTL_IOPORT_GETIRQ('B'), i);
 	gp_portBRegIrq = avr_io_getirq(gp_avr, AVR_IOCTL_IOPORT_GETIRQ('B'),
 				       IOPORT_IRQ_REG_PORT);
-	gp_portDRegIrq = avr_io_getirq(gp_avr, AVR_IOCTL_IOPORT_GETIRQ('D'),
-				       IOPORT_IRQ_REG_PORT);
 
 	if (!gp_adcIrq[ADC_IRQ_OUT_TRIGGER] || !gp_adcIrq[ADC_IRQ_ADC0] ||
 	    !gp_adcIrq[ADC_IRQ_ADC1] || !gp_pinBIrq[3] || !gp_pinBIrq[4] ||
-	    !gp_pinBIrq[5] || !gp_portBRegIrq || !gp_portDRegIrq) {
+	    !gp_pinBIrq[5] || !gp_portBRegIrq) {
 		fprintf(stderr, "FAIL: required simavr IRQs are not available\n");
 		return false;
 	}
 
 	avr_irq_register_notify(gp_adcIrq[ADC_IRQ_OUT_TRIGGER], AdcTriggerNotify, NULL);
-	avr_irq_register_notify(gp_portDRegIrq, PortDNotify, NULL);
 	avr_irq_register_notify(gp_portBRegIrq, PortBNotify, NULL);
+
+	/* Every write to PORTD (0x32), not only value changes: the multiplexed
+	 * frame must keep being decoded when adjacent digits look identical. */
+	gp_portDWritePrev = gp_avr->io[REG_PORTD].w.c;
+	gp_portDWritePrevParam = gp_avr->io[REG_PORTD].w.param;
+	avr_register_io_write(gp_avr, REG_PORTD, PortDWriteNotify, NULL);
 
 	setEncoderPhase(ENC_IDLE);
 	setButton(false);
 
-	/* The fixture must land between the CRT .data copy (first ~1k cycles)
-	 * and the first main-loop pass: with maxLdV=0 the overvoltage interlock
-	 * latches on that first pass, which simavr's ADC timing places at only
-	 * ~9k cycles in -- far earlier than the previous fixed 50k-cycle boot
-	 * window. Poll for the startup signature instead of a fixed delay. */
+	/* Boot: wait for the first ADC conversion start (the C runtime has
+	 * finished copying .data by then). No configuration patch is needed:
+	 * the firmware defaults are already valid physical limits. */
 	const char *why = NULL;
 	if (!runUntil(firmwareStartupReady, NULL, 20000u, &why)) {
 		if (why && strcmp(why, "timeout") != 0) {
 			fprintf(stderr, "FAIL: MCU did not boot (%s)\n", why);
 			return false;
 		}
-		fprintf(stderr, "NOTE: startup deviceCb signature was not observed "
-			"within the fixture window\n");
+		fprintf(stderr, "NOTE: first ADC conversion was not observed "
+			"within the boot window\n");
 	}
 
-	applyInterlockFixture("startup");
+	g_deviceCbAddr = findDeviceCbSymbol();
+	if (g_deviceCbAddr == 0)
+		fprintf(stderr, "NOTE: deviceCb symbol not found; state "
+			"assertions will be skipped\n");
 
-	printf("simavr: %s @ %u Hz, firmware %s, startup config patch: %s\n",
+	printf("simavr: %s @ %u Hz, firmware %s, deviceCb @0x%03x\n",
 	       gp_avr->mmcu, (unsigned)gp_avr->frequency, p_elfPath,
-	       g_configPatched ? "applied" : "not applied");
+	       (unsigned)g_deviceCbAddr);
 	return true;
 }
 
 static int expectedDuty(int p_setpoint)
 {
-	const double gain = 2.0 * MODEL_COUNTS_PER_DUTY;
+	const double gain = 2.0 * MODEL_MA_PER_DUTY;
 	return (int)((2.0 * p_setpoint) / (1.0 + gain) + 0.5);
 }
 
@@ -694,7 +627,7 @@ fail:
  * Task 14: utoa_fast_div used to run past SCR_SIZE for values >= 100 and walk
  * down SRAM over deviceCb/SREG/SP (task 13). A 3-digit setpoint must render,
  * keep the MCU alive (no reset) and still converge through the P-only loop:
- * OCR1A = 2*S/(1+2g) with g = MODEL_COUNTS_PER_DUTY.
+ * OCR1A = 2*S/(1+2*g) with g = MODEL_MA_PER_DUTY.
  */
 static bool scenarioHighSetpoint(void)
 {
@@ -746,11 +679,11 @@ static bool ocrZeroPredicate(const void *p_ctx)
 }
 
 /*
- * maxLdI is 1024 in src/main.c, so currentLdI >= maxLdI can never be true with
- * a 10-bit ADC (max 1023). LD_OVERCURRENT_ERROR (and therefore SET_MAX_CURENT
- * through the button) is unreachable. This scenario checks the real behaviour:
- * an injected full-scale current spike must NOT latch an error and the PID must
- * recover afterwards. Fixing the threshold is a firmware BACKLOG item.
+ * Task 16: maxLdI defaults to 300 mA and currentLdI is in mA, so the
+ * overcurrent interlock is now reachable. Normal operation (current < 110 mA)
+ * must not trip; a full-scale ADC0 injection (1023 counts -> LD_MA = 1023 mA)
+ * must latch LD_OVERCURRENT_ERROR, cut the PWM, and the firmware must leave
+ * SET_MAX_CURENT on the button and regulate again.
  */
 static bool scenarioOvercurrent(void)
 {
@@ -764,26 +697,72 @@ static bool scenarioOvercurrent(void)
 	if (!waitDutyNear(expected, 3, 5, &why))
 		goto fail;
 
-	g_forceAdc0Mv = 3000; /* clipped by simavr to 1023 counts */
-	if (!runLoops(2, &why))
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware left CONTROL_LD_CURRENT without a current spike";
 		goto fail;
+	}
+	if (readOcr1a() == 0) {
+		why = "PWM already off before the current spike";
+		goto fail;
+	}
+
+	g_forceAdc0Mv = 3000; /* clipped to 1023 counts -> 1023 mA >= 300 */
+	if (!runUntil(ocrZeroPredicate, NULL, 3000000u, &why)) {
+		g_forceAdc0Mv = -1;
+		goto fail;
+	}
 	g_forceAdc0Mv = -1;
 
-	if (!waitDutyNear(expected, 3, 6, &why))
+	if (g_resetCount != resetsBefore) {
+		why = "MCU reset instead of an overcurrent trip";
+		goto fail;
+	}
+	/* pwm_output(0) is stored one step before deviceState is latched, and the
+	 * error case then falls into SET_MAX_CURENT. Let it settle first. */
+	if (!advanceCycles(200000u, &why))
+		goto fail;
+	{
+		const uint8_t state = firmwareState();
+
+		if (state != FW_STATE_LD_OVERCURRENT_ERROR &&
+		    state != FW_STATE_SET_MAX_CURRENT) {
+			printf("  (post-injection state=%u OCR1A=%u)\n",
+			       (unsigned)state, (unsigned)readOcr1a());
+			why = "current spike did not latch the overcurrent error";
+			goto fail;
+		}
+	}
+
+	/* The button is edge-triggered on release now (task 17): one press
+	 * acknowledges LD_OVERCURRENT_ERROR and enters SET_MAX_CURENT, a second
+	 * press leaves it. No rotation, so maxLdI must stay 300. */
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!runLoops(1, &why))
+		goto fail;
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!runLoops(2, &why))
+		goto fail;
+	if (!waitDutyNear(expected, 3, 8, &why))
 		goto fail;
 	if (hasWdtReset()) {
-		why = "watchdog reset after current spike";
+		why = "watchdog reset after the overcurrent trip";
 		goto fail;
 	}
 	if (g_resetCount != resetsBefore) {
-		why = "MCU reset after current spike";
+		why = "MCU reset while recovering from the overcurrent trip";
+		goto fail;
+	}
+	if (readU16((uint16_t)(g_deviceCbAddr + offsetof(DeviceCbMirror, maxLdI))) !=
+	    (uint16_t)300u) {
+		why = "maxLdI changed while exiting SET_MAX_CURENT";
 		goto fail;
 	}
 
-	printf("  current spike 1023 < maxLdI=1024: no LD_OVERCURRENT_ERROR, "
-	       "PWM recovered to %u\n",
+	printf("  ADC0 full scale -> overcurrent trip, PWM off, recovered to %u\n",
 	       (unsigned)readOcr1a());
-	printf("PASS: scenario_overcurrent (threshold unreachable; BACKLOG)\n");
+	printf("PASS: scenario_overcurrent (maxLdI=300 mA is reachable)\n");
 	return true;
 
 fail:
@@ -816,20 +795,30 @@ static bool scenarioButtonSetmax(void)
 	}
 	g_forceAdc1Mv = -1;
 
-	/* One long hold spans the error wait, the next ADC batch and the
-	 * SET_MAX_VOLTAGE wait, so both presses are observed. Do not call
-	 * runLoops() here: the error wait performs no ADC conversions, so waiting
-	 * for ADC triggers would only delay the button and risk a WDT reset. */
-	if (!buttonHold(600000u, &why))
+	/* Task 17: button events are released on release. First press leaves
+	 * LD_OVERVOLTAGE_ERROR (enters SET_MAX_VOLTAGE), second leaves the edit
+	 * state; no rotation, so the limit stays 2500 mV. */
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!runLoops(1, &why))
+		goto fail;
+	if (!buttonHold(120000u, &why))
 		goto fail;
 	if (!runLoops(2, &why))
 		goto fail;
 	if (!waitDutyNear(expected, 3, 6, &why))
 		goto fail;
+	/* Editor clamp is per unit: entering SET_MAX_VOLTAGE and leaving it
+	 * without rotation must keep the 2500 mV limit (was cut to 1023). */
+	if (readU16((uint16_t)(g_deviceCbAddr + offsetof(DeviceCbMirror, maxLdV))) !=
+	    (uint16_t)2500u) {
+		why = "maxLdV changed while exiting SET_MAX_VOLTAGE";
+		goto fail;
+	}
 
 	/* In CONTROL_LD_CURRENT a long press is read and discarded by main.c. */
 	framesBefore = g_displayFrames;
-	if (!buttonHold(400000u, &why))
+	if (!buttonHold(1200000u, &why)) /* 600 ms -> LONG */
 		goto fail;
 	if (!runLoops(2, &why))
 		goto fail;
@@ -846,7 +835,7 @@ static bool scenarioButtonSetmax(void)
 
 	printf("  OV error wait + SET_MAX_VOLTAGE exited by button; "
 	       "CONTROL ignores long press\n");
-	printf("PASS: scenario_button_setmax (SET_MAX_CURENT entry unreachable; BACKLOG)\n");
+	printf("PASS: scenario_button_setmax (voltage limit path)\n");
 	return true;
 
 fail:
@@ -904,10 +893,10 @@ fail:
 }
 
 /*
- * The PASS must come from the injected full-scale ADC1 sample, not from the
- * maxLdV=0 startup trip (which also forces OCR1A=0). So first prove the
- * firmware is really in CONTROL_LD_CURRENT with a live PWM output, then inject
- * the overvoltage and require the trip without any MCU reset in between.
+ * The PASS must come from the injected full-scale ADC1 sample (1023 counts ->
+ * LD_MV = 2557 mV >= maxLdV = 2500 mV), not from a startup trip: first prove
+ * the firmware is really in CONTROL_LD_CURRENT with a live PWM output, then
+ * inject the overvoltage and require the trip without any MCU reset.
  */
 static bool scenarioOvervoltage(void)
 {
@@ -938,7 +927,7 @@ static bool scenarioOvervoltage(void)
 	printf("  pre-injection: state=CONTROL_LD_CURRENT, OCR1A=%u (setpoint=%d)\n",
 	       (unsigned)dutyBefore, setpoint);
 
-	g_forceAdc1Mv = 3000; /* 1023 counts >= patched TEST_MAX_LDV */
+	g_forceAdc1Mv = 3000; /* 1023 counts -> 2557 mV >= maxLdV=2500 */
 	if (!runUntil(ocrZeroPredicate, NULL, 3000000u, &why)) {
 		g_forceAdc1Mv = -1;
 		goto fail;

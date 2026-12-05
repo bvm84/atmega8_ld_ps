@@ -9,22 +9,26 @@ const uint8_t digits[] PROGMEM = {d_0,d_1,d_2,d_3,d_4,d_5,d_6,d_7,d_8,d_9};
 static uint8_t digit(uint8_t d) {
 	return pgm_read_byte(&digits[d]);	
 }
-void seg_dyn(void) {
-	uint8_t cathode=0;
-	while (cathode<SCR_SIZE) {
-		LCD_PORT_1 = 0;//segments off, CC0 off
-		//LCD_PORT_2&=(~(_BV(6))); //CC2, CC3 off
-		//LCD_PORT_2&=(~(_BV(7)));
-		LCD_PORT_2 &= CC2_CC3_MASK;
-		_delay_ms(1);
-		LCD_PORT_1 |= (digit((uint8_t)SCR_D[cathode]));
-		if (cathode==0) LCD_PORT_1|=(_BV(7));
-		if (cathode==1) LCD_PORT_2|=(_BV(6));
-		if (cathode==2) LCD_PORT_2|=(_BV(7));
-		//LCD_PORT_1|=(digit((uint8_t)SCR_D[cathode]));
-		cathode++;
-	}
+static uint8_t segDigit;
 
+/* One multiplex step, called from the Timer0 overflow ISR every ~1 ms:
+ * 1) both spare cathodes off (PORTB6/7), 2) segments for the current digit,
+ * 3) its cathode on, 4) advance. The main loop only writes SCR_D[]; single-byte
+ * accesses are atomic, and display_out() swaps the whole frame with IRQs off. */
+void seg_isr(void) {
+	uint8_t d = segDigit;
+	uint8_t pb = (uint8_t)(LCD_PORT_2 & (uint8_t)~CC2_CC3_MASK); /* cathodes off */
+
+	LCD_PORT_2 = pb;
+	uint8_t segments = digit(SCR_D[d]);
+	if (d == 0) segments |= _BV(7); /* PD7 = CA1 */
+	LCD_PORT_1 = segments;
+	if (d == 1) LCD_PORT_2 = (uint8_t)(pb | _BV(6)); /* PB6 = CA2 */
+	else if (d == 2) LCD_PORT_2 = (uint8_t)(pb | _BV(7)); /* PB7 = CA3 */
+
+	d++;
+	if (d >= SCR_SIZE) d = 0;
+	segDigit = d;
 }
 inline static struct divmod10_t divmodu10(uint32_t n) {
 	struct divmod10_t res;

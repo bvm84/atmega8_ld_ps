@@ -1,54 +1,72 @@
 #include "board.h"
-static adc_cb adcCb = {
-	.adcLdI =0,
-	.adcLdV = 0,
-	.adcTecTemp = 0,
-	.adcTecI = 0
-};
-static volatile uint8_t adcMutex = 0;
-static uint16_t AdcValues[N_CHANNELS]={0,0,0,0}; //10 бит значения АЦП
-static volatile uint8_t AdcCounter=0;
-ISR(ADC_vect) {
-	AdcValues[AdcCounter] = ADCW; //читаем значение текущего канала
-	AdcCounter = (AdcCounter + 1) & 0b11; //следующий канал, wrap 0..3
-	ADMUX = (ADMUX &(~15)) | AdcCounter; //подключаем следующий канал
-	adcMutex = 0; //преобразование окончено
-}
 /*
-усреднение АЦП -> суммируем 32 раза и сдвигаем на 5 (деление на 32).
-Скользящее: убираем последнее, сдвигаем все и записываем новое.
-Табуляция значений 8-бит АЦП в тупую требует 256 байт флэша, второй вариант - тупо пересчет
-(математика, либо сдвиги, либо придумывать чнго)
-*/
-adc_cb get_adc_values(void) {
-	uint8_t AveragingCounter=0;
-	uint32_t AdcSums[N_CHANNELS] = {0, 0, 0, 0}; 
-	//volatile uint8_t *ptr;
-    //инициализация АЦП
-	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), присоединить АЦП к входу ADC0;
-	ADCSRA = 0b00001111; //резрешить прерывание от АЦП, Установить делитель частоты 128
-	MCUCR |= 0b00010000;//установить ADC_noise canceling mode
-	/*sleep_enable();
-	ADCSRA|=(_BV(7))|(_BV(6));//заупск преобразования АЦП
-	sleep_cpu();
-	sleep_disable();
-	//этот кусок вроде как повышает стабильность АЦП, но с ним начинаются пропуски импульсов ШИМ
-	*/
-	while(AveragingCounter < 32) {
-		for(uint8_t ch=0; ch<N_CHANNELS; ch++) {
-			adcMutex = 1; //взводим семафор ДО старта, чтобы ISR не успел сбросить раньше проверки
-			ADCSRA |= (_BV(7))|(_BV(6));//запуск преобразования АЦП
-			while(adcMutex) ; //ждем сигнала "готово" (ADC_vect сбрасывает adcMutex)
+ * Background ADC chain (non-blocking).
+ *
+ * The ADC ISR converts one channel per interrupt, walks mux 0->1->2->3->0 and
+ * re-arms ADSC at the end (free-run, one channel at a time). Each conversion is
+ * accumulated into a uint32 sum per channel. After 32 full 4-channel passes the
+ * batch is published to adcBatch[] and adcReady is raised; the main loop polls
+ * with adc_poll() and does the /32 in main context.
+ *
+ * Race rules: adcSums/adcBatch are written in the ISR only; adcReady is set in
+ * the ISR only and cleared in the main loop only (inside ATOMIC_BLOCK together
+ * with the snapshot copy).
+ */
+static volatile uint32_t adcSums[N_CHANNELS];
+static volatile uint32_t adcBatch[N_CHANNELS];
+static volatile uint8_t AdcCounter; /* channel being converted now */
+static volatile uint8_t AdcPass;    /* completed 4-channel passes, 0..31 */
+static volatile uint8_t adcReady;   /* 32-pass average batch published */
+
+void adc_init(void) {
+	ADMUX = 0b11000000; //опорное напряжение от внутреннего ИОН (2,56V), выравнивание вправо (ADLAR=0), ADC0
+	ADCSRA = 0b10001111; //ADEN, прерывание от АЦП, делитель 128
+	MCUCR |= 0b00010000; //ADC_noise canceling mode
+	AdcCounter = 0;
+	AdcPass = 0;
+	adcReady = 0;
+	ADCSRA |= (_BV(ADSC)); //первый запуск; далее цепочку перезапускает ISR
+}
+
+ISR(ADC_vect) {
+	const uint8_t ch = AdcCounter;
+
+	adcSums[ch] += ADCW; //читаем значение текущего канала
+	AdcCounter = (uint8_t)((ch + 1) & 0b11); //следующий канал, wrap 0..3
+	if (AdcCounter == 0) {
+		AdcPass++;
+		if (AdcPass >= 32) { //32 полных прохода -> усреднение
+			AdcPass = 0;
+			for (uint8_t i = 0; i < N_CHANNELS; i++) {
+				adcBatch[i] = adcSums[i];
+				adcSums[i] = 0;
+			}
+			adcReady = 1;
 		}
-        for(uint8_t i=0; i<N_CHANNELS; i++) AdcSums[i] += AdcValues[i];
-		AveragingCounter++;
-    }
-	adcCb.adcLdI = AdcSums[0]>>5;
-	adcCb.adcLdV = AdcSums[1]>>5;
-	adcCb.adcTecTemp = AdcSums[2]>>5;
-	adcCb.adcTecI = AdcSums[3]>>5;
-	for(uint8_t i=0; i<N_CHANNELS; i++) AdcSums[i] = 0;
-	return adcCb;
+	}
+	ADMUX = (uint8_t)((ADMUX & (uint8_t)~15) | AdcCounter); //подключаем следующий канал
+	ADCSRA |= (_BV(ADSC)); //перезапуск преобразования
+}
+
+uint8_t adc_poll(adc_cb *out) {
+	uint32_t sums[N_CHANNELS];
+	uint8_t ready;
+
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	{
+		ready = adcReady;
+		if (ready) {
+			for (uint8_t i = 0; i < N_CHANNELS; i++) sums[i] = adcBatch[i];
+			adcReady = 0;
+		}
+	}
+	if (!ready) return 0;
+
+	out->adcLdI = (uint16_t)(sums[0] >> 5);
+	out->adcLdV = (uint16_t)(sums[1] >> 5);
+	out->adcTecTemp = (uint16_t)(sums[2] >> 5);
+	out->adcTecI = (uint16_t)(sums[3] >> 5);
+	return 1;
 }
 /* функция инициализации АЦП и нахождения уровня шума, передумал делать, может в будущем пригодится
 

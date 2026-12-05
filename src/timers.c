@@ -1,9 +1,16 @@
 ﻿#include "board.h"
 volatile static uint32_t st_timer0_millis;
+volatile static uint8_t st_controlTick;
 
+/* Timer0 overflow at ~1 kHz (clk/8, TCNT0 preload 6). One call per tick:
+ * the 7-segment multiplexer advances one digit, st_millis() advances 1 ms and
+ * the control tick flag is raised for the main loop. ISR work is kept short
+ * (no delays, no loops over channels). */
 ISR(TIMER0_OVF_vect) {
+	TCNT0 = ST_CTC_HANDMADE; /* first: keep the ~1 kHz period tight */
+	seg_isr();
 	st_timer0_millis++;
-	TCNT0 = ST_CTC_HANDMADE;
+	st_controlTick = 1;
 }
 ISR(TIMER1_COMPA_vect) {
 	//OCR1AL=EncoderValue;
@@ -16,4 +23,14 @@ uint32_t st_millis(void) {
 		m = st_timer0_millis;
 	}
 	return m;
+}
+/* Raised in the Timer0 ISR only, cleared here only: no lost tick. */
+uint8_t st_tick(void) {
+	uint8_t tick;
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	{
+		tick = st_controlTick;
+		st_controlTick = 0;
+	}
+	return tick;
 }

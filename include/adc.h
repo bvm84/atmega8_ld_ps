@@ -12,6 +12,9 @@ typedef struct adc_cb {
     uint16_t adcTecI;
 } adc_cb;
 
-adc_cb get_adc_values(void);
+/* Start the free-running 4-channel chain (ADC ISR re-arms ADSC). */
+void adc_init(void);
+/* Non-blocking: returns 1 when a new 32-pass average batch is published. */
+uint8_t adc_poll(adc_cb *out);
 
 #endif

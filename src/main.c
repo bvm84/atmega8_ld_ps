@@ -6,12 +6,29 @@ static device_cb deviceCb = {
 	.setLdI = 0,
 	.currentLdI = 0,
 	.currentLdV = 0,
-	.maxLdI = 1024,
-	.maxLdV = 0
+	.maxLdI = LD_MAX_CURRENT_MA,
+	.maxLdV = LD_MAX_VOLTAGE_MV
 };
+/* Что сейчас реально выведено на индикатор (SCR_D обновляется только по
+ * изменению: мультиплекс держит кадр из прерывания). */
+static uint16_t shownValue;
+static uint8_t shownValid;
+/* Неблокирующие SET_MAX_*: момент входа (timeout) и база для энкодера. */
+static uint32_t stateEnteredMs;
+static uint8_t maxEditBaseEnc;
+static uint16_t maxEditBaseVal;
+
 void display_out(uint16_t value) {
-	utoa_fast_div((uint32_t)value, (char *)&SCR_D[0]);
-	seg_dyn();
+	uint8_t tmp[SCR_SIZE];
+
+	utoa_fast_div((uint32_t)value, (char *)tmp);
+	/* Мультиплекс читает SCR_D из ISR: меняем кадр целиком, без разрывов. */
+	ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+	{
+		for (uint8_t i = 0; i < SCR_SIZE; i++) SCR_D[i] = tmp[i];
+	}
+	shownValue = value;
+	shownValid = 1;
 }
 void display(void) {
 	display_out(deviceCb.setLdI);
@@ -20,12 +37,38 @@ void pwm_output(uint8_t duty) {
 	OCR1AH = 0;
 	OCR1AL = duty;
 }
+static void enter_state(uint8_t state) {
+	deviceCb.deviceState = state;
+	stateEnteredMs = st_millis();
+	shownValid = 0; /* заставить главный цикл перерисовать кадр */
+}
+static void enter_set_max(uint8_t state) {
+	enter_state(state);
+	maxEditBaseEnc = encoder_scan(); /* текущее положение энкодера = база */
+	maxEditBaseVal = (state == SET_MAX_CURENT) ? deviceCb.maxLdI : deviceCb.maxLdV;
+}
+/* Правка лимита энкодером относительно момента входа; без блокировок. */
+static void apply_set_max(uint8_t state, uint8_t enc) {
+	int16_t delta = (int16_t)((int16_t)enc - (int16_t)maxEditBaseEnc);
+	int32_t value = (int32_t)maxEditBaseVal + (int32_t)delta;
+
+	if (value < 1) value = 1;
+	/* Clamp per physical unit: mA for current, mV for voltage. A single
+	 * 1023 clamp used to cut a 2500 mV voltage limit down to 1023 mV. */
+	if (state == SET_MAX_CURENT) {
+		if (value > (int32_t)LD_MAX_CURRENT_LIMIT_MA) value = (int32_t)LD_MAX_CURRENT_LIMIT_MA;
+		deviceCb.maxLdI = (uint16_t)value;
+	} else {
+		if (value > (int32_t)LD_MAX_VOLTAGE_LIMIT_MV) value = (int32_t)LD_MAX_VOLTAGE_LIMIT_MV;
+		deviceCb.maxLdV = (uint16_t)value;
+	}
+	display_out((uint16_t)value);
+}
 int main(void)
 {
 	uint8_t encValue = 1;
-	adc_cb adcCurrentValues;
-	//volatile uint8_t *ptr;
-	//uint8_t noise_level_value=0;
+	uint8_t btnEvent = BUTTON_NO_PRESS;
+	adc_cb adcCurrentValues = {0, 0, 0, 0};
 	//initiate ports
 	DDRD=255; //all pins on portd are outputs, 7-seg indicator anodes, PD7 - CA1
 	DDRB=0b11000111; 
@@ -33,89 +76,103 @@ int main(void)
 	DDRC=0b11110000;//ADC pins inputs
 	//PA0 - CUR_MON, PA1 - V_MON, PA2 - NTC1, PA3 - NTC2, PA4 - DS_IN_A/LD_PWM_OUT_A, PA5 - DS_IN_B/LD_PWM_OUT_B
 	//AREF - 5v, or internal 2.56V
-	//DDRA='0b11010000';
 	PORTD=0; // Ставим нули на семисегментнике
 	PORTB=0b00111000;// Ставим нули на семисегментнике
 	PORTC=0;
-	
-	SB(TCCR0, CS02); // инициализируем таймер0, как системный. Set prescaler to 256
-	TCNT0 = ST_CTC_HANDMADE; //80ms tiks on 2Mhz CPU clock, 2000000/256=7812,5 тиков в секунду. 1/7812,5*10 = 0,00128с = 1.28мс
-	SB(TIMSK, TOIE0); // Enable timer0 intterrupt
-	
+
+	/* Timer0: overflow, clk/8, TCNT0 preload 6 -> ~1 kHz. Один разряд
+	 * индикатора за тик (полный кадр ~3 мс), st_millis и control-тик — с
+	 * того же тика. */
+	TCCR0 = _BV(CS01);
+	TCNT0 = ST_CTC_HANDMADE;
+	SB(TIMSK, TOIE0); // Enable timer0 overflow interrupt
+
 	TCCR1A=0b10000001; //set timer 1 for PWM переключение oc1A по событие на таймере, oc1b льключен, WGM10=1, 8 бит таймер
 	TCCR1B=0b00001001; //clocked from CLK=8MHZ WGM12=1
 	OCR1AH=0;
 	OCR1AL=127;//50% ШИМ 
 	TCNT1=0;
-	TIMSK=0;
 	TIMSK |= _BV(TOIE0) | _BV(OCIE1A);
 
-	//noise_level_value=ADC_init();
+	adc_init(); //фоновая цепочка АЦП, ISR сам перезапускает преобразования
 	pid_Init(P_FACTOR, I_FACTOR, D_FACTOR, &pidData);
 	wdt_reset(); //сбрасываем собаку на всякий пожарный
 	wdt_enable(WDTO_2S); //запускаем собаку с перидом 2с
 	sei();
-	//ADCSRA|=(_BV(7))|(_BV(6)); //запускаем АЦП в одиночном режиме, перезапуск в обработчике прерывания
-	//ADCSRA|=(_BV(7));
-	//UDR = ADC_values[0];		// Отправляем байт
-	//UCSRB|=(1<<UDRIE);	// Разрешаем прерывание UDRE
-    while(1)
-    {
-		(void)encoder_button();
+
+	stateEnteredMs = st_millis();
+	shownValid = 0;
+
+	/* Суперцикл без блокировок: опрос кнопки/энкодера, забор готового
+	 * усреднения АЦП, и по тику 1 кГц — управление/интерлоки/состояния. */
+	while(1)
+	{
+		const uint8_t btn = encoder_button();
+		if (btn != BUTTON_NO_PRESS) btnEvent = btn; /* не терять событие между тиками */
 		encValue = encoder_scan();
-		adcCurrentValues = get_adc_values();
-		deviceCb.currentLdI = adcCurrentValues.adcLdI;
-		deviceCb.currentLdV = adcCurrentValues.adcLdV;
-		if (deviceCb.currentLdI >= deviceCb.maxLdI) {
-			//deviceCb.setLdI = 0;
-			pwm_output(0);
-			deviceCb.deviceState = LD_OVERCURRENT_ERROR;
+
+		if (adc_poll(&adcCurrentValues)) {
+			deviceCb.currentLdI = LD_MA(adcCurrentValues.adcLdI);
+			deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
 		}
-		if (deviceCb.currentLdV >= deviceCb.maxLdV) {
-			//deviceCb.setLdI = 0;
-			pwm_output(0);
-			deviceCb.deviceState = LD_OVERVOLTAGE_ERROR;
+
+		if (!st_tick()) {
+			wdt_reset();
+			continue;
 		}
-		deviceCb.setLdI = encValue; //convert encValue to something
+
+		const uint8_t event = btnEvent;
+		btnEvent = BUTTON_NO_PRESS;
+
 		switch (deviceCb.deviceState) {
 			case CONTROL_LD_CURRENT: {
-				deviceCb.setLdI = encValue; //convert encValue to something
-				deviceCb.currentLdI = adcCurrentValues.adcLdI;
+				deviceCb.setLdI = encValue; // encValue is the setpoint in mA
+				/* Interlocks in mA / mV (LD_MA / LD_MV). */
+				if (deviceCb.currentLdI >= deviceCb.maxLdI) {
+					pwm_output(0);
+					enter_state(LD_OVERCURRENT_ERROR);
+					break;
+				}
+				if (deviceCb.currentLdV >= deviceCb.maxLdV) {
+					pwm_output(0);
+					enter_state(LD_OVERVOLTAGE_ERROR);
+					break;
+				}
 				int16_t pidOut = pid_Controller((int16_t)deviceCb.setLdI, (int16_t)deviceCb.currentLdI, &pidData);
 				if (pidOut < 0) pidOut = 0;
 				if (pidOut > 255) pidOut = 255;
 				pwm_output((uint8_t)pidOut);
-				display();
+				if (!shownValid || shownValue != deviceCb.setLdI) display();
 				break;
 			}
 			case SET_MAX_CURENT: {
-				while (!encoder_button()) {
-					deviceCb.maxLdI = encoder_scan();
-					display();
+				apply_set_max(SET_MAX_CURENT, encValue);
+				if ((event != BUTTON_NO_PRESS) ||
+				    ((uint32_t)(st_millis() - stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
+					enter_state(CONTROL_LD_CURRENT); //значение уже сохранено в deviceCb
 				}
-				deviceCb.deviceState = CONTROL_LD_CURRENT;
 				break;
 			}
 			case SET_MAX_VOLTAGE: {
-				while (!encoder_button()) {
-					deviceCb.maxLdV = encoder_scan();
-					display();
+				apply_set_max(SET_MAX_VOLTAGE, encValue);
+				if ((event != BUTTON_NO_PRESS) ||
+				    ((uint32_t)(st_millis() - stateEnteredMs) >= SET_MAX_TIMEOUT_MS)) {
+					enter_state(CONTROL_LD_CURRENT);
 				}
-				deviceCb.deviceState = CONTROL_LD_CURRENT;
 				break;
 			}
 			case LD_OVERCURRENT_ERROR: {
-				//PWM_output = 0;
-				//overcurent_error_display
-				deviceCb.deviceState = SET_MAX_CURENT; 
-				while (!encoder_button()) ;
+				pwm_output(0);
+				if (event != BUTTON_NO_PRESS) enter_set_max(SET_MAX_CURENT);
 				break;
 			}
 			case LD_OVERVOLTAGE_ERROR: {
-				//PWM_output = 0;
-				//overvolatge_error_display
-				deviceCb.deviceState = SET_MAX_VOLTAGE; 
-				while (!encoder_button()) ;
+				pwm_output(0);
+				if (event != BUTTON_NO_PRESS) enter_set_max(SET_MAX_VOLTAGE);
+				break;
+			}
+			default: {
+				enter_state(CONTROL_LD_CURRENT);
 				break;
 			}
 		}

@@ -13,7 +13,13 @@
 #include "pid.h"
 #include "adc.h"
 //Timers definitions
-#define ST_CTC_HANDMADE ((uint8_t) 255-10) // TImer0 settings
+/* Timer0 is a plain 8-bit overflow timer on ATmega8 (no CTC/OCR0).
+ * clk/8 -> 250 kHz, overflow every 256 ticks; preloading TCNT0 with 6 gives
+ * 250 ticks per interrupt ~= 1 kHz. One digit is multiplexed per tick (full
+ * frame ~3 ms); the same tick drives st_millis() and the control tick. */
+#define ST_CTC_HANDMADE ((uint8_t) 6) // TImer0 preload: 256-6 = 250 ticks @ clk/8
+/* SET_MAX_* edit timeouts (non-blocking). */
+#define SET_MAX_TIMEOUT_MS 10000u
 //PID parameters
 #define P_FACTOR 2
 #define I_FACTOR 0
@@ -31,6 +37,29 @@
 #define LD_VOLTAGE_MAX 32 //3.2V max voltage
 #define LD_VOLTAGE_MIN 0
 
+/* ADC -> physical units (integer only, calibration to be refined on hardware).
+ * Internal 2.56 V reference: 1 count = 2.5 mV.
+ * Current sense (shunt + amplifier): 1 count = 1 mA, i.e. 2.5 mV per mA.
+ * Voltage sense: 1 count = 2.5 mV.
+ * Both macros saturate at 1023 counts -> 1023 mA / 2557 mV.
+ *
+ * NOTE on the scale: a coarser 0.4 counts/mA (= 2.5 mA per count) would make
+ * the P-only loop (P_FACTOR=2) run at unity gain between 2.5 mA steps and
+ * 12 duty units per step, which limit-cycles instead of settling. With
+ * 1 counts/mA the loop gain is 2*0.4 = 0.8 and the 1 mA quantum maps to 2.5
+ * duty units, so the controller converges. */
+#define CUR_CNT_PER_MA 1u
+#define VOLT_MV_X2_PER_CNT 5u /* 2.5 mV per count, stored doubled */
+#define LD_MA(cnt) ((uint16_t)((uint16_t)(cnt) / CUR_CNT_PER_MA))
+#define LD_MV(cnt) ((uint16_t)(((uint16_t)(cnt) * VOLT_MV_X2_PER_CNT) / 2u))
+/* Interlock defaults, physical units (reachable by an ADC full-scale fault). */
+#define LD_MAX_CURRENT_MA 300u
+#define LD_MAX_VOLTAGE_MV 2500u
+/* Editor clamps per unit: current in mA, voltage in mV (ADC full scale ~2557 mV,
+ * so the voltage limit must not be clamped by the current range). */
+#define LD_MAX_CURRENT_LIMIT_MA 1023u
+#define LD_MAX_VOLTAGE_LIMIT_MV 3000u
+
 #define CONTROL_LD_CURRENT      10
 #define SET_MAX_CURENT          11
 #define SET_MAX_VOLTAGE         12
@@ -47,6 +76,8 @@ typedef struct device_cb {
 } device_cb;
 
 uint32_t st_millis(void);
-ISR(TIMER0_OVF_vect); 
+/* Test-and-clear of the 1 kHz control tick (raised only in TIMER0_COMP ISR). */
+uint8_t st_tick(void);
+ISR(TIMER0_OVF_vect);
 
 #endif

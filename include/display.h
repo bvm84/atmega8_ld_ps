@@ -15,7 +15,8 @@ struct divmod10_t {
 	uint32_t quot;
 	uint8_t rem;
 };
-void seg_dyn(void);
+/* One multiplex step, called from the Timer0 overflow ISR (1 kHz per digit). */
+void seg_isr(void);
 char * utoa_fast_div(uint32_t value, char *buffer);
 
 //Если нужно мигания
