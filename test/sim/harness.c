@@ -87,6 +87,20 @@ enum {
 #define MODEL_COUNTS_PER_DUTY (MODEL_K_I_MV_PER_DUTY * ADC_FULL_SCALE / ADC_VREF_MV)
 #define MODEL_MA_PER_DUTY (MODEL_COUNTS_PER_DUTY * 1.0)
 
+/*
+ * NTC1 (ADC2) model, task 27. Constants duplicated from include/board.h
+ * (TEC_C / NTC_CNT_*), keep in sync there:
+ *   TEC_C(cnt) = (cnt - NTC_CNT_AT_0C) / NTC_CNT_PER_DEG
+ * The harness feeds millivolts, so counts -> mV is the inverse of the
+ * firmware's ADC scale (counts = mV * 1023 / 2560).
+ */
+#define NTC_CNT_MIN 100
+#define NTC_CNT_MAX 900
+#define NTC_CNT_AT_0C 262
+#define NTC_CNT_PER_DEG 10
+#define NTC_COUNTS_DEFAULT 512 /* 25 C working point for every scenario */
+#define NTC_MV_FROM_CNT(cnt) ((int)(((int32_t)(cnt) * 2560 + 511) / 1023))
+
 /* Mirror of device_cb from include/board.h (host-side layout check only). */
 typedef struct {
 	uint8_t deviceState;
@@ -149,6 +163,7 @@ static uint8_t g_displayMask[3];
 static int g_moveTarget;
 static int g_forceAdc0Mv = -1;
 static int g_forceAdc1Mv = -1;
+static int g_forceAdc2Mv = -1; /* NTC1; -1 = 25 C default */
 static uint16_t g_deviceCbAddr;
 static uint16_t g_encoderValueAddr;
 static uint16_t g_uartOverflowAddr;
@@ -170,6 +185,8 @@ static uint32_t g_uartTxCount;
 #define FW_STATE_LD_OVERCURRENT_ERROR 13
 #define FW_STATE_LD_OVERVOLTAGE_ERROR 14
 #define FW_STATE_LD_OPEN_ERROR 15
+#define FW_STATE_TEC_SENSOR_ERROR 16
+#define FW_STATE_TEC_OVERTEMP_ERROR 17
 
 static uint16_t readU16(uint16_t p_addr)
 {
@@ -391,17 +408,17 @@ static bool buttonHold(uint64_t p_cycles, const char **p_pp_why)
 }
 
 /*
- * Error mnemonics: the firmware appends c_E/c_o/c_c/c_V/c_P to the PROGMEM
- * glyph table (src/display.c), so the harness decodes the very same masks from
- * leds7.h. Returns the character, or 0 when the mask is not a glyph.
+ * Error mnemonics: the firmware appends c_E/c_o/c_c/c_V/c_P/c_t/c_n to the
+ * PROGMEM glyph table (src/display.c), so the harness decodes the very same
+ * masks from leds7.h. Returns the character, or 0 when the mask is not a glyph.
  */
 static char glyphFromMask(uint8_t p_mask)
 {
 	static const uint8_t glyphMasks[] = {
 		d_0, d_1, d_2, d_3, d_4, d_5, d_6, d_7, d_8, d_9,
-		c_E, c_o, c_c, c_V, c_P, d_blank,
+		c_E, c_o, c_c, c_V, c_P, c_t, c_n, d_blank,
 	};
-	static const char glyphNames[] = "0123456789Eocvp ";
+	static const char glyphNames[] = "0123456789Eocvptn ";
 
 	for (size_t i = 0; i < sizeof(glyphMasks); i++)
 		if (p_mask == glyphMasks[i])
@@ -548,7 +565,9 @@ static void AdcTriggerNotify(avr_irq_t *p_irq, uint32_t p_value, void *p_param)
 
 	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC0], (uint32_t)adc0Mv);
 	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC1], (uint32_t)adc1Mv);
-	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC2], 1000); /* NTC placeholders, unused */
+	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC2],
+		      (uint32_t)(g_forceAdc2Mv >= 0 ? g_forceAdc2Mv
+						    : NTC_MV_FROM_CNT(NTC_COUNTS_DEFAULT)));
 	avr_raise_irq(gp_adcIrq[ADC_IRQ_ADC3], 1000);
 
 	g_adcTriggers++;
@@ -1330,6 +1349,185 @@ fail:
 	return false;
 }
 
+/* NTC1 helpers (task 27): counts -> mV, degrees -> counts, default 25 C. */
+static void setNtcCounts(int p_counts)
+{
+	g_forceAdc2Mv = NTC_MV_FROM_CNT(p_counts);
+}
+
+static void setNtcTempC(int p_tempC)
+{
+	setNtcCounts(NTC_CNT_AT_0C + p_tempC * NTC_CNT_PER_DEG);
+}
+
+static void setNtcDefault(void)
+{
+	g_forceAdc2Mv = -1; /* 512 counts -> 25 C */
+}
+
+/*
+ * Task 27: NTC1 sensor fault (Etn).
+ * Counts outside NTC_CNT_MIN..NTC_CNT_MAX mean an open/shorted probe: the
+ * firmware must cut the PWM and show "Etn" without latching (the button
+ * returns to CONTROL with a fresh soft start). Both rails are exercised:
+ * 0 counts (shorted/absent) and 1023 counts (open, pulled to Vref).
+ */
+static bool scenarioTecSensorFault(void)
+{
+	const int setpoint = 80;
+	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+	static const int faultCounts[2] = { 0, 1023 };
+
+	if (!encoderMoveTo(setpoint, &why))
+		goto fail;
+	if (!waitDutyNear(expected, 3, 5, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		why = "firmware not regulating before the NTC fault";
+		goto fail;
+	}
+
+	for (size_t i = 0; i < sizeof(faultCounts) / sizeof(faultCounts[0]); i++) {
+		setNtcCounts(faultCounts[i]);
+		if (!runUntil(ocrZeroPredicate, NULL, 3000000u, &why))
+			goto fail;
+		if (!advanceCycles(200000u, &why))
+			goto fail;
+
+		if (firmwareState() != FW_STATE_TEC_SENSOR_ERROR) {
+			printf("  (counts=%d state=%u OCR1A=%u display=\"%s\")\n",
+			       faultCounts[i], (unsigned)firmwareState(),
+			       (unsigned)readOcr1a(), g_displayText);
+			why = "out-of-range NTC1 counts did not latch TEC_SENSOR_ERROR";
+			goto fail;
+		}
+		if (readOcr1a() != 0) {
+			why = "PWM restarted during the NTC sensor error";
+			goto fail;
+		}
+		if (strcmp(g_displayText, "Etn") != 0) {
+			printf("  (display=\"%s\" counts=%d)\n", g_displayText,
+			       faultCounts[i]);
+			why = "sensor error mnemonic Etn was not rendered";
+			goto fail;
+		}
+
+		/* Repair the probe, then acknowledge with one button press. */
+		setNtcDefault();
+		if (!buttonHold(120000u, &why))
+			goto fail;
+		if (!advanceCycles(80000u, &why))
+			goto fail;
+		if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+			printf("  (post-ack state=%u counts=%d)\n",
+			       (unsigned)firmwareState(), faultCounts[i]);
+			why = "button did not leave TEC_SENSOR_ERROR";
+			goto fail;
+		}
+		if ((int)readOcr1a() >= expected / 2) {
+			why = "no re-ramp after the NTC sensor error (duty jumped)";
+			goto fail;
+		}
+		if (!waitDutyNear(expected, 3, 8, &why))
+			goto fail;
+
+		printf("  NTC counts=%d -> Etn, OCR1A=0 -> ack, re-ramp to %u\n",
+		       faultCounts[i], (unsigned)readOcr1a());
+	}
+
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the NTC sensor fault";
+		goto fail;
+	}
+
+	setNtcDefault();
+	printf("PASS: scenario_tec_sensor_fault\n");
+	return true;
+
+fail:
+	setNtcDefault();
+	printf("FAIL: scenario_tec_sensor_fault - %s\n", why ? why : "unknown");
+	return false;
+}
+
+/*
+ * Task 27: laser-diode over-temperature interlock (Eot).
+ * NTC1 = 50 C (>= TEC_MAX_TEMP_C = 45) must cut the PWM in CONTROL, render
+ * "Eot", and stay latched until the button; 25 C is below the threshold and
+ * must not trip (the default working point of every other scenario).
+ */
+static bool scenarioLdOvertemp(void)
+{
+	const int setpoint = 80;
+	const int expected = expectedDuty(setpoint);
+	const uint32_t resetsBefore = g_resetCount;
+	const char *why = NULL;
+
+	if (!encoderMoveTo(setpoint, &why))
+		goto fail;
+	if (!waitDutyNear(expected, 3, 5, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT || readOcr1a() == 0) {
+		why = "firmware not regulating at 25 C before the injection";
+		goto fail;
+	}
+
+	setNtcTempC(50);
+	if (!runUntil(ocrZeroPredicate, NULL, 3000000u, &why))
+		goto fail;
+	if (!advanceCycles(200000u, &why))
+		goto fail;
+
+	if (firmwareState() != FW_STATE_TEC_OVERTEMP_ERROR) {
+		printf("  (post-injection state=%u OCR1A=%u display=\"%s\")\n",
+		       (unsigned)firmwareState(), (unsigned)readOcr1a(), g_displayText);
+		why = "50 C did not latch TEC_OVERTEMP_ERROR";
+		goto fail;
+	}
+	if (readOcr1a() != 0) {
+		why = "PWM restarted during the over-temperature error";
+		goto fail;
+	}
+	if (strcmp(g_displayText, "Eot") != 0) {
+		printf("  (display=\"%s\")\n", g_displayText);
+		why = "over-temperature mnemonic Eot was not rendered";
+		goto fail;
+	}
+
+	setNtcDefault();
+	if (!buttonHold(120000u, &why))
+		goto fail;
+	if (!advanceCycles(80000u, &why))
+		goto fail;
+	if (firmwareState() != FW_STATE_CONTROL_LD_CURRENT) {
+		printf("  (post-ack state=%u)\n", (unsigned)firmwareState());
+		why = "button did not leave TEC_OVERTEMP_ERROR";
+		goto fail;
+	}
+	if ((int)readOcr1a() >= expected / 2) {
+		why = "no re-ramp after the over-temperature error";
+		goto fail;
+	}
+	if (!waitDutyNear(expected, 3, 8, &why))
+		goto fail;
+	if (g_resetCount != resetsBefore || hasWdtReset()) {
+		why = "MCU reset during the over-temperature test";
+		goto fail;
+	}
+
+	printf("  50 C -> Eot, OCR1A=0 -> 25 C + ack, re-ramp to %u\n",
+	       (unsigned)readOcr1a());
+	printf("PASS: scenario_ld_overtemp\n");
+	return true;
+
+fail:
+	setNtcDefault();
+	printf("FAIL: scenario_ld_overtemp - %s\n", why ? why : "unknown");
+	return false;
+}
+
 /*
  * Task 20: WDT-reset hygiene.
  * A watchdog reset leaves MCUCSR.WDRF set, and simavr (like silicon) restarts
@@ -1970,6 +2168,8 @@ int main(int argc, char **argv)
 		scenarioWdtAlive,
 		scenarioButtonSetmax,
 		scenarioLdOpen,
+		scenarioTecSensorFault,
+		scenarioLdOvertemp,
 		scenarioOvervoltage,
 		scenarioWdrfClear,
 		scenarioUartTransport,

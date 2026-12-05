@@ -30,6 +30,11 @@ static uint16_t maxEditBaseVal;
  * при движении ручки, иначе уставка, заданная по UART (команда S), жила бы
  * один тик. Энкодер остаётся "последним писателем". */
 static uint8_t encValueApplied;
+/* NTC1, целочисленная конверсия (TEC_C в board.h), обновляется каждый тик. */
+static int16_t tecTempC;
+/* До первого усреднённого пакета АЦП adcTecTemp == 0: это не отказ датчика,
+ * просто ещё нет измерения, поэтому Etn разрешён только после первого пакета. */
+static uint8_t tecSampleSeen;
 
 /* Editor/EEPROM clamp: never 0 (a 0 limit would trip forever) and never
  * above the physical range (a stale huge value must not disable the
@@ -193,6 +198,7 @@ int main(void)
 		if (adc_poll(&adcCurrentValues)) {
 			deviceCb.currentLdI = LD_MA(adcCurrentValues.adcLdI);
 			deviceCb.currentLdV = LD_MV(adcCurrentValues.adcLdV);
+			tecSampleSeen = 1; /* первый усреднённый пакет NTC получен */
 		}
 
 		/* UART-транспорт вычитывается всегда (буфер не переполняется). */
@@ -206,6 +212,12 @@ int main(void)
 		const uint8_t event = btnEvent;
 		btnEvent = BUTTON_NO_PRESS;
 
+		/* NTC1 -> градусы в каждом контроль-цикле (целочисленно). ntcOk —
+		 * сырые counts внутри исправного диапазона термистора. */
+		const uint16_t ntcCounts = adcCurrentValues.adcTecTemp;
+		const uint8_t ntcOk = (ntcCounts >= NTC_CNT_MIN && ntcCounts <= NTC_CNT_MAX) ? 1u : 0u;
+		tecTempC = TEC_C(ntcCounts);
+
 		switch (deviceCb.deviceState) {
 			case CONTROL_LD_CURRENT: {
 				if (encValue != encValueApplied) {
@@ -213,7 +225,9 @@ int main(void)
 					encValueApplied = encValue;
 				}
 				ramp_setpoint(); // софт-старт: rampedSetLdI -> setLdI
-				/* Interlocks in mA / mV (LD_MA / LD_MV). */
+				/* Interlocks in mA / mV (LD_MA / LD_MV).
+				 * Фиксированный порядок приоритетов:
+				 * OC -> OPEN -> OV -> EOT -> ETN. */
 				if (deviceCb.currentLdI >= deviceCb.maxLdI) {
 					pwm_output(0);
 					enter_state(LD_OVERCURRENT_ERROR);
@@ -231,6 +245,22 @@ int main(void)
 				if (deviceCb.currentLdV >= deviceCb.maxLdV) {
 					pwm_output(0);
 					enter_state(LD_OVERVOLTAGE_ERROR);
+					break;
+				}
+				/* Перегрев ЛД: NTC1 >= TEC_MAX_TEMP_C (45 C). Значение
+				 * температуры имеет смысл только при исправном датчике:
+				 * при counts вне диапазона перегрева не объявляем, а
+				 * уходим в Etn следующим интерлоком. */
+				if (ntcOk && tecTempC >= TEC_MAX_TEMP_C) {
+					pwm_output(0);
+					enter_state(TEC_OVERTEMP_ERROR);
+					break;
+				}
+				/* Отказ датчика NTC1: counts вне исправного диапазона
+				 * (обрыв/КЗ) — температуру считать нельзя, ШИМ в 0. */
+				if (!ntcOk && tecSampleSeen) {
+					pwm_output(0);
+					enter_state(TEC_SENSOR_ERROR);
 					break;
 				}
 				int16_t pidOut = pid_Controller((int16_t)rampedSetLdI, (int16_t)deviceCb.currentLdI, &pidData);
@@ -273,6 +303,18 @@ int main(void)
 			case LD_OPEN_ERROR: {
 				pwm_output(0);
 				if (!shownValid) display_error(LD_OPEN_ERROR); /* Eop */
+				if (event != BUTTON_NO_PRESS) enter_control_from_fault();
+				break;
+			}
+			case TEC_SENSOR_ERROR: {
+				pwm_output(0);
+				if (!shownValid) display_error(TEC_SENSOR_ERROR); /* Etn */
+				if (event != BUTTON_NO_PRESS) enter_control_from_fault();
+				break;
+			}
+			case TEC_OVERTEMP_ERROR: {
+				pwm_output(0);
+				if (!shownValid) display_error(TEC_OVERTEMP_ERROR); /* Eot */
 				if (event != BUTTON_NO_PRESS) enter_control_from_fault();
 				break;
 			}

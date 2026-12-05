@@ -73,12 +73,31 @@
 #define LD_OPEN_VOLTAGE_MV 2400u
 #define LD_OPEN_CURRENT_MA 20u
 
+/* NTC1 (PA2) -> TEC/LD temperature, integer linear model (calibration to be
+ * refined on hardware: replace the two constants with the measured curve).
+ * counts 262 -> 0 C, 10 counts per degree, so 512 counts -> 25 C.
+ * TEC_C() is signed: below 262 counts the result is negative (e.g. 102 ->
+ * -16 C), which the over-temperature interlock simply treats as "cold".
+ * The linear map is only trusted inside NTC_CNT_MIN..NTC_CNT_MAX; anything
+ * outside means an open/shorted probe (Etn). */
+#define NTC_CNT_MIN 100u
+#define NTC_CNT_MAX 900u
+#define NTC_CNT_AT_0C 262
+#define NTC_CNT_PER_DEG 10
+#define TEC_C(cnt) ((int16_t)(((int32_t)(int16_t)(cnt) - (int32_t)NTC_CNT_AT_0C) / \
+			      (int32_t)NTC_CNT_PER_DEG))
+/* Over-temperature trip for the laser diode (NTC1 >= 45 C). EEPROM v2 moves
+ * this into g_cfg (task 29); until then it is a board constant. */
+#define TEC_MAX_TEMP_C 45
+
 #define CONTROL_LD_CURRENT      10
 #define SET_MAX_CURENT          11
 #define SET_MAX_VOLTAGE         12
 #define LD_OVERCURRENT_ERROR    13
 #define LD_OVERVOLTAGE_ERROR    14
 #define LD_OPEN_ERROR           15
+#define TEC_SENSOR_ERROR        16
+#define TEC_OVERTEMP_ERROR      17
 
 typedef struct device_cb {
     uint8_t deviceState;
