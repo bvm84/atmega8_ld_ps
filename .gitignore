@@ -8,6 +8,12 @@ doc/
 test/sim/harness
 test/sim/.dbg*
 
+# Юнит-тесты (make unit-test): host-бинарник, gcov-артефакты
+test/unit/tests
+test/unit/*.gcda
+test/unit/*.gcno
+test/unit/*.gcov
+
 # === Редакторы и ОС (машина разработки — Windows) ===
 *.swp
 *~

@@ -40,7 +40,15 @@
 - [x] 53. [FEAT] adc.c: фаза калибровки (8 батчей, суммы ADC0/1 → g_adcZero[2] + peak-to-peak), вычитание только в adcLdI/adcLdV (NTC не трогать); AdcZeroSuspicious при превышении клампа; CLI `Z` (zeroI/zeroV/p2p); харнесс scenario_adc_zero (offset-инжекция +8 → zero≈8, равновесие не сместилось, C честный; фальсификация без вычитания; +200 → zero=0+флаг). coder→reviewer.
 - [x] 54. [ФИНАЛ] Валидация 30/30 ×3, HARDWARE «Калибровка нуля» (допущение: ЛД подключён, ток 0), Readme Z; flash 7278/8192 (88.8%), RAM 325 Б. coder→reviewer.
 
+## TODO — спринт 11 «юнит-тесты» (2026-12-06)
+Дизайн: Tier-1 хостовые тесты (нативный gcc WSL) + мок-слой AVR (регистры=глобалы, EEPROM=RAM-буфер, pgm=прямой доступ, ATOMIC=пустой) — ПРОШИВКА НЕ МЕНЯЕТСЯ (SHA-контроль). Каркас минимальный свой; покрытие gcov. adc/main-автомат/дисплей остаются за simavr-Tier2.
+- [x] 55. [TEST-INFRA] test/unit/: мини-фреймворк (assert/отчёт/exit-код), мок avr/io.h|eeprom.h|pgmspace|util/atomic.h (только используемые регистры м8), Makefile `unit-test` (host-gcc WSL, --coverage, gcov-отчёт); дым-тест (TEC_C математика). SHA прошивки байт-идентичен. coder→reviewer.
+  Ревью оркестратора (лимит Go у reviewer): PASSED — SHA 79DD…361B/2DEC…1735 = HEAD, unit-test PASS, провал self-check = exit 1. NOTE на 56: gcov по `tests-*.gcda` (glob) вместо явного списка; добавить meta-тест фреймворка; моки векторов ISR/UDRE-флага при линковке uart.
+- [ ] 56. [TEST] Тесты по модулям: pid (P/I/D/анти-windup/overflow-границы/reset), EncPoll (16 переходов Gray/quarter/agree/клампы), eeprom_cfg (CRC8 эталон/fallback v1-v5/клампы мусора/roundtrip), cli (все команды OK/ER/границы, AsciiToU16), board-конверсии (TEC_C/LD_MV отрицательные/границы); gcov-цифры по каждому модулю. coder→reviewer.
+- [ ] 57. [ФИНАЛ] Отчёт покрытия, Readme (unit-test таргет), lint/doc чисто, sim-test 30/30, SHA-контроль, коммит. coder→reviewer.
+
 ## BACKLOG (не блокирует)
+
 - Настройка TEC-ПИД по железу (P=8/I=2/D=0 — стартовые); калибровки NTC/тока/напряжения по реальному стенду (теперь — через CLI A/B/C/U/W/Y без перепрошивки).
 - Реверс пелтье (нагрев) — потребуется доп. пин (кандидат PB0/dp, задокументировано в HARDWARE.md).
 - Датчик тока пелтье не заведён (нет свободного канала АЦП) — защита драйвера сейчас = кламп duty (NOTE в HARDWARE.md).

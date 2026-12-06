@@ -96,6 +96,14 @@ size: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 sim-test: $(OBJ_DIR)/$(TARG).elf
 	wsl -d Ubuntu -e bash -lc "cd /mnt/c/code/atmega8_ld_ps && gcc -O2 -Wall -Wextra test/sim/harness.c -I/usr/local/include/simavr -o test/sim/harness $$HOME/simavr/simavr/obj-x86_64-linux-gnu/libsimavr.a -lelf -lm -lpthread && ./test/sim/harness output/main.elf"
 
+# Юнит-тесты каркаса (задача 55): host-gcc внутри WSL Ubuntu, мок avr-libc
+# через -Itest/unit/mock (стоит ПЕРВЫМ в списке include, поэтому <avr/io.h>
+# резолвится в мок). Пока линкуется только test/unit/*.c + моки и дым-тесты
+# header-only макросов board.h; --coverage + gcov печатают покрытие.
+# Запуск: make unit-test (из Windows cmd/PowerShell).
+unit-test:
+	wsl -d Ubuntu -e bash -lc "cd $$(wslpath '$(CURDIR)') && rm -f test/unit/*.gcda test/unit/*.gcno && gcc -std=gnu99 -Wall -Wextra -Itest/unit/mock -Iinclude test/unit/*.c test/unit/mock/avr/*.c -o test/unit/tests --coverage && ./test/unit/tests && gcov -o test/unit test/unit/tests-main.gcda test/unit/tests-test_conversions.gcda test/unit/tests-framework.gcda && rm -f *.gcov"
+
 # Единообразие кода (задача 48): инструменты стоят в WSL Ubuntu, поэтому
 # таргеты идут через `wsl -d Ubuntu -e bash -lc`. Путь проекта переводится
 # wslpath-ом из $(CURDIR) — без второго хардкода /mnt/c/....
@@ -138,4 +146,4 @@ flash: $(OBJ_DIR)/$(TARG).hex $(OBJ_DIR)/$(TARG).eep
 #	$(DUDE) -c $(PROG) -P $(PORT) -B0.666 -p $(MCU) -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 #avrdude -c ft232r -B0.666 -p atmega8 - -U flash:w:$(OBJ_DIR)/$(TARG).hex -U eeprom:w:$(OBJ_DIR)/$(TARG).eep -U lfuse:w:0xe2:m -U hfuse:w:0xd9:m
 
-.PHONY: all test clean flash sim-test size gccversion lint format doc
+.PHONY: all test clean flash sim-test unit-test size gccversion lint format doc
