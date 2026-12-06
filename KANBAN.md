@@ -44,7 +44,8 @@
 Дизайн: Tier-1 хостовые тесты (нативный gcc WSL) + мок-слой AVR (регистры=глобалы, EEPROM=RAM-буфер, pgm=прямой доступ, ATOMIC=пустой) — ПРОШИВКА НЕ МЕНЯЕТСЯ (SHA-контроль). Каркас минимальный свой; покрытие gcov. adc/main-автомат/дисплей остаются за simavr-Tier2.
 - [x] 55. [TEST-INFRA] test/unit/: мини-фреймворк (assert/отчёт/exit-код), мок avr/io.h|eeprom.h|pgmspace|util/atomic.h (только используемые регистры м8), Makefile `unit-test` (host-gcc WSL, --coverage, gcov-отчёт); дым-тест (TEC_C математика). SHA прошивки байт-идентичен. coder→reviewer.
   Ревью оркестратора (лимит Go у reviewer): PASSED — SHA 79DD…361B/2DEC…1735 = HEAD, unit-test PASS, провал self-check = exit 1. NOTE на 56: gcov по `tests-*.gcda` (glob) вместо явного списка; добавить meta-тест фреймворка; моки векторов ISR/UDRE-флага при линковке uart.
-- [ ] 56. [TEST] Тесты по модулям: pid (P/I/D/анти-windup/overflow-границы/reset), EncPoll (16 переходов Gray/quarter/agree/клампы), eeprom_cfg (CRC8 эталон/fallback v1-v5/клампы мусора/roundtrip), cli (все команды OK/ER/границы, AsciiToU16), board-конверсии (TEC_C/LD_MV отрицательные/границы); gcov-цифры по каждому модулю. coder→reviewer.
+- [x] 56. [TEST] Тесты по модулям: pid (P/I/D/анти-windup/overflow-границы/reset), EncPoll (16 переходов Gray/quarter/agree/клампы), eeprom_cfg (CRC8 эталон/fallback v1-v5/клампы мусора/roundtrip), cli (все команды OK/ER/границы, AsciiToU16), board-конверсии (TEC_C/LD_MV отрицательные/границы); gcov-цифры по каждому модулю. coder→reviewer.
+  Ревью: 47 тестов/340 проверок PASS; pid/EncPoll/eeprom_cfg/cli — 100% строк; дефект дубля лога (fork/stdout) исправлен fflush; SHA 79DD…/2DEC…, sim 30/30.
 - [ ] 57. [ФИНАЛ] Отчёт покрытия, Readme (unit-test таргет), lint/doc чисто, sim-test 30/30, SHA-контроль, коммит. coder→reviewer.
 
 ## BACKLOG (не блокирует)
