@@ -13,8 +13,8 @@
 |------|------------|
 | `framework.h` / `framework.c` | Мини-каркас: `TestCase`, `TestRun`, `TestSummary` (exit 0 только при непустом наборе без провалов), `CHECK_EQ`/`CHECK_TRUE`/`CHECK_RANGE`, сводка «N tests, M checks». |
 | `main.c` | Раннер: прототипы тестов, таблица `g_tests[]`, `main()`. |
-| `mock/avr` | Мок avr-libc: `io.h`/`io.c` (регистры — обычные глобалы, только используемые ATMega8), `eeprom.h`/`eeprom.c` (RAM-буфер 1 КБ), `pgmspace.h` (`PROGMEM` — прямой доступ), `interrupt.h`/`sleep.h`/`wdt.h`. |
-| `mock/util` | `atomic.h` (ATOMIC-блоки и `cli/sei` пустые), `delay.h`. |
+| `mock/avr` | Мок avr-libc: `io.h`/`io.c` (регистры — обычные глобалы, только используемые ATmega8), `eeprom.h`/`eeprom.c` (RAM-буфер 1 КБ), `pgmspace.h` (`PROGMEM` — прямой доступ), `interrupt.h` (ISR и `cli/sei` пустые), `sleep.h`/`wdt.h`. |
+| `mock/util` | `atomic.h` (ATOMIC-блоки пустые), `delay.h`. |
 | `stubs.c` / `stubs.h` | Подмена `main.c`/`adc.c`: `g_deviceCb`, `g_tecTempC`, управляемое `StMillis()` (`StubTimeSet`), счётчики `EditModeToggle()`/`PidApply()`, поля `g_adcZero[]`/`g_adcNoiseP2p[]`. |
 | `stub_uart.c` / `stub_uart.h` | Подмена `src/uart.c`: заданная входная строка (`StubUartSetLine`), накопленный вывод (`StubUartOut`), флаг переполнения. |
 | `test_*.c` | Тесты по модулям: `test_pid`, `test_encpoll` (+кнопка), `test_eeprom`, `test_cli`, `test_conversions` (board-математика), `test_framework` (мета-тест провала). |
@@ -50,7 +50,7 @@ make unit-test
 | `test/unit/framework.c` | 47/47 (100 %) |
 | **Итого по всем файлам прогона** | **98.08 % из 1247** |
 
-Остаток «не 100 %» — служебный код прогона: неиспользуемые ветки мок-EEPROM (45 %), редкие ветви `stub_uart.c` (76 %) и сеттеров `stubs.c` (94 %); тестовый код `test_*.c` — 100 %.
+Остаток «не 100 %» — служебный код прогона: неиспользуемые строки мок-EEPROM (45 %), редкие ветви `stub_uart.c` (76 %) и сеттеров `stubs.c` (94 %); тестовый код `test_*.c` — 100 %.
 
 ## Что НЕ покрывается Tier-1 и почему
 
@@ -58,7 +58,7 @@ make unit-test
 
 ## Допущения заглушек
 
-- **Время управляемое.** `StMillis()` возвращает значение, заданное `StubTimeSet()`; тесты границ таймаутов/дебаунга сами двигают «часы», включая переполнение 32-бит.
+- **Время управляемое.** `StMillis()` возвращает значение, заданное `StubTimeSet()`; тесты границ таймаутов/дебаунга сами двигают «часы». Переполнение 32-бит счётчика здесь не моделируется — это Tier-2 (`scenario_millis_wrap`).
 - **UART — RAM-буфер.** Входная строка и вывод не проходят через кольцо/UDRE: тест задаёт строку и читает накопленный текст; поведение `src/uart.c` проверяется в simavr.
 - **EEPROM — RAM-мок 1 КБ.** Адрес = указатель по модулю размера (в avr-libc адреса — целочисленные константы, отсюда `-Wno-int-to-pointer-cast`); CRC/раскладка/fallback проверяются как в железе, но без времени записи и износа.
 - **`PROGMEM` — прямой доступ**, `ATOMIC`-блоки и `cli/sei` пусты: на хосте нет отдельных адресных пространств и прерываний.
