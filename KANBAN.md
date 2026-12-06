@@ -1,7 +1,8 @@
 # KANBAN
 Тулчейн: ZakKemble/avr-gcc-build v16.1.0-1 → `C:\code\avr-gcc-16.1.0-x64-windows` (см. Readme.md «Toolchain»).
 Симулятор: simavr (WSL2 Ubuntu), таргет `make sim-test` — 30/30 сценариев.
-Спринты 1–10 закрыты (7/7, 8/8, 5/5, 6/6, 5/5, 9/9, 5/5, 2/2, 5/5, 2/2) — см. ARCHIVE_KANBAN.md.
+Юнит-тесты: Tier-1 host-gcc (WSL), таргет `make unit-test` — 47 тестов/340 проверок, 100% покрытие строк portable-модулей (pid/EncPoll/eeprom_cfg/cli), gcov 98.08%.
+Спринты 1–11 закрыты (7/7, 8/8, 5/5, 6/6, 5/5, 9/9, 5/5, 2/2, 5/5, 2/2, 3/3) — см. ARCHIVE_KANBAN.md.
 Флэш 7278/8192 (88.8%), RAM 325 Б (31.7%). Версия FW 1.6 (Makefile FW_VERSION).
 Единообразие: clang-format + cppcheck (make lint/format) + Doxygen (make doc), стиль имён из TODO.
 
@@ -46,7 +47,8 @@
   Ревью оркестратора (лимит Go у reviewer): PASSED — SHA 79DD…361B/2DEC…1735 = HEAD, unit-test PASS, провал self-check = exit 1. NOTE на 56: gcov по `tests-*.gcda` (glob) вместо явного списка; добавить meta-тест фреймворка; моки векторов ISR/UDRE-флага при линковке uart.
 - [x] 56. [TEST] Тесты по модулям: pid (P/I/D/анти-windup/overflow-границы/reset), EncPoll (16 переходов Gray/quarter/agree/клампы), eeprom_cfg (CRC8 эталон/fallback v1-v5/клампы мусора/roundtrip), cli (все команды OK/ER/границы, AsciiToU16), board-конверсии (TEC_C/LD_MV отрицательные/границы); gcov-цифры по каждому модулю. coder→reviewer.
   Ревью: 47 тестов/340 проверок PASS; pid/EncPoll/eeprom_cfg/cli — 100% строк; дефект дубля лога (fork/stdout) исправлен fflush; SHA 79DD…/2DEC…, sim 30/30.
-- [ ] 57. [ФИНАЛ] Отчёт покрытия, Readme (unit-test таргет), lint/doc чисто, sim-test 30/30, SHA-контроль, коммит. coder→reviewer.
+- [x] 57. [ФИНАЛ] Отчёт покрытия (`test/unit/README.md`), Readme (unit-test таргет), lint/doc чисто, sim-test 30/30, SHA-контроль, коммит. coder→reviewer.
+  Итог спринта 11: **47 тестов/340 проверок** PASS (exit 0, ровно 1 `[PASS]` на тест); покрытие строк pid 36/36, EncPoll 40/40, eeprom_cfg 91/91, cli 205/205, framework 47/47, общий gcov **98.08 %** (1247 строк). `make -B all` 0/0, lint 0, doc 0, sim-test **30/30 ×2**, 0 ресетов. SHA256 без изменений: hex `79DD…361B`, bin `2DEC…1735`. `.text 7260 / .data 18 / .bss 307` → **flash 7278/8192 (88.8 %)**, **RAM 325 Б (31.7 %)**.
 
 ## BACKLOG (не блокирует)
 

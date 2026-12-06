@@ -102,6 +102,9 @@ sim-test: $(OBJ_DIR)/$(TARG).elf
 # прошивки pid/EncPoll/eeprom_cfg/cli (+ управляемые заглушки main.c/uart.c);
 # uart.c и adc.c не линкуются. FW_VERSION нужна CLI-команде V. --coverage +
 # gcov по glob test/unit/tests-*.gcda печатают покрытие по каждому модулю.
+# -Wno-int-to-pointer-cast: в avr-libc адреса EEPROM — целочисленные константы
+# (EEAR/макросы), которые мок test/unit/mock/avr/eeprom.c приводит к указателю;
+# это штатный приём мока, а не дефект прошивки (src/ не меняется).
 # Запуск: make unit-test (из Windows cmd/PowerShell).
 unit-test:
 	wsl -d Ubuntu -e bash -lc "cd $$(wslpath '$(CURDIR)') && rm -f test/unit/*.gcda test/unit/*.gcno && gcc -std=gnu99 -Wall -Wextra -Wno-int-to-pointer-cast -Itest/unit/mock -Iinclude -DFW_VERSION='\"$(FW_VERSION)\"' test/unit/*.c test/unit/mock/avr/*.c src/pid.c src/EncPoll.c src/eeprom_cfg.c src/cli.c -o test/unit/tests --coverage && ./test/unit/tests && gcov -o test/unit test/unit/tests-*.gcda && rm -f *.gcov test/unit/*.gcov"

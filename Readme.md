@@ -136,6 +136,9 @@ xyz          -> ER
 | `make format` | `clang-format -i src/*.c include/*.h` по `.clang-format` (стиль = фактический стиль проекта); правит файлы на месте |
 | `make doc` | Doxygen (`Doxyfile`) → HTML в `doc/html`; сборка чистая только при **0 предупреждений** |
 | `make sim-test` | интеграционные тесты simavr: **30/30 сценариев**, exit 0 |
+| `make unit-test` | юнит-тесты Tier-1 (host-gcc в WSL, `--coverage`): **47 тестов/340 проверок**; pid/EncPoll/eeprom_cfg/cli — 100 % строк, общий gcov 98.08 % (1247 строк); exit 0 |
+
+Два уровня тестов: **Tier-1** (`make unit-test`) гоняет переносимую логику на хосте с моками avr-libc — быстро и с покрытием; **Tier-2** (`make sim-test`) исполняет настоящий `output/main.elf` на simavr — регистры, ISR, тайминги и полный автомат. Прошивка от тестов не меняется (SHA байт-идентичен). Устройство Tier-1, добавление теста и таблица покрытия — в [test/unit/README.md](test/unit/README.md).
 
 ### Стиль кода
 

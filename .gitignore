@@ -13,6 +13,7 @@ test/unit/tests
 test/unit/*.gcda
 test/unit/*.gcno
 test/unit/*.gcov
+*.gcov
 
 # === Редакторы и ОС (машина разработки — Windows) ===
 *.swp

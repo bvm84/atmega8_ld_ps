@@ -1,5 +1,13 @@
 # ARCHIVE_KANBAN
 
+## Спринт 11 «юнит-тесты» (2026-12-06 — закрыт)
+Дизайн: Tier-1 хостовые тесты (нативный gcc WSL) + мок-слой AVR (регистры=глобалы, EEPROM=RAM-буфер, pgm=прямой доступ, ATOMIC=пустой) — прошивка **не менялась**, SHA-контроль. Tier-2 (simavr) остаётся за adc/main/display/timers/uart: регистры, ISR, время.
+Пайплайн: coder→reviewer, 3/3 PASSED.
+- [x] 55. [TEST-INFRA] `test/unit/`: мини-фреймворк (CHECK_EQ/TRUE/RANGE, PASS/FAIL, exit-код), моки avr/io|eeprom|pgmspace|util/atomic (только используемые регистры м8), таргет `make unit-test` (gcc --coverage + gcov по glob), дым-тест board-математики. SHA байт-идентичен.
+- [x] 56. [TEST] Тесты по модулям: pid (P/I/D, анти-windup, насыщение, reset), EncPoll+кнопка (16 переходов Gray, реверс, дребезг, клампы), eeprom_cfg (CRC-8 эталон, fallback v1–v5, клампы, roundtrip, раскладка), cli (все команды OK/ER, границы, AsciiToU16, R/Z), конверсии TEC_C/LD_MV. 47 тестов/340 проверок PASS; 100% строк pid/EncPoll/eeprom_cfg/cli.
+- [x] 57. [ФИНАЛ] `test/unit/README.md` (Tier-1 vs Tier-2, структура, запуск, как добавить тест, таблица покрытия, допущения заглушек), Readme таргет unit-test, Makefile-обоснование `-Wno-int-to-pointer-cast`, .gitignore `*.gcov`; валидация.
+- Итог спринта: **47/340 PASS**, покрытие gcov **98.08 %** (1247 строк; portable-модули 100 %), `make -B all` 0/0, lint 0, doc 0, sim-test **30/30 ×2**. SHA прошивки без изменений: `79DDFC5C…361B` / `2DEC8F67…1735`. `.text 7260 / .data 18 / .bss 307` → **flash 7278/8192 (88.8 %)**, **RAM 325 Б (31.7 %)**.
+
 ## Спринт 10 «калибровка нуля АЦП» (2026-12-06 — закрыт)
 Дизайн (пользователь): boot auto-zero только каналов с гарантированным физическим нулём — ADC0 (ток ЛД) и ADC1 (напряжение ЛД, ШИМ выключен на старте). NTC1 не калибруется (абсолютная шкала, термистор всегда в делителе), ADC3 мёртв (PC3 = вентилятор). Хранение — RAM per-boot: offset плывёт с температурой, EEPROM не изнашивается. Допущение — ЛД подключён, при PWM=0 ток строго 0; при обрыве `V_MON` не ноль — задокументировано как ограничение (auto-zero не заменяет Eop).
 Пайплайн: coder→reviewer, 2/2 PASSED.
